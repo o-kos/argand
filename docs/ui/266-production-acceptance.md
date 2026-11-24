@@ -75,7 +75,7 @@ spectral snapshot. No permanent monitoring/instrumentation was added.
 All captures were visually inspected. This bounded matrix is not every combination
 of scale/theme/format. Native Windows/macOS rendering and the owner's own manual
 acceptance remain unverified. The image/text shader edge difference documented by
-the accepted proof remains; no guessed gamma correction is applied. No toolkit,
+the earlier proof remains and was subsequently rejected by the owner; no guessed gamma correction is applied. No toolkit,
 font loader or dependency graph was changed.
 
 The final application exited normally with Ctrl+Q; earlier two task applications

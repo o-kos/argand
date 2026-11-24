@@ -350,21 +350,44 @@ fn untouched_start_draft_preserves_precise_trim_origin_on_blur_and_escape(cx: &m
 fn corner_button_is_centered_in_the_real_ruler_minimap_cell(cx: &mut TestAppContext) {
     let _cleanup = crate::test_context::cleanup(cx);
     let (shell, _dir, cx) = opened(cx);
-    for width in [800., 640.] {
-        cx.simulate_resize(gpui_kit::size(px(width), px(600.)));
-        for _ in 0..2 {
-            frame(cx);
-            cx.update(|window, cx| {
-                let plot = shell.read(cx).plot_view().unwrap().read(cx);
-                let corner = plot.geometry.unwrap().reference_corner();
-                let button = window.find("reference-frequency").bounds();
-                let delta = button.center() - corner.center();
-                assert!(f32::from(delta.x).abs() <= 1.);
-                assert!(f32::from(delta.y).abs() <= 1.);
-                assert!(button.left() >= corner.left() && button.right() <= corner.right());
-                assert!(button.top() >= corner.top() && button.bottom() <= corner.bottom());
-                window.dispatch_action(Box::new(ToggleOrientation), cx);
-            });
+    for minimap_size in [
+        crate::panels::MinimapSize::default(),
+        crate::panels::MinimapSize::Px(16.),
+    ] {
+        shell.update(cx, |shell, cx| {
+            shell.config.panels.minimap_size = minimap_size;
+            cx.notify();
+        });
+        for width in [800., 640.] {
+            cx.simulate_resize(gpui_kit::size(px(width), px(600.)));
+            for _ in 0..2 {
+                frame(cx);
+                cx.update(|window, cx| {
+                    let plot = shell.read(cx).plot_view().unwrap().read(cx);
+                    let geometry = plot.geometry.unwrap();
+                    let corner = geometry.reference_corner();
+                    let button = window.find("reference-frequency").bounds();
+                    let delta = button.center() - corner.center();
+                    assert!(f32::from(delta.x).abs() <= 1.);
+                    assert!(f32::from(delta.y).abs() <= 1.);
+                    assert!(button.left() >= corner.left() && button.right() <= corner.right());
+                    assert!(button.top() >= corner.top() && button.bottom() <= corner.bottom());
+                    assert!(!button.intersects(&geometry.minimap));
+                    if minimap_size == crate::panels::MinimapSize::Px(16.) {
+                        let actual = geometry
+                            .orientation
+                            .axes(geometry.minimap.size.width, geometry.minimap.size.height)
+                            .1;
+                        assert_eq!(
+                            actual,
+                            px(15.),
+                            "configured overview thickness remains16px including separator"
+                        );
+                        assert!(corner.size.width >= px(25.));
+                    }
+                    window.dispatch_action(Box::new(ToggleOrientation), cx);
+                });
+            }
         }
     }
 }

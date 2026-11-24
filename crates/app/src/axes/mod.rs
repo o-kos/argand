@@ -36,10 +36,6 @@ const OUTER_PAD: f32 = 4.0;
 const TICK_LEN: f32 = 6.0;
 /// Clear space from a bottom-ruler tick to its label.
 const BOTTOM_LABEL_GAP: f32 = 4.0;
-/// Least clear space from the bottom ruler line to the top of its labels' ink.
-const BOTTOM_LABEL_DROP: f32 = 6.0;
-/// Least clear space below the bottom labels' ink, more than above so they do not crowd the status bar.
-const BOTTOM_LABEL_FOOT: f32 = 8.0;
 /// Room between an Alt badge's edges and the ink of its digits, on every side.
 pub(crate) const BADGE_PAD: f32 = 3.0;
 /// Where a bottom-ruler label starts, past its one-pixel tick and the gap.
@@ -186,50 +182,30 @@ pub struct Frame {
     /// Where the ink of a time label is centred, under the plot.
     time_row: f32,
     time_caption: &'static str,
-    time_caption_row: f32,
     time_date: Option<String>,
-    right_context: String,
-    /// Where the ink of the caption is centred, over the gutter.
-    caption_row: f32,
-    caption_x: f32,
     per_pixel: (f64, f64),
 }
 
 impl Frame {
     pub fn unit_hints(&self, measure: &dyn LabelMeasure) -> [Option<UnitHint>; 2] {
-        let height = LINE_HEIGHT.max(measure.digit_height(LABEL_SIZE)).ceil();
-        let frequency = self.caption.filter(|_| !self.frequency.is_empty());
-        [
-            (
-                Some(self.time_caption),
-                self.plot.right() + LABEL_PAD,
-                self.time_caption_row,
-                self.per_pixel.0,
-                self.orientation.vertical(),
-            ),
-            (
-                frequency,
-                self.caption_x,
-                self.caption_row,
-                self.per_pixel.1,
-                !self.orientation.vertical(),
-            ),
-        ]
-        .map(|(caption, x, row, per_pixel, right)| {
-            caption.map(|caption| UnitHint {
+        let contexts = self.contexts();
+        [0, 1].map(|index| {
+            let right = (index == 0) == self.orientation.vertical();
+            let caption = contexts[index].unit;
+            (!caption.is_empty()).then(|| UnitHint {
                 bounds: if right {
                     Rect {
-                        x: self.plot.right() + LABEL_PAD,
+                        x: self.plot.right() + self.gutter / 2. - LINE_HEIGHT / 2.,
                         y: OUTER_PAD,
                         width: LINE_HEIGHT,
-                        height: measure.width(&self.right_context, LABEL_SIZE),
+                        height: contexts[index].width(measure),
                     }
                 } else {
                     Rect {
-                        x,
-                        y: row - height / 2.,
-                        width: measure.width(caption, LABEL_SIZE).ceil(),
-                        height,
+                        x: self.plot.right() - OUTER_PAD - contexts[index].width(measure),
+                        y: self.time_row - LINE_HEIGHT / 2.,
+                        width: contexts[index].width(measure),
+                        height: LINE_HEIGHT,
                     }
                 },
                 text: match caption {
@@ -247,7 +223,7 @@ impl Frame {
                     "#" => "samples",
                     _ => caption,
                 },
-                per_pixel: per_pixel
+                per_pixel: [self.per_pixel.0, self.per_pixel.1][index]
                     / match caption {
                         "kHz" => 1e3,
                         "MHz" => 1e6,
@@ -269,13 +245,11 @@ impl Frame {
         let vertical = orientation.vertical();
         let (f0, f1) = extents.displayed_hertz();
         let caption = axis::caption(AxisKind::Frequency, f0, f1);
-        let row_height = LINE_HEIGHT.max(measure.digit_height(LABEL_SIZE)).ceil();
-        let foot = bottom_band(measure);
+        let band = ruler_band(measure).max(held.gutter);
         let scale = if scale > 0. { scale } else { 1. };
         let ceil = |value: f32| (value * scale).ceil() / scale;
         let floor = |value: f32| (value * scale).floor() / scale;
-        let height = floor(f32::from(panel.height) - foot);
-        let bottom_center = bottom_row_center(panel, height);
+        let height = floor(f32::from(panel.height) - band);
         let time_date = extents
             .time
             .start
@@ -286,35 +260,28 @@ impl Frame {
         } else {
             extents.time.mode.caption()
         };
+        let time_context = Caption {
+            date: time_date.as_deref(),
+            unit: time_caption,
+        };
+        let frequency_context = Caption {
+            date: None,
+            unit: caption.unwrap_or(""),
+        };
         let right_context = if vertical {
-            time_date.as_ref().map_or_else(
-                || time_caption.to_owned(),
-                |date| format!("{date} {time_caption}"),
-            )
+            time_context
         } else {
-            caption.unwrap_or("").to_owned()
+            frequency_context
         };
-        let right_ticks = right_axis(extents, held, height, &right_context, measure);
-        let bottom_caption = if vertical {
-            caption.unwrap_or("")
+        let bottom_context = if vertical {
+            frequency_context
         } else {
-            time_caption
+            time_context
         };
-        // The upright stock xsmall outline button has 0.75rem text,
-        // 0.25rem padding on each side and a one-pixel border.
-        let corner = ["A/A", "A/R", "R/A", "R/R"]
-            .into_iter()
-            .map(|text| measure.width(text, 12.))
-            .fold(0., f32::max)
-            + 10.;
-        let gutter = ceil(
-            (row_height + LABEL_PAD)
-                .max(measure.width(bottom_caption, LABEL_SIZE) + LABEL_PAD)
-                .max(corner),
-        )
-        .max(held.gutter);
+        let right_ticks = right_axis(extents, held, height, right_context.width(measure), measure);
+        let gutter = ceil(band);
         let left = if vertical { 0. } else { ceil(OUTER_PAD) };
-        let right = floor(f32::from(panel.width) - OUTER_PAD - gutter);
+        let right = floor(f32::from(panel.width) - gutter);
         let plot = Rect {
             x: left,
             y: 0.,
@@ -324,13 +291,13 @@ impl Frame {
         if plot.width < 1. || plot.height < 1. {
             return None;
         }
-        let bottom_ticks = bottom_axis(extents, held, plot, time_date.as_deref(), measure);
+        let bottom_ticks = bottom_axis(extents, held, plot, bottom_context.width(measure), measure);
         let (time, frequency) = if vertical {
             (right_ticks, bottom_ticks)
         } else {
             (bottom_ticks, right_ticks)
         };
-        let bottom_row = plot.bottom() + bottom_center;
+        let bottom_row = plot.bottom() + (f32::from(panel.height) - plot.bottom()) / 2.;
         Some(Self {
             orientation,
             plot,
@@ -346,19 +313,7 @@ impl Frame {
                 extents.time.mode.caption()
             },
             time_date,
-            right_context,
             time_row: bottom_row,
-            time_caption_row: if vertical {
-                row_height / 2.
-            } else {
-                bottom_row
-            },
-            caption_row: if vertical {
-                bottom_row
-            } else {
-                plot.y - measure.digit_height(LABEL_SIZE) / 2.
-            },
-            caption_x: plot.right() + LABEL_PAD,
             per_pixel: extents.per_pixel(plot, scale),
         })
     }
@@ -394,7 +349,7 @@ fn bottom_axis(
     extents: Extents,
     held: Held,
     plot: Rect,
-    time_date: Option<&str>,
+    context_width: f32,
     measure: &dyn LabelMeasure,
 ) -> axis::TickLayout {
     let (bottom_kind, bottom_min, bottom_max, bottom_held) = if extents.orientation.vertical() {
@@ -427,16 +382,12 @@ fn bottom_axis(
         &across,
         bottom_held,
     );
-    if !extents.orientation.vertical()
-        && let Some(date) = time_date
-    {
-        let date_left = plot.width - measure.width(date, LABEL_SIZE);
-        for tick in &mut bottom_ticks.ticks {
-            let label_end =
-                tick.offset as f32 + BOTTOM_LABEL_START + measure.width(&tick.label, LABEL_SIZE);
-            if label_end + LABEL_PAD > date_left {
-                tick.label.clear();
-            }
+    let context_left = plot.width - OUTER_PAD - context_width;
+    for tick in &mut bottom_ticks.ticks {
+        let label_end =
+            tick.offset as f32 + BOTTOM_LABEL_START + measure.width(&tick.label, LABEL_SIZE);
+        if label_end + LABEL_PAD > context_left {
+            tick.label.clear();
         }
     }
     bottom_ticks
@@ -446,7 +397,7 @@ fn right_axis(
     extents: Extents,
     held: Held,
     height: f32,
-    context: &str,
+    context_width: f32,
     measure: &dyn LabelMeasure,
 ) -> axis::TickLayout {
     let vertical = extents.orientation.vertical();
@@ -465,7 +416,7 @@ fn right_axis(
     };
     // Width is the ink extent along BOTH rulers, even though one is rotated.
     let labels = LabelMetrics::new(measure, LABEL_SIZE, LabelRun::Across).keep_edge_marks();
-    let context_room = (measure.width(context, LABEL_SIZE) + OUTER_PAD + LABEL_PAD).ceil() as i64;
+    let context_room = (context_width + OUTER_PAD + LABEL_PAD).ceil() as i64;
     let edge = OUTER_PAD.ceil() as i64;
     time_tick_layout(
         kind,
@@ -481,19 +432,31 @@ fn right_axis(
     )
 }
 
-/// The height reserved below the plot for its bottom ruler, in either orientation.
-///
-/// The ruler holds its label ink `BOTTOM_LABEL_DROP` below the one-pixel ruler
-/// line and `BOTTOM_LABEL_FOOT` above the band's bottom edge. The larger foot
-/// keeps the labels optically clear of the status bar below them.
-fn bottom_band(measure: &dyn LabelMeasure) -> f32 {
-    1. + BOTTOM_LABEL_DROP + measure.digit_height(LABEL_SIZE) + BOTTOM_LABEL_FOOT
+/// Common cross-axis band for either ruler and the upright stock corner control.
+pub(crate) fn ruler_band(measure: &dyn LabelMeasure) -> f32 {
+    // Stock xsmall outline: 0.75rem text, 0.25rem side padding, one-pixel border.
+    let corner = ["A/A", "A/R", "R/A", "R/R"]
+        .into_iter()
+        .map(|text| measure.width(text, 12.))
+        .fold(0., f32::max)
+        + 10.;
+    (1. + 2. * LABEL_PAD + measure.digit_height(LABEL_SIZE))
+        .max(corner)
+        .ceil()
 }
 
-/// How far below the plot the bottom label row is centred.
-fn bottom_row_center(panel: Size<Pixels>, height: f32) -> f32 {
-    // Rounding may leave the band a little taller, and both gaps share the surplus.
-    1. + (f32::from(panel.height) - height - 1. - (BOTTOM_LABEL_FOOT - BOTTOM_LABEL_DROP)) / 2.
+#[derive(Clone, Copy)]
+struct Caption<'a> {
+    date: Option<&'a str>,
+    unit: &'static str,
+}
+impl Caption<'_> {
+    fn width(self, measure: &dyn LabelMeasure) -> f32 {
+        measure.width(self.unit, LABEL_SIZE)
+            + self
+                .date
+                .map_or(0., |date| measure.width(date, LABEL_SIZE) + LABEL_PAD)
+    }
 }
 
 /// The window's font, measured the way the tick policy needs it measured.
@@ -651,6 +614,19 @@ pub(crate) struct TextPlacement<'a> {
 }
 
 impl Frame {
+    fn contexts(&self) -> [Caption<'_>; 2] {
+        [
+            Caption {
+                date: self.time_date.as_deref(),
+                unit: self.time_caption,
+            },
+            Caption {
+                date: None,
+                unit: self.caption.unwrap_or(""),
+            },
+        ]
+    }
+
     pub(crate) fn text_placements(&self, measure: &dyn LabelMeasure) -> Vec<TextPlacement<'_>> {
         let mut placed = Vec::new();
         for (ticks, bottom, increasing_down) in [
@@ -669,10 +645,7 @@ impl Frame {
                         self.time_row,
                     )
                 } else {
-                    (
-                        self.plot.right() + LABEL_PAD + LINE_HEIGHT / 2.,
-                        along + 0.5,
-                    )
+                    (self.plot.right() + self.gutter / 2., along + 0.5)
                 };
                 placed.push(TextPlacement {
                     text: &tick.label,
@@ -682,33 +655,43 @@ impl Frame {
                 });
             }
         }
-        let (caption, row) = if self.orientation.vertical() {
-            (self.caption.unwrap_or(""), self.caption_row)
-        } else {
-            (self.time_caption, self.time_caption_row)
-        };
-        placed.push(TextPlacement {
-            text: caption,
-            x: self.plot.right() + LABEL_PAD,
-            y: row,
-            rotated: false,
-        });
-        if !self.orientation.vertical()
-            && let Some(date) = &self.time_date
-        {
-            placed.push(TextPlacement {
-                text: date,
-                x: self.plot.right() - measure.width(date, LABEL_SIZE),
-                y: row,
-                rotated: false,
-            });
+        for (index, context) in self.contexts().into_iter().enumerate() {
+            let rotated = (index == 0) == self.orientation.vertical();
+            let unit_width = measure.width(context.unit, LABEL_SIZE);
+            let unit = if rotated {
+                TextPlacement {
+                    text: context.unit,
+                    x: self.plot.right() + self.gutter / 2.,
+                    y: OUTER_PAD + unit_width / 2.,
+                    rotated,
+                }
+            } else {
+                TextPlacement {
+                    text: context.unit,
+                    x: self.plot.right() - OUTER_PAD - unit_width,
+                    y: self.time_row,
+                    rotated,
+                }
+            };
+            if let Some(date) = context.date {
+                let width = measure.width(date, LABEL_SIZE);
+                placed.push(TextPlacement {
+                    text: date,
+                    x: if rotated {
+                        unit.x
+                    } else {
+                        unit.x - LABEL_PAD - width
+                    },
+                    y: if rotated {
+                        OUTER_PAD + unit_width + LABEL_PAD + width / 2.
+                    } else {
+                        unit.y
+                    },
+                    rotated,
+                });
+            }
+            placed.push(unit);
         }
-        placed.push(TextPlacement {
-            text: &self.right_context,
-            x: self.plot.right() + LABEL_PAD + LINE_HEIGHT / 2.,
-            y: OUTER_PAD + measure.width(&self.right_context, LABEL_SIZE) / 2.,
-            rotated: true,
-        });
         placed
     }
 }

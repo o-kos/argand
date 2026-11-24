@@ -91,7 +91,8 @@ impl Shell {
         let plot = self.plot_view()?.read(cx);
         let bounds = plot.panel_bounds?;
         let gutter = plot.gutter_floor;
-        let height = panels::waveform_height(
+        let labels = axes::Labels::new(window);
+        let rail = plot_rail(
             f32::from(
                 self.session
                     .orientation
@@ -101,7 +102,10 @@ impl Shell {
             f32::from(window.rem_size()),
             self.config.panels.minimap_size,
             window.scale_factor(),
+            &labels,
+            gutter,
         );
+        let height = rail.thickness;
         let (dx, dy) = self.session.orientation.axes(px(0.), px(height));
         let panel = size(bounds.size.width - dx, bounds.size.height - dy);
         // Only the time scheme is measured afresh, so the plot keeps its painted width.
@@ -110,14 +114,8 @@ impl Shell {
             frequency: self.frequency_scheme,
             gutter,
         };
-        axes::Frame::measure_view(
-            panel,
-            window.scale_factor(),
-            self.extents()?,
-            &axes::Labels::new(window),
-            held,
-        )?
-        .time_scheme
+        axes::Frame::measure_view(panel, window.scale_factor(), self.extents()?, &labels, held)?
+            .time_scheme
     }
 
     fn minimap_panel(&self, cx: &gpui_kit::App) -> waveform::Panel {
@@ -181,9 +179,10 @@ impl PlotSnapshot {
         &self,
         frame: &axes::Frame,
         bounds: Bounds<Pixels>,
-        height: f32,
+        rail: PlotRail,
         window: &mut Window,
     ) {
+        let height = rail.thickness;
         let (dx, dy) = frame.orientation.axes(px(0.), px(height));
         if let Some(backdrop) = &self.backdrop {
             backdrop.paint(
@@ -195,7 +194,9 @@ impl PlotSnapshot {
                 window,
             );
         }
-        self.minimap.paint(frame, bounds.origin, height, window);
+        let (mx, my) = frame.orientation.axes(px(0.), px(rail.offset));
+        self.minimap
+            .paint(frame, bounds.origin + point(mx, my), rail.overview, window);
         // The picture first, then the marks over it: a grid line is
         // there to be read against the spectrogram, not under it.
         if let Some(texture) = &self.texture
@@ -259,12 +260,15 @@ impl PlotView {
             move |bounds, window, cx| {
                 let scale = window.scale_factor();
                 let labels = axes::Labels::new(window);
-                let height = panels::waveform_height(
+                let rail = plot_rail(
                     f32::from(orientation.axes(bounds.size.width, bounds.size.height).1),
                     rem,
                     minimap_size,
                     scale,
+                    &labels,
+                    held.gutter,
                 );
+                let height = rail.thickness;
                 let (dx, dy) = orientation.axes(px(0.), px(height));
                 let spectrum_size = size(bounds.size.width - dx, bounds.size.height - dy);
                 let frame =
@@ -279,7 +283,7 @@ impl PlotView {
                     cx,
                 );
                 let measured = oriented_device_size(frame.plot, scale, orientation);
-                let geometry = plot_geometry(bounds, &frame, &labels, height, scale, show_scale_ui);
+                let geometry = plot_geometry(bounds, &frame, &labels, rail, scale, show_scale_ui);
                 if known != Some(measured)
                     || known_bounds != Some(bounds)
                     || known_geometry != Some(geometry)
@@ -297,16 +301,16 @@ impl PlotView {
                     window,
                     cx,
                 );
-                Some((frame, labels, height, placed, overlays, ruler_text))
+                Some((frame, labels, rail, placed, overlays, ruler_text))
             },
             move |bounds, prepainted, window, cx| {
-                let Some((frame, labels, height, placed, overlays, ruler_text)) = prepainted else {
+                let Some((frame, labels, rail, placed, overlays, ruler_text)) = prepainted else {
                     return;
                 };
                 super::pan_trace::paint(extents, snapshot.frequency, snapshot.held);
-                let (dx, dy) = orientation.axes(px(0.), px(height));
+                let (dx, dy) = orientation.axes(px(0.), px(rail.thickness));
                 let spectrum_origin = bounds.origin + point(dx, dy);
-                snapshot.paint_picture(&frame, bounds, height, window);
+                snapshot.paint_picture(&frame, bounds, rail, window);
                 let panel = Bounds::new(
                     spectrum_origin,
                     size(bounds.size.width - dx, bounds.size.height - dy),
@@ -1061,16 +1065,42 @@ fn unit_tooltip(
     })
 }
 
+#[derive(Clone, Copy)]
+struct PlotRail {
+    overview: f32,
+    thickness: f32,
+    offset: f32,
+}
+
+fn plot_rail(
+    total: f32,
+    rem: f32,
+    minimap: panels::MinimapSize,
+    scale: f32,
+    labels: &dyn argand_core::axis::LabelMeasure,
+    gutter: f32,
+) -> PlotRail {
+    let overview = panels::waveform_height(total, rem, minimap, scale);
+    let control = (axes::ruler_band(labels).max(gutter) * scale).ceil() / scale;
+    let thickness = overview.max(control).min(total.max(0.));
+    let offset = ((thickness - overview) * scale / 2.).round() / scale;
+    PlotRail {
+        overview,
+        thickness,
+        offset,
+    }
+}
+
 fn plot_geometry(
     bounds: Bounds<Pixels>,
     frame: &axes::Frame,
     labels: &axes::Labels,
-    height: f32,
+    rail: PlotRail,
     scale: f32,
     scale_ui_visible: bool,
 ) -> crate::shell::plot::navigation_ui::PlotGeometry {
     let orientation = frame.orientation;
-    let (dx, dy) = orientation.axes(px(0.), px(height));
+    let (dx, dy) = orientation.axes(px(0.), px(rail.thickness));
     let spectrum = Bounds {
         origin: bounds.origin + point(dx + px(frame.plot.x), dy + px(frame.plot.y)),
         size: size(px(frame.plot.width), px(frame.plot.height)),
@@ -1090,13 +1120,13 @@ fn plot_geometry(
     };
     let minimap = if orientation.vertical() {
         Bounds::new(
-            point(bounds.left(), spectrum.top()),
-            size(px((height - 1.).max(0.)), spectrum.size.height),
+            point(bounds.left() + px(rail.offset), spectrum.top()),
+            size(px((rail.overview - 1.).max(0.)), spectrum.size.height),
         )
     } else {
         Bounds::new(
-            point(spectrum.left(), bounds.top()),
-            size(spectrum.size.width, px((height - 1.).max(0.))),
+            point(spectrum.left(), bounds.top() + px(rail.offset)),
+            size(spectrum.size.width, px((rail.overview - 1.).max(0.))),
         )
     };
     crate::shell::plot::navigation_ui::PlotGeometry {

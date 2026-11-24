@@ -123,13 +123,19 @@ impl PlotGeometry {
     pub(in crate::shell) fn reference_corner(self) -> Bounds<Pixels> {
         if self.orientation.vertical() {
             Bounds::new(
-                point(self.minimap.left(), self.frequency_ruler.top()),
-                size(self.minimap.size.width, self.frequency_ruler.size.height),
+                point(self.navigation.left(), self.frequency_ruler.top()),
+                size(
+                    self.spectrum.left() - self.navigation.left(),
+                    self.frequency_ruler.size.height,
+                ),
             )
         } else {
             Bounds::new(
-                point(self.frequency_ruler.left(), self.minimap.top()),
-                size(self.frequency_ruler.size.width, self.minimap.size.height),
+                point(self.frequency_ruler.left(), self.navigation.top()),
+                size(
+                    self.frequency_ruler.size.width,
+                    self.spectrum.top() - self.navigation.top(),
+                ),
             )
         }
     }

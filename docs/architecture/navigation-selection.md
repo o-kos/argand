@@ -351,11 +351,10 @@ hands it back to the plot. A typed selection is an ordinary selection, never an 
 GUI time labels request `LabelMetrics::keep_edge_marks`: spacing is selected using
 readable labels as before, then edge-clipped labels become empty strings while
 their valid marks remain. Default CLI layout is unchanged. Both GUI ruler ticks
-extend six logical pixels. Right-hand ruler labels start nine pixels after the tick.
-Bottom-ruler labels in both orientations (#145, #148) start four clear pixels after
-their tick: time in horizontal orientation, frequency in vertical. Their ink sits at
-least six pixels under the ruler line and at least eight above the band's bottom edge
-(`BOTTOM_LABEL_FOOT`), which keeps them optically clear of the status bar. An Alt
+extend six logical pixels. Both ruler bands share a measured cross-axis thickness
+and center their ink in that band. Bottom-ruler labels start four clear pixels
+after their tick along the axis. The band reserves the label line height and the
+stock outlined R/A control, with device-pixel rounding. An Alt
 badge wraps the ink with 3 pixels, so it clears the ruler line by at least 3. `session.show_grid`
 (version 8, default true for older files) controls only grid strokes; View > Show
 grid saves the choice and notifies the UI without requesting analysis.
@@ -411,7 +410,14 @@ Ctrl+Shift+Up/Down are not zoom bindings; arrow pan bindings stay unchanged.
 
 The waveform is 3 rem (48 logical pixels with the default font) by default, with a 1-logical-pixel theme-border separator spanning only the waveform plot. The time and frequency ruler baselines use the same colour as their ticks; the spectrum starts directly below the waveform separator without a top inset. The minimap is not resizable (#132): `[panels].minimap_size` in `argand.toml` fixes its height, or its width in vertical orientation, as `"<number> rem"` (1 to 20, following the interface font) or `"<number> px"` (16 to 320 logical pixels), default `"3 rem"`. The value must be a quoted string in TOML. An unusable value is logged and replaced by the default alone. A `waveform_fraction` left in an older session is ignored and dropped on the next save. `panels.rs` parses the size and computes it on device pixels, while `waveform.rs` draws one merged real or I/Q envelope without grid lines, a zero-axis line or labels, using the exact horizontal geometry measured for the spectrogram. `WaveformEnvelope::pixel_spans` shares channel merging, pixel rounding and continuity with `aspec`; The minimap amplitude scale comes from its full-capture peak, independently of spectral dynamic range. Its envelope survives spectrum replacement. The old `[panels].waveform_fraction` configuration remains readable for compatibility but does not size the panel. Progressive waveform integration is implemented by #29; synchronized time navigation is implemented by #30.
 
-The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright text after its ticks. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). Date and unit form one rotated context at its top. The right gutter reserves the cross-axis line height, the upright bottom caption and the stock outlined R/A corner control. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
+The configured overview thickness is preserved even at the supported16px minimum.
+Its containing rail separately reserves enough cross-axis space for the stock
+upright R/A control and centers the overview within that rail. The corner cell
+uses the rail rather than the narrower overview bounds, so the actual control
+stays clear of waveform and tick ink. A larger rail reduces available spectral
+area without changing the configured overview thickness.
+
+The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright text after its ticks. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). Date and unit are separate rotated runs at its top, with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
 
 ## Recording-relative and absolute presentation (#265)
 
@@ -434,7 +440,7 @@ changed plot dimensions may rebin the retained analysis without restarting FFT w
 
 Absolute time adds a physical sample offset to an integer UTC origin. Ruler ticks
 use concise time-of-day text, a date context immediately before the bottom-right UTC caption on a horizontal ruler
-(and combined with UTC in a −90° context on a vertical ruler), and month/day
+(and separated from UTC by the same explicit gap in a −90° context on a vertical ruler), and month/day
 on ticks across a date transition. Tick text omits the redundant `Z` suffix because
 the ruler caption identifies UTC. Cursor and selection endpoints use full UTC
 calendar timestamps with at most millisecond display precision, a space between

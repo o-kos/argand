@@ -200,7 +200,7 @@ fn unit_resolution_uses_device_pixels_current_view_and_caption_units() {
         assert_eq!(frequency.bounds.y, OUTER_PAD);
         assert_eq!(
             frequency.bounds.height,
-            DejaVuSans.width(&frame.right_context, LABEL_SIZE)
+            frame.contexts()[1].width(&DejaVuSans)
         );
         assert_eq!(frame.plot.y, 0.);
         let tiny = UnitHint {
@@ -237,8 +237,11 @@ fn vertical_rulers_fit_labels_and_report_resolution_on_the_corresponding_axis() 
                 Frame::measure(panel(800., 600.), scale, extents, &DejaVuSans, None).unwrap();
             assert_eq!(frame.plot.x, 0.);
             assert_eq!(frame.plot.y, 0., "vertical spectrum meets the panel top");
-            for _tick in frame.time.iter().filter(|tick| !tick.label.is_empty()) {
-                assert!(frame.plot.right() + LABEL_PAD + LINE_HEIGHT <= 796.);
+            for placement in frame.text_placements(&DejaVuSans) {
+                if placement.rotated {
+                    assert!(placement.x - LINE_HEIGHT / 2. >= frame.plot.right());
+                    assert!(placement.x + LINE_HEIGHT / 2. <= 800.);
+                }
             }
             for tick in frame.frequency.iter().filter(|tick| !tick.label.is_empty()) {
                 let start = tick.offset as f32 + BOTTOM_LABEL_START;
@@ -259,11 +262,11 @@ fn vertical_rulers_fit_labels_and_report_resolution_on_the_corresponding_axis() 
             let time_unit = hints[0].unwrap().bounds;
             let frequency_unit = hints[1].unwrap().bounds;
             assert_eq!(time_unit.y, OUTER_PAD);
-            assert!(time_unit.x > frame.plot.right() + TICK_LEN);
-            assert!(frequency_unit.x > frame.plot.right());
+            assert!(time_unit.x >= frame.plot.right());
+            assert!(frequency_unit.x + frequency_unit.width <= frame.plot.right());
             let unit_ink = frequency_unit.y + frequency_unit.height / 2.
                 - DejaVuSans.digit_height(LABEL_SIZE) / 2.;
-            assert!(unit_ink >= frame.plot.bottom() + 1. + BOTTOM_LABEL_DROP - 1e-4);
+            assert!(unit_ink > frame.plot.bottom() + TICK_LEN);
             assert!(frequency_unit.x + frequency_unit.width <= 800.);
             assert_vertical_time_clearance(&frame);
         }
@@ -305,7 +308,7 @@ fn frequency_resolution_selects_units_independently_of_the_ruler() {
 }
 
 fn assert_vertical_time_clearance(frame: &Frame) {
-    let top = OUTER_PAD + DejaVuSans.width(&frame.right_context, LABEL_SIZE);
+    let top = OUTER_PAD + frame.contexts()[0].width(&DejaVuSans);
     let mut previous_end = top;
     for tick in frame.time.iter().filter(|tick| !tick.label.is_empty()) {
         let half_ink = DejaVuSans.width(&tick.label, LABEL_SIZE) / 2.;
@@ -420,7 +423,8 @@ fn horizontal_utc_date_reserves_label_ink_at_the_right_and_restores_left_ticks()
                 },
             );
             let date = frame.time_date.as_ref().unwrap();
-            let date_left = frame.plot.right() - DejaVuSans.width(date, LABEL_SIZE);
+            let date_left = frame.plot.right() - OUTER_PAD - frame.contexts()[0].width(&DejaVuSans);
+            assert_eq!(date, "2026-11-23");
             assert_eq!(frame.time.first().unwrap().offset, 0);
             for tick in frame.time.iter().filter(|tick| !tick.label.is_empty()) {
                 let end = frame.plot.x
@@ -461,15 +465,16 @@ fn rotated_context_and_labels_share_along_axis_space_without_widening_the_gutter
             frame.time.iter().any(|tick| !tick.label.is_empty()),
             "minimum panel still labels UTC"
         );
-        let context = frame
-            .text_placements(&DejaVuSans)
-            .into_iter()
-            .find(|p| p.text == frame.right_context)
-            .unwrap();
-        assert!(context.rotated);
-        assert_eq!(context.text, "2026-11-23 UTC");
-        assert!(context.x + LINE_HEIGHT / 2. <= 590. - OUTER_PAD);
-        assert!(context.y + DejaVuSans.width(context.text, LABEL_SIZE) / 2. < frame.plot.bottom());
+        let placements = frame.text_placements(&DejaVuSans);
+        let date = placements.iter().find(|p| p.text == "2026-11-23").unwrap();
+        let unit = placements.iter().find(|p| p.text == "UTC").unwrap();
+        assert!(date.rotated && unit.rotated);
+        assert_eq!(date.x, unit.x);
+        let date_top = date.y - DejaVuSans.width(date.text, LABEL_SIZE) / 2.;
+        let unit_bottom = unit.y + DejaVuSans.width(unit.text, LABEL_SIZE) / 2.;
+        assert!((date_top - unit_bottom - LABEL_PAD).abs() < 1e-4);
+        assert!(date.x + LINE_HEIGHT / 2. <= 590.);
+        assert!(date.y + DejaVuSans.width(date.text, LABEL_SIZE) / 2. < frame.plot.bottom());
         let relative = Frame::measure(
             panel(590., 260.),
             scale,
@@ -488,5 +493,59 @@ fn rotated_context_and_labels_share_along_axis_space_without_widening_the_gutter
             frame.gutter, relative.gutter,
             "date is along-axis context, not a horizontal gutter floor"
         );
+    }
+}
+
+#[test]
+fn ruler_bands_ink_centers_and_caption_regions_are_orientation_symmetric() {
+    let start = argand_core::RecordingTime::parse("2026-11-23T23:59:59.900Z").unwrap();
+    for scale in [1., 1.25, 1.5, 2.] {
+        for orientation in [
+            crate::navigation::orientation::Mode::Horizontal,
+            crate::navigation::orientation::Mode::Vertical,
+        ] {
+            let frame = Frame::measure(
+                panel(640., 350.),
+                scale,
+                Extents {
+                    orientation,
+                    seconds: (0., 2.),
+                    time: crate::navigation::time_ruler::Ruler {
+                        start: Some(start),
+                        ..HFDL.time
+                    },
+                    ..HFDL
+                },
+                &DejaVuSans,
+                None,
+            )
+            .unwrap();
+            assert!(
+                ((640. - frame.plot.right()) - (350. - frame.plot.bottom())).abs() <= 1. / scale
+            );
+            for placed in frame.text_placements(&DejaVuSans) {
+                if placed.rotated {
+                    assert!((placed.x - frame.plot.right() - frame.gutter / 2.).abs() < 1e-4);
+                } else {
+                    assert!((placed.y - frame.time_row).abs() < 1e-4);
+                }
+            }
+            for hint in frame.unit_hints(&DejaVuSans).into_iter().flatten() {
+                assert!(
+                    hint.bounds.x >= frame.plot.right() || hint.bounds.y >= frame.plot.bottom()
+                );
+                assert!(hint.bounds.right() <= 640. && hint.bounds.bottom() <= 350.);
+            }
+            if !orientation.vertical() {
+                let placements = frame.text_placements(&DejaVuSans);
+                let date = placements.iter().find(|p| p.text == "2026-11-23").unwrap();
+                let unit = placements.iter().find(|p| p.text == "UTC").unwrap();
+                assert!(
+                    (unit.x - date.x - DejaVuSans.width(date.text, LABEL_SIZE) - LABEL_PAD).abs()
+                        < 1e-4
+                );
+                assert!(unit.x + DejaVuSans.width(unit.text, LABEL_SIZE) <= frame.plot.right());
+            }
+        }
     }
 }

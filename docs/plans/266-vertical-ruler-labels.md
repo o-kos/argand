@@ -162,12 +162,12 @@ its affected appearance claims superseded by this feedback. No publication is
 authorized. Geometry corrections can proceed independently; rendering changes wait
 for the coordinator's focused consultation assessment.
 
-- [ ] Use common measured cross-axis band thickness and ink offsets for both
+- [x] Use common measured cross-axis band thickness and ink offsets for both
   rulers, including device-pixel rounding. Show resulting native dimensions.
-- [ ] Keep both caption blocks inside their corresponding ruler band and reserve
+- [x] Keep both caption blocks inside their corresponding ruler band and reserve
   their actual along-axis ink bounds. Keep horizontal date before UTC, with an
   explicit measured gap between date and unit; rotate both vertical items−90°.
-- [ ] Reserve a corner cell that contains the actual stock upright outline R/A
+- [x] Reserve a corner cell that contains the actual stock upright outline R/A
   control at default and supported16px minimap sizes. Preserve configured actual
   overview thickness; if the containing rail must grow, account for that separate
   rail in plot geometry and document its effect. Do not overlay the waveform or
@@ -187,3 +187,42 @@ for the coordinator's focused consultation assessment.
 
 Owner manual acceptance and native Windows/macOS quality remain open. Do not infer
 acceptance from the first integration's tests, screenshots or clean code review.
+
+### Rendering decision still reserved for the owner
+
+The focused consultation explains the dominant Linux discrepancy: native glyph
+coverage receives renderer contrast/gamma correction; app images do not. Exact
+WGSL conversion of the saved proof reduced dark-theme channel error21.85 to0.49
+without fitting coefficients, but the actual renderer parameters are private and
+platform policy differs. No CPU shader-policy copy is authorized.
+
+Proposed SDK capability, not an implementation authorization: a public Window
+method drawing an already-shaped monochrome glyph at a quarter turn around a
+common line pivot, reusing native atlas, dilation, quantization and text shader.
+It must supply the transformed destination AABB to Scene clipping/ordering, not
+merely replace an identity sprite matrix. Existing normal painting stays unchanged.
+Argand could then remove its CPU raster/image-cache adapter without another font
+service or CPU shader policy. SDK source/version, coordinated consumer graph,
+producer build and application selection require explicit owner approval under the
+[SDK workflow](../development/gpui-sdk.md). None is changed by this geometry work.
+Geometry fixes may be checked, built and demonstrated while readability criterion4
+remains explicitly failed/pending that owner decision.
+
+### Geometry correction validation
+
+The geometry-only correction passed fmt, all-target Clippy and992 workspace tests;
+release was built last. Current isolated native evidence covers both orientations,
+minimum/wide, default/16px overview, dark100/150% and light125%, negative frequency,
+UTC rollover, zoom/pan, exact-sample no-op and1ms stepping. See the
+[partial correction report](../ui/266-geometry-correction.md). The rotated-text
+readability item remains failed/pending owner SDK decision. Independent scoped R1 source/evidence review by the assigned `gpt-6.1-sol` high
+reviewer completed without substantive findings or declines. Coordinator assessment
+verified the exact source, common bands, reserved rail, actual hitboxes, coordinate
+propagation and native geometry evidence. This assessment covers fixes1/2/3/5,
+not acceptance of unresolved readability criterion4. No publication is
+authorized.
+
+- [x] Complete fresh scoped source/evidence review and coordinator assessment of
+  geometry corrections1/2/3/5 for the exact current snapshot.
+- [ ] Resolve owner-rejected rotated-text readability after an explicitly approved
+  SDK decision, then obtain complete UI and owner acceptance.
