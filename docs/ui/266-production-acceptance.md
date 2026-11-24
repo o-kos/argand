@@ -1,6 +1,16 @@
 # Vertical ruler production acceptance
 
-## Current identity and scope
+## Owner feedback supersedes affected appearance claims
+
+After this run, the owner rejected unequal ruler thickness, inconsistent caption
+containment, insufficient date-to-UTC separation, rotated-text readability and
+R/A control alignment/overlap. The earlier table records what was observed during
+that run, not current owner acceptance. These appearance criteria are reopened in
+the active plan. Supported16px minimap reproduction also exposes actual control
+overflow that the earlier default-size evidence did not cover. Historical gate
+and source-review results remain attached to their exact revision.
+
+## Recorded identity and scope
 
 This is production application evidence for the local Issue 266 integration, not
 the earlier HTML simulation or disposable raster proof. The source base is

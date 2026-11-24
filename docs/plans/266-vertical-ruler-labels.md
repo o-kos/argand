@@ -10,8 +10,10 @@ bottom-to-top text for both vertical rulers, including date/unit context. Badges
 and standard editors remain upright. Coordinator and executor: `gpt-6.1-sol`
 medium. Independent reviewer: `gpt-6.1-sol` high. A focused read-only consultation
 used `gpt-6.2-astra` high through the installed CLI. The coordinator assessed the
-source advice and narrow native proof, accepted the observed image/text edge
-contrast difference without guessed gamma, and authorized integration.
+source advice and narrow native proof and authorized the first integration. The
+owner subsequently rejected its cross-axis geometry, caption containment/spacing,
+raster readability and reference-control alignment. The earlier coordinator
+assessment does not establish owner acceptance; those criteria are reopened.
 
 Work stays on the existing #265 branch/PR scope because ruler geometry and UTC
 context are coupled. Only local commits are authorized. No push, remote PR writes,
@@ -150,3 +152,38 @@ bounded to the recorded cases; Windows/macOS and owner manual acceptance remain
 open. Independent R1 source and native-evidence review by the assigned `gpt-6.1-sol`
 high reviewer reported no substantive findings or declines. The coordinator
 assessed the exact source, critical invariants and recorded native evidence. No remote publication is authorized.
+
+## Owner feedback correction: common ruler bands and native text quality
+
+Class A and the recorded roles remain unchanged. Before product corrections, the
+coordinator accepted focused diagnosis of five owner-reported failures. The
+current production report is historical evidence for the first integration, with
+its affected appearance claims superseded by this feedback. No publication is
+authorized. Geometry corrections can proceed independently; rendering changes wait
+for the coordinator's focused consultation assessment.
+
+- [ ] Use common measured cross-axis band thickness and ink offsets for both
+  rulers, including device-pixel rounding. Show resulting native dimensions.
+- [ ] Keep both caption blocks inside their corresponding ruler band and reserve
+  their actual along-axis ink bounds. Keep horizontal date before UTC, with an
+  explicit measured gap between date and unit; rotate both vertical items−90°.
+- [ ] Reserve a corner cell that contains the actual stock upright outline R/A
+  control at default and supported16px minimap sizes. Preserve configured actual
+  overview thickness; if the containing rail must grow, account for that separate
+  rail in plot geometry and document its effect. Do not overlay the waveform or
+  first/last tick ink. Preserve focus, action, outline and corner location.
+- [ ] Assess and correct rendering quality against stock text without guessed
+  gamma, duplicated unassessed backend policy, toolkit/SDK changes, another font
+  loader or a new dependency graph. Check actual mask, phase, color/alpha and
+  native shader behavior. Keep bounded Shell ownership and originating-window
+  retirement. Geometry work does not authorize a rendering-route change.
+- [ ] Add focused geometry/caption/actual-control-bound tests, rendering tests for
+  the assessed route, then run the full gate and release last once code is stable.
+- [ ] Run isolated production acceptance on both rulers,640×400/wide,100/125/150%,
+  dark/light, default/16px minimap, rollover/fractions and pan/zoom. Recheck exact
+  sample no-op/step, density, resource bounds and label-only no-FFT behavior.
+- [ ] Submit a fresh exact review snapshot for all five owner criteria, obtain
+  coordinator assessment, then create a local correction commit for owner review.
+
+Owner manual acceptance and native Windows/macOS quality remain open. Do not infer
+acceptance from the first integration's tests, screenshots or clean code review.
