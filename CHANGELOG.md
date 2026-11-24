@@ -43,6 +43,10 @@ promise applies to.
 
 ### Fixed
 
+- Show complete UTC endpoints in the selection panel in both orientations, including
+  minimum-width windows. Place the horizontal ruler date directly before UTC at
+  the bottom right, reserving space against tick labels (#265).
+
 - Keep held plot and ruler drags active when longer tick labels resize the plot.
 - Start new plot drags from the latest requested view when input arrives between frames.
 - Preserve an active middle-button or Space+left pan when wheel events arrive during the drag.

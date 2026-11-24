@@ -291,7 +291,7 @@ impl SelectionPanel {
             .shell
             .upgrade()
             .is_some_and(|shell| shell.read(cx).session.orientation.vertical());
-        let drawing = Drawing::new(vertical);
+        let drawing = Drawing::new(vertical, self.endpoint_width(window, cx));
         let (left, top, width, height) = drawing.area;
         let ink = |checked: bool| match checked {
             true => cx.theme().foreground,
@@ -311,7 +311,7 @@ impl SelectionPanel {
                 let rect = axes::Rect {
                     x: x + RING,
                     y: y - FIELD.1 / 2. + RING,
-                    width: FIELD.0 - 2. * RING,
+                    width: drawing.widths[slot] - 2. * RING,
                     height: FIELD.1 - 2. * RING,
                 };
                 let tail = tail.and_then(|tail| {
@@ -362,10 +362,29 @@ impl SelectionPanel {
                     .places
                     .into_iter()
                     .enumerate()
-                    .map(|(slot, place)| self.field(slot, place, cx)),
+                    .map(|(slot, place)| self.field(slot, place, drawing.widths[slot], cx)),
             )
             .child(self.unit(self.scale.mode.caption(), drawing.units[0], cx))
             .child(self.unit(self.scale.unit, drawing.units[1], cx))
+    }
+
+    /// Match the stock small Input's text and padding, including room for its caret.
+    fn endpoint_width(&self, window: &Window, cx: &gpui_kit::App) -> f32 {
+        let style = gpui_kit::TextStyle {
+            font_family: cx.theme().font_family.clone(),
+            ..Default::default()
+        };
+        self.shown[..2].iter().fold(FIELD.0, |width, text| {
+            let line = window.text_system().shape_line(
+                text.clone().into(),
+                window.rem_size() * 0.875,
+                &[style.to_run(text.len())],
+                None,
+            );
+            width.max(f32::from(
+                line.width.ceil() + gpui_kit::component::Size::Small.input_px() * 2. + px(2.),
+            ))
+        })
     }
 
     /// A unit caption in the rulers' muted type, centred on `(x, y)`.
@@ -412,7 +431,13 @@ impl SelectionPanel {
     }
 
     /// The field of `slot` with its left edge at `x`, centred on `y`.
-    fn field(&self, slot: usize, (x, y): (f32, f32), cx: &mut Context<Self>) -> gpui_kit::Div {
+    fn field(
+        &self,
+        slot: usize,
+        (x, y): (f32, f32),
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Div {
         // The drawing frames it, so that the frame and the tail are one shape.
         let input = Input::new(&self.inputs[slot])
             .small()
@@ -427,7 +452,7 @@ impl SelectionPanel {
             .absolute()
             .left(px(x))
             .top(px(y - FIELD.1 / 2.))
-            .w(px(FIELD.0))
+            .w(px(width))
             .h(px(FIELD.1))
             .flex()
             .items_center()
@@ -477,6 +502,7 @@ struct Drawing {
     size: (f32, f32),
     /// Each field's left edge and the height it is centred on, in `FIELDS` order.
     places: [(f32, f32); 6],
+    widths: [f32; 6],
     tails: [Option<TailPlace>; 6],
     /// The length's and the width's dimension lines.
     lines: [((f32, f32), (f32, f32)); 2],
@@ -505,15 +531,17 @@ fn tail_place(across: bool, edge: f32, side: f32, tip: f32, towards: f32) -> Opt
 }
 
 impl Drawing {
-    fn new(vertical: bool) -> Self {
+    fn new(vertical: bool, endpoint: f32) -> Self {
         match vertical {
-            false => Self::horizontal(),
-            true => Self::vertical(),
+            false => Self::horizontal(endpoint),
+            true => Self::vertical(endpoint),
         }
     }
 
-    fn horizontal() -> Self {
-        let (left, top) = (LEFT, LINE_GAP + FIELD.1 - 4.);
+    fn horizontal(endpoint: f32) -> Self {
+        // Wide endpoints extend outwards below the area, leaving its edges and tails fixed.
+        let left = LEFT.max(endpoint - FIELD.0);
+        let (left, top) = (left, LINE_GAP + FIELD.1 - 4.);
         let (right, bottom) = (left + AREA.0, top + AREA.1);
         let above = top - LINE_GAP;
         // The width's line runs through its field, which stands clear right of the area.
@@ -523,10 +551,13 @@ impl Drawing {
         let (under, past_left) = (bottom + FIELD_GAP + RING, left - FIELD_GAP - RING);
         Self {
             area: (left, top, AREA.0, AREA.1),
-            size: (right + FIELD_GAP + FIELD.0, bottom + FIELD_GAP + FIELD.1),
+            size: (
+                (right + FIELD_GAP + FIELD.0).max(right - FIELD.0 + endpoint),
+                bottom + FIELD_GAP + FIELD.1,
+            ),
             places: [
                 // Start and end under the area's edges, the length on its line above.
-                (left, below),
+                (left + FIELD.0 - endpoint, below),
                 (right - FIELD.0, below),
                 ((left + right - FIELD.0) / 2., above),
                 // Low and high beside the area's bottom and top, the width on its line at the right.
@@ -534,6 +565,7 @@ impl Drawing {
                 (beside_area, top + FIELD.1 / 2.),
                 (beside - FIELD.0 / 2., (top + bottom) / 2.),
             ],
+            widths: [endpoint, endpoint, FIELD.0, FIELD.0, FIELD.0, FIELD.0],
             tails: [
                 tail_place(true, left + RING, under, bottom, 1.),
                 tail_place(true, right - RING, under, bottom, -1.),
@@ -554,13 +586,13 @@ impl Drawing {
         }
     }
 
-    fn vertical() -> Self {
-        let (left, top) = (LEFT, FIELD.1 + FIELD_GAP + 4.);
+    fn vertical(endpoint: f32) -> Self {
+        let (left, top) = (LEFT + endpoint - FIELD.0, FIELD.1 + FIELD_GAP + 4.);
         let (right, bottom) = (left + AREA.0, top + AREA.1);
         // The length's line runs through its field, which stands clear right of the area.
         let beside = right + FIELD_GAP + FIELD.0 / 2.;
         let below = bottom + LINE_GAP;
-        let beside_area = left - FIELD_GAP - FIELD.0;
+        let beside_area = left - FIELD_GAP - endpoint;
         let above = top - FIELD_GAP - FIELD.1 / 2.;
         let (over, past_left) = (top - FIELD_GAP - RING, left - FIELD_GAP - RING);
         Self {
@@ -576,6 +608,7 @@ impl Drawing {
                 (right - FIELD.0, above),
                 ((left + right - FIELD.0) / 2., below),
             ],
+            widths: [endpoint, endpoint, FIELD.0, FIELD.0, FIELD.0, FIELD.0],
             tails: [
                 tail_place(false, top + RING, past_left, left, 1.),
                 tail_place(false, bottom - RING, past_left, left, -1.),

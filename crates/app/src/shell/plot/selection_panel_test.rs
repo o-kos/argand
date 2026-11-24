@@ -446,3 +446,53 @@ fn unchanged_millisecond_drafts_keep_high_rate_samples_on_blur_and_enter(cx: &mu
         assert!(!panel_open(cx, &shell));
     }
 }
+
+#[gpui_kit::test]
+fn complete_utc_endpoints_fit_the_minimum_panel_in_both_orientations(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, cx) = open_at_rate(cx, 1_000_000., true);
+    shell.update_in(cx, |shell, _, _| {
+        shell.session.time_ruler = crate::navigation::time_ruler::Mode::Clock;
+        shell.session.time_origin = crate::navigation::time_ruler::Origin::Absolute;
+    });
+    cx.simulate_resize(gpui_kit::size(px(640.), px(600.)));
+    toggle(cx, &shell);
+    cx.update(|window, cx| {
+        let view = shell.read(cx).selection_hint.read(cx).view().unwrap();
+        let panel = view.downcast::<SelectionPanel>().unwrap();
+        let panel = panel.read(cx);
+        let endpoint = panel.endpoint_width(window, cx);
+        assert!(
+            endpoint > FIELD.0,
+            "the test must exercise full UTC timestamps"
+        );
+        for vertical in [false, true] {
+            let drawing = Drawing::new(vertical, endpoint);
+            // Panel padding/border plus the popover's two viewport margins.
+            assert!(drawing.size.0 + 26. + 16. <= 640., "{drawing:?}");
+            for slot in 0..6 {
+                let (x, y) = drawing.places[slot];
+                let width = drawing.widths[slot];
+                assert!(x >= 0. && x + width <= drawing.size.0);
+                assert!(y >= FIELD.1 / 2. && y + FIELD.1 / 2. <= drawing.size.1);
+                if let Some(tail) = drawing.tails[slot] {
+                    let start = if tail.across { x } else { y - FIELD.1 / 2. };
+                    let end = start + if tail.across { width } else { FIELD.1 };
+                    let base = tail.edge + tail.towards * TAIL_BASE;
+                    assert!(tail.edge >= start + RING && tail.edge <= end - RING);
+                    assert!(base >= start + RING && base <= end - RING);
+                }
+                for other in slot + 1..6 {
+                    let (ox, oy) = drawing.places[other];
+                    assert!(
+                        x + width <= ox
+                            || ox + drawing.widths[other] <= x
+                            || y + FIELD.1 <= oy
+                            || oy + FIELD.1 <= y,
+                        "{drawing:?}"
+                    );
+                }
+            }
+        }
+    });
+}

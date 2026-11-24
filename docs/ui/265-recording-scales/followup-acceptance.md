@@ -171,3 +171,7 @@ Owner manual acceptance and native Wayland/Windows/macOS verification remain
 pending. The PR remains Draft, with the related panel-readability criterion failed.
 Current automated/build identities and exact review disposition are recorded in
 the follow-up handoff packet.
+
+The later owner-authorized [endpoint layout correction](readable-endpoints-acceptance.md)
+resolves this run's failed panel-readability criterion with new production evidence.
+The results and binary identity above remain the historical record of this run.

@@ -299,11 +299,31 @@ reviewer assignments above apply. No new widget or toolkit change is required.
 - [x] After explicit owner authorization following the two launch-review timeouts,
   execute bounded production Xvfb checks for localized UTC/relative presentation,
   unchanged high-rate drafts, canonical UTC stepping and the other orientation.
-- [ ] Correct selection-panel UTC endpoint clipping in the current Issue: fixed
-  104px fields hide minutes/seconds/milliseconds. Assess the existing Input/frame
-  composition and preserve both orientations and the 640px minimum before coding.
+- [x] Correct selection-panel UTC endpoint clipping in the current Issue using
+  measured standard Input/frame widths and both-orientation minimum-window evidence.
 - [ ] Obtain owner manual acceptance. Passing presentation and no-op checks do not
-  waive the failed panel-readability criterion or native-platform limits.
+  waive owner acceptance or native-platform limits.
+
+## Follow-up: readable UTC endpoints and bottom date placement
+
+The owner authorized correction of clipped UTC endpoint fields and moving the
+horizontal time ruler's date to the bottom-right, immediately before UTC.
+Class B: local GUI layout in selection-panel and axes modules, with existing
+sample-coordinate, editing and metadata semantics unchanged. The existing
+coordinator/executor/reviewer assignments apply. Reuse standard Inputs and their
+existing shared painted frames, measuring actual text instead of guessing widths.
+
+- [x] Fully show UTC endpoint dates, times and milliseconds in both orientations,
+  including a 640px window, without overlapping fields or changing entry semantics.
+- [x] Place horizontal date directly before UTC and reserve real label space.
+  Keep vertical date placement, rollover tick prefixes and physical tick positions.
+- [x] Verify meaningful geometry/input regressions: fmt, all-target Clippy and
+  982 tests plus doctests pass, followed by the final production release build.
+- [x] Exercise current production in isolated Xvfb at 1280x800 and 640x400 in both
+  orientations, including actual endpoint edits, unchanged drafts and 1ms steps.
+  See [current acceptance evidence](../ui/265-recording-scales/readable-endpoints-acceptance.md).
+- [x] Obtain exact-snapshot independent review and coordinator assessment: clean
+  first round, no findings or declined findings.
 
 ## Post-completion
 

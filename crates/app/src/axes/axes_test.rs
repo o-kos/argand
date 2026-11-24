@@ -401,3 +401,41 @@ fn assert_millisecond_ticks(frame: &Frame) {
         assert!(fraction.len() <= 3, "{}", tick.label);
     }
 }
+
+#[test]
+fn horizontal_utc_date_reserves_label_ink_at_the_right_and_restores_left_ticks() {
+    for stamp in ["2026-11-23T12:00:00.000Z", "2026-11-23T23:59:59.900Z"] {
+        for width in [180., 640., 1280.] {
+            let frame = measure(
+                panel(width, 600.),
+                Extents {
+                    time: crate::navigation::time_ruler::Ruler {
+                        start: Some(argand_core::RecordingTime::parse(stamp).unwrap()),
+                        view: crate::navigation::View {
+                            start: 0,
+                            len: 2000,
+                        },
+                        total: 2000,
+                        mode: crate::navigation::time_ruler::Mode::Clock,
+                    },
+                    seconds: (0., 2.),
+                    ..HFDL
+                },
+            );
+            let date = frame.time_date.as_ref().unwrap();
+            let date_left = frame.plot.right() - DejaVuSans.width(date, LABEL_SIZE);
+            assert_eq!(frame.time.first().unwrap().offset, 0);
+            for tick in frame.time.iter().filter(|tick| !tick.label.is_empty()) {
+                let end = frame.plot.x
+                    + tick.offset as f32
+                    + BOTTOM_LABEL_START
+                    + DejaVuSans.width(&tick.label, LABEL_SIZE);
+                assert!(end + LABEL_PAD <= date_left, "{tick:?}");
+            }
+            if width >= 640. {
+                assert!(!frame.time[0].label.is_empty());
+                assert!(frame.time.iter().any(|tick| tick.label.is_empty()));
+            }
+        }
+    }
+}

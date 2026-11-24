@@ -322,7 +322,11 @@ badges: the start and end left of it, the length on a dimension line at its righ
 unit above, the low and high edges above it and the width on a dimension line below. Each field is the standard `Input` with `appearance(false)` in a frame
 the drawing paints (`axes::callout`), so the four edge fields point at their edges with the
 plot badges' tails, the frame in the input's own colours, the ring colour while it holds the
-keyboard and the danger colour while it is refused. An axis not selected shows the visible range
+keyboard and the danger colour while it is refused. Endpoint fields measure their complete
+text with the standard small Input font and padding. Horizontal endpoints extend outwards
+into the free lower corners, and vertical endpoints widen the left column, retaining
+the edge tails and fitting the 640px minimum window. Other fields keep their usual width.
+An axis not selected shows the visible range
 muted, and a value typed there selects it. It applies live through `Shell::select`: a field whose
 text changed is read on Enter or blur, and every other field is written again from the result,
 except one holding the keyboard that is already typed in, since a field's blur arrives after the
@@ -431,7 +435,8 @@ modes coincide numerically. Display changes invalidate tick measurement and repa
 changed plot dimensions may rebin the retained analysis without restarting FFT work.
 
 Absolute time adds a physical sample offset to an integer UTC origin. Ruler ticks
-use concise time-of-day text, a date context beside the UTC caption, and month/day
+use concise time-of-day text, a date context immediately before the bottom-right UTC caption on a horizontal ruler
+(and below the UTC caption on a vertical ruler), and month/day
 on ticks across a date transition. Tick text omits the redundant `Z` suffix because
 the ruler caption identifies UTC. Cursor and selection endpoints use full UTC
 calendar timestamps with at most millisecond display precision, a space between

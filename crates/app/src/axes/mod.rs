@@ -305,10 +305,15 @@ impl Frame {
             bottom_held,
         );
         if !vertical && let Some(date) = &time_date {
-            let reserved = measure.width(date, LABEL_SIZE) + LABEL_PAD;
-            bottom_ticks
-                .ticks
-                .retain(|tick| tick.offset as f32 >= reserved);
+            let date_left = plot.width - measure.width(date, LABEL_SIZE);
+            for tick in &mut bottom_ticks.ticks {
+                let label_end = tick.offset as f32
+                    + BOTTOM_LABEL_START
+                    + measure.width(&tick.label, LABEL_SIZE);
+                if label_end + LABEL_PAD > date_left {
+                    tick.label.clear();
+                }
+            }
         }
         let (time, frequency) = if vertical {
             (right_ticks, bottom_ticks)
@@ -749,7 +754,10 @@ pub fn paint(
                 frame.time_caption_row + LINE_HEIGHT,
             )
         } else {
-            (plot.x, frame.time_caption_row)
+            (
+                plot.right() - f32::from(shaped.width),
+                frame.time_caption_row,
+            )
         };
         paint_label(&shaped, at(x, labels.line_top(y, &shaped)), window, cx);
     }
