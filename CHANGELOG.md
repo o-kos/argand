@@ -24,6 +24,8 @@ promise applies to.
 
 ### Changed
 
+- Rotate vertical ruler labels, date and unit context −90° while retaining upright badges and editors. Share tick formatting and collision layout with horizontal rulers (#266).
+
 - Human time labels and selection fields use at most millisecond precision, localized fractions and a space between UTC date and time. Exact sample coordinates and metadata storage are preserved (#265).
 
 - Absolute time ruler marks omit the redundant `Z` suffix while retaining UTC date context.

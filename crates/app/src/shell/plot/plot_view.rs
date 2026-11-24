@@ -18,6 +18,7 @@ pub(in crate::shell) struct PlotSnapshot {
     /// Shell also refreshes navigation in the capture phase of a new press.
     pub extents: axes::Extents,
     pub texture: Option<Arc<RenderImage>>,
+    pub ruler_text: Option<std::rc::Rc<crate::shell::ruler_text::Prepared>>,
     pub deep: Option<Arc<crate::shell::plot::plot_ui::DeepPreview>>,
     pub backdrop: Option<backdrop::Backdrop>,
     pub held: Option<crate::navigation::PictureView>,
@@ -126,6 +127,7 @@ pub(in crate::shell) struct PlotView {
     _blur: Subscription,
 }
 
+impl EventEmitter<crate::axes::raster::Request> for PlotView {}
 impl EventEmitter<PlotIntent> for PlotView {}
 
 impl PlotView {

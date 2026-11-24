@@ -60,6 +60,9 @@ impl DejaVuSans {
             'U' => 1499.0,
             'T' => 1251.0,
             'C' => 1430.0,
+            'A' => 1401.0,
+            'R' => 1423.0,
+            '/' => 690.0,
             other => panic!("no advance recorded for {other:?}"),
         }
     }

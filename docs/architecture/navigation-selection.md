@@ -141,8 +141,7 @@ tick measurement; CLI implementations keep the default identity hook. GUI HMS
 labels use colons between clock fields, and fractions use the locale decimal mark.
 Time units are painted once at the right; space for all three captions is reserved
 independently of the mode. In horizontal orientation switching the mode therefore
-cannot resize the spectral image. In vertical orientation the right gutter refits
-the new mode's time labels (#148).
+cannot resize the spectral image. In vertical orientation time formats change along-axis label occupancy, not the cross-axis gutter width (#266).
 Unit hints use measured caption rectangles from the axis frame. The time hint
 belongs to the ruler context-menu element so right-click handling is preserved;
 the frequency hint occupies only its visible caption beside the minimap, not the frequency ticks. Hints observe the shell and report the current view span per physical device pixel, in seconds/samples and an independently selected frequency unit (Hz through GHz)
@@ -381,10 +380,9 @@ Its shortcut hint resolves the registered binding; plot bindings match only whil
 the plot surface itself has focus, so they cannot toggle behind a popup or input. Arrow bindings use Horizontal/Vertical
 key contexts so panning follows the screen; named time/frequency zoom shortcuts
 retain their axes. In vertical mode time labels occupy the right gutter, frequency
-labels the bottom row, with time units at the top of the right gutter and frequency
-units at bottom-right. The time ruler fits numeric ink between the top time-unit and bottom frequency-unit
-captions with four logical pixels of clearance, including the painted half-pixel
-center offset, without moving the spectrum top or removing grid marks. Unit hitboxes retain an
+labels the bottom row, with rotated time/date context at the top of the right gutter and upright frequency
+units at bottom-right. Numeric ink uses its full rotated width along the right axis,
+including clearance from context and the painted half-pixel center offset, without moving the spectrum top or removing grid marks. Unit hitboxes retain an
 arrow cursor and exclude pan/zoom gestures; the time unit retains its context menu. The grid and time-format settings apply
 to both layouts.
 
@@ -413,7 +411,7 @@ Ctrl+Shift+Up/Down are not zoom bindings; arrow pan bindings stay unchanged.
 
 The waveform is 3 rem (48 logical pixels with the default font) by default, with a 1-logical-pixel theme-border separator spanning only the waveform plot. The time and frequency ruler baselines use the same colour as their ticks; the spectrum starts directly below the waveform separator without a top inset. The minimap is not resizable (#132): `[panels].minimap_size` in `argand.toml` fixes its height, or its width in vertical orientation, as `"<number> rem"` (1 to 20, following the interface font) or `"<number> px"` (16 to 320 logical pixels), default `"3 rem"`. The value must be a quoted string in TOML. An unusable value is logged and replaced by the default alone. A `waveform_fraction` left in an older session is ignored and dropped on the next save. `panels.rs` parses the size and computes it on device pixels, while `waveform.rs` draws one merged real or I/Q envelope without grid lines, a zero-axis line or labels, using the exact horizontal geometry measured for the spectrogram. `WaveformEnvelope::pixel_spans` shares channel merging, pixel rounding and continuity with `aspec`; The minimap amplitude scale comes from its full-capture peak, independently of spectral dynamic range. Its envelope survives spectrum replacement. The old `[panels].waveform_fraction` configuration remains readable for compatibility but does not size the panel. Progressive waveform integration is implemented by #29; synchronized time navigation is implemented by #30.
 
-The window measures its axis labels through `argand_core::axis::LabelMeasure`, implemented over GPUI's text system. That is the second implementation of the trait, `aspec`'s ab_glyph one being the first, and it is why the trait exists. The GUI sizes the right ruler's gutter from the labels it actually places plus every unit caption (#148). `PlotView` holds the widest gutter measured (`axes::Held::gutter`), so zooming in, panning and zooming the other axis never narrow it. `PlotView::view_intent` releases the hold when the axis shown on the right zooms out or is fitted, so the ruler refits its new labels (it can still widen when a format or unit grows). A new file, an orientation change and a time-format change with time on the right also release it. The GUI starts time labels after their ticks; shared axis layout accounts for that anchor while retaining centered labels by default for CLI rendering. Numeric label centering uses the shaped line's baseline metrics. The axis layout keeps a 4-logical-pixel outer margin at the sides and bottom and meets the minimap separator at the top. The frequency unit occupies the right gutter beside the minimap, with the bottom of its text aligned to the top of the frequency ruler; only time labels reserve a full text row outside the plot height.
+The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright text after its ticks. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). Date and unit form one rotated context at its top. The right gutter reserves the cross-axis line height, the upright bottom caption and the stock outlined R/A corner control. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
 
 ## Recording-relative and absolute presentation (#265)
 
@@ -436,7 +434,7 @@ changed plot dimensions may rebin the retained analysis without restarting FFT w
 
 Absolute time adds a physical sample offset to an integer UTC origin. Ruler ticks
 use concise time-of-day text, a date context immediately before the bottom-right UTC caption on a horizontal ruler
-(and below the UTC caption on a vertical ruler), and month/day
+(and combined with UTC in a −90° context on a vertical ruler), and month/day
 on ticks across a date transition. Tick text omits the redundant `Z` suffix because
 the ruler caption identifies UTC. Cursor and selection endpoints use full UTC
 calendar timestamps with at most millisecond display precision, a space between

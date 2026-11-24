@@ -2,7 +2,8 @@
 
 This is a disposable native rendering proof, not production UI acceptance or a
 Shell integration. The baseline is `6b90c052460bc3eb329ed305ed70f9913b1bd4da`.
-The application product sources and production release binary are unchanged.
+At that proof stage, application product sources and the production release binary
+were unchanged. The accepted proof precedes the separate Shell integration.
 
 ## Identity and method
 

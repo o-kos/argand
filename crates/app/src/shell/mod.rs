@@ -33,6 +33,7 @@ use crate::settings::Settings;
 use argand_dsp::AnalysisRequest;
 
 mod about_ui;
+mod ruler_text;
 
 mod app_menu_ui;
 
@@ -170,6 +171,7 @@ pub(super) fn window_keys(cx: &mut gpui_kit::App) {
 /// Open the window and run until it closes.
 pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Option<Origin>) {
     let platform = gpui_kit::platform::current_platform(false);
+    let ruler_platform = platform.text_system();
     // Wayland Enter reapplies the cached style even when the pointer stays still.
     #[cfg(target_os = "linux")]
     platform.set_cursor_style(gpui_kit::CursorStyle::Arrow);
@@ -180,6 +182,7 @@ pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Optio
         .with_assets(crate::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            cx.set_global(ruler_text::Platform(ruler_platform));
             Root::register_plugin(cx, |_, _| FrameObserver);
             settings_ui::init(cx);
             hints::init(cx);
@@ -356,6 +359,7 @@ struct OpenFile {
 struct PlotHandle {
     view: gpui_kit::Entity<crate::shell::plot::plot_view::PlotView>,
     _intents: Subscription,
+    _ruler_text: Subscription,
 }
 
 /// The size of the plot in device pixels, which is the size the transform is
@@ -471,6 +475,7 @@ struct Shell {
     /// Held so that the one it replaces can be released: gpui keeps an
     /// uploaded image in the window's texture atlas until it is told to let go.
     texture: Option<Arc<RenderImage>>,
+    ruler_text: Option<ruler_text::Cache>,
     deep_preview: Option<Arc<crate::shell::plot::plot_ui::DeepPreview>>,
     backdrop: Option<backdrop::Backdrop>,
     backdrop_refresh: Option<backdrop::Refresh>,
@@ -599,6 +604,7 @@ impl Shell {
             time_scheme: None,
             tick_pan: None,
             texture: None,
+            ruler_text: ruler_text::Cache::from_app(cx),
             deep_preview: None,
             backdrop: None,
             backdrop_refresh: None,
@@ -1044,6 +1050,7 @@ impl Shell {
     fn attach_plot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.new(|cx| crate::shell::plot::plot_view::PlotView::new(window, cx));
         let intents = cx.subscribe_in(&view, window, Self::apply_plot_intent);
+        let ruler_text = cx.subscribe_in(&view, window, Self::prepare_ruler_text);
         if self.focus.is_focused(window) {
             let focus = view.read(cx).focus.clone();
             window.focus(&focus, cx);
@@ -1052,6 +1059,7 @@ impl Shell {
             file.plot = Some(PlotHandle {
                 view,
                 _intents: intents,
+                _ruler_text: ruler_text,
             });
         }
     }
@@ -2262,17 +2270,32 @@ fn retire(
     if let Some(plot) = plot {
         plot.update(cx, |plot, _| plot.snapshot = None);
     }
-    for texture in images {
-        // Blade's atlas destroys an unreferenced texture immediately, while
-        // the last submitted frame can still be sampling it. Draw its
-        // replacement first: that draw waits for the preceding GPU frame.
-        window.on_next_frame(move |window, _| {
-            window.refresh();
-            window.on_next_frame(move |window, cx| {
-                cx.drop_image(texture, Some(window));
-            });
-        });
+    retire_images(images.collect(), window, cx, || {});
+}
+
+/// Originating-window release shared by spectral and label images. Label-only
+/// retirement calls this directly and cannot clear the analysis snapshot.
+fn retire_images(
+    images: Vec<Arc<RenderImage>>,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+    released: impl FnOnce() + 'static,
+) {
+    if images.is_empty() {
+        released();
+        return;
     }
+    window.on_next_frame(move |window, _| {
+        window.refresh();
+        window.on_next_frame(move |window, cx| {
+            for image in images {
+                cx.drop_image(image, Some(window));
+            }
+            released();
+            window.refresh();
+        });
+    });
+    let _ = cx;
 }
 
 /// A laid-out rectangle in the pixels the display actually has.

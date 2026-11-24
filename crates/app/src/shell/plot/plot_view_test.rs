@@ -81,6 +81,7 @@ fn snapshot() -> PlotSnapshot {
             hertz: (-500_000., 500_000.),
         },
         texture: None,
+        ruler_text: None,
         deep: None,
         backdrop: None,
         held: None,
@@ -2507,4 +2508,38 @@ fn minimap_modifiers_keep_navigation_before_selection_grabs(cx: &mut TestAppCont
             );
         }
     }
+}
+
+#[gpui_kit::test]
+fn label_retirement_preserves_spectral_snapshot_and_waits_two_frames(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let handle = open(cx);
+    let plot = handle
+        .read_with(cx, |harness, _| harness.plot.clone().unwrap())
+        .unwrap();
+    let image = spectrogram::texture(
+        &argand_core::SpectrogramImage::new(2, 2),
+        crate::navigation::orientation::Mode::Horizontal,
+    )
+    .unwrap();
+    let released = std::rc::Rc::new(std::cell::Cell::new(false));
+    let done = released.clone();
+    cx.update_window(handle.into(), |_, window, cx| {
+        super::super::super::retire_images(vec![image], window, cx, move || done.set(true));
+        assert!(plot.read(cx).snapshot.is_some());
+        assert!(!released.get());
+    })
+    .unwrap();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx);
+        assert!(
+            !released.get(),
+            "the intervening frame still owns the texture"
+        );
+        window.render_frame(cx);
+        window.simulate_next_frame(cx);
+    })
+    .unwrap();
+    assert!(released.get());
+    assert!(plot.read_with(cx, |plot, _| plot.snapshot.is_some()));
 }

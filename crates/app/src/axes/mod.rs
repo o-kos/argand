@@ -18,6 +18,8 @@ use gpui_kit::{
     App, Bounds, Font, FontId, Hsla, Pixels, Point, Size, Window, fill, point, px, size,
 };
 
+pub(crate) mod raster;
+
 mod cursor_guides;
 pub(crate) use cursor_guides::Readout;
 pub use cursor_guides::{BadgeMetrics, CursorGuides, frequency_unit};
@@ -186,6 +188,7 @@ pub struct Frame {
     time_caption: &'static str,
     time_caption_row: f32,
     time_date: Option<String>,
+    right_context: String,
     /// Where the ink of the caption is centred, over the gutter.
     caption_row: f32,
     caption_x: f32,
@@ -202,21 +205,32 @@ impl Frame {
                 self.plot.right() + LABEL_PAD,
                 self.time_caption_row,
                 self.per_pixel.0,
+                self.orientation.vertical(),
             ),
             (
                 frequency,
                 self.caption_x,
                 self.caption_row,
                 self.per_pixel.1,
+                !self.orientation.vertical(),
             ),
         ]
-        .map(|(caption, x, row, per_pixel)| {
+        .map(|(caption, x, row, per_pixel, right)| {
             caption.map(|caption| UnitHint {
-                bounds: Rect {
-                    x,
-                    y: row - height / 2.,
-                    width: measure.width(caption, LABEL_SIZE).ceil(),
-                    height,
+                bounds: if right {
+                    Rect {
+                        x: self.plot.right() + LABEL_PAD,
+                        y: OUTER_PAD,
+                        width: LINE_HEIGHT,
+                        height: measure.width(&self.right_context, LABEL_SIZE),
+                    }
+                } else {
+                    Rect {
+                        x,
+                        y: row - height / 2.,
+                        width: measure.width(caption, LABEL_SIZE).ceil(),
+                        height,
+                    }
                 },
                 text: match caption {
                     "hms" => "Time in hours, minutes and seconds",
@@ -253,7 +267,6 @@ impl Frame {
     ) -> Option<Self> {
         let orientation = extents.orientation;
         let vertical = orientation.vertical();
-        let (t0, t1) = extents.time.bounds(extents.seconds);
         let (f0, f1) = extents.displayed_hertz();
         let caption = axis::caption(AxisKind::Frequency, f0, f1);
         let row_height = LINE_HEIGHT.max(measure.digit_height(LABEL_SIZE)).ceil();
@@ -268,11 +281,38 @@ impl Frame {
             .start
             .and_then(|start| start.shifted_seconds(extents.seconds.0))
             .map(|time| time.format(9)[..10].to_owned());
-        let right_ticks = right_axis(extents, held, panel, height, measure);
-        let mut gutter = ruler_gutter(&right_ticks.ticks, caption, measure).max(held.gutter);
-        if vertical && let Some(date) = &time_date {
-            gutter = gutter.max(measure.width(date, LABEL_SIZE) + LABEL_PAD + OUTER_PAD);
-        }
+        let time_caption = if extents.time.start.is_some() {
+            "UTC"
+        } else {
+            extents.time.mode.caption()
+        };
+        let right_context = if vertical {
+            time_date.as_ref().map_or_else(
+                || time_caption.to_owned(),
+                |date| format!("{date} {time_caption}"),
+            )
+        } else {
+            caption.unwrap_or("").to_owned()
+        };
+        let right_ticks = right_axis(extents, held, height, &right_context, measure);
+        let bottom_caption = if vertical {
+            caption.unwrap_or("")
+        } else {
+            time_caption
+        };
+        // The upright stock xsmall outline button has 0.75rem text,
+        // 0.25rem padding on each side and a one-pixel border.
+        let corner = ["A/A", "A/R", "R/A", "R/R"]
+            .into_iter()
+            .map(|text| measure.width(text, 12.))
+            .fold(0., f32::max)
+            + 10.;
+        let gutter = ceil(
+            (row_height + LABEL_PAD)
+                .max(measure.width(bottom_caption, LABEL_SIZE) + LABEL_PAD)
+                .max(corner),
+        )
+        .max(held.gutter);
         let left = if vertical { 0. } else { ceil(OUTER_PAD) };
         let right = floor(f32::from(panel.width) - OUTER_PAD - gutter);
         let plot = Rect {
@@ -284,37 +324,7 @@ impl Frame {
         if plot.width < 1. || plot.height < 1. {
             return None;
         }
-        let (bottom_kind, bottom_min, bottom_max, bottom_held) = if vertical {
-            (AxisKind::Frequency, f0, f1, held.frequency)
-        } else {
-            (extents.time.kind(), t0, t1, held.time)
-        };
-        let across = LabelMetrics::new(measure, LABEL_SIZE, LabelRun::Across)
-            .keep_edge_marks()
-            .after_tick(BOTTOM_LABEL_START);
-        let mut bottom_ticks = time_tick_layout(
-            bottom_kind,
-            Axis {
-                length: plot.width as i64,
-                min: bottom_min,
-                max: bottom_max,
-                lead: 0,
-                trail: 0,
-            },
-            &across,
-            bottom_held,
-        );
-        if !vertical && let Some(date) = &time_date {
-            let date_left = plot.width - measure.width(date, LABEL_SIZE);
-            for tick in &mut bottom_ticks.ticks {
-                let label_end = tick.offset as f32
-                    + BOTTOM_LABEL_START
-                    + measure.width(&tick.label, LABEL_SIZE);
-                if label_end + LABEL_PAD > date_left {
-                    tick.label.clear();
-                }
-            }
-        }
+        let bottom_ticks = bottom_axis(extents, held, plot, time_date.as_deref(), measure);
         let (time, frequency) = if vertical {
             (right_ticks, bottom_ticks)
         } else {
@@ -336,6 +346,7 @@ impl Frame {
                 extents.time.mode.caption()
             },
             time_date,
+            right_context,
             time_row: bottom_row,
             time_caption_row: if vertical {
                 row_height / 2.
@@ -379,11 +390,63 @@ fn time_tick_layout(
     }
 }
 
+fn bottom_axis(
+    extents: Extents,
+    held: Held,
+    plot: Rect,
+    time_date: Option<&str>,
+    measure: &dyn LabelMeasure,
+) -> axis::TickLayout {
+    let (bottom_kind, bottom_min, bottom_max, bottom_held) = if extents.orientation.vertical() {
+        (
+            AxisKind::Frequency,
+            extents.displayed_hertz().0,
+            extents.displayed_hertz().1,
+            held.frequency,
+        )
+    } else {
+        (
+            extents.time.kind(),
+            extents.time.bounds(extents.seconds).0,
+            extents.time.bounds(extents.seconds).1,
+            held.time,
+        )
+    };
+    let across = LabelMetrics::new(measure, LABEL_SIZE, LabelRun::Across)
+        .keep_edge_marks()
+        .after_tick(BOTTOM_LABEL_START);
+    let mut bottom_ticks = time_tick_layout(
+        bottom_kind,
+        Axis {
+            length: plot.width as i64,
+            min: bottom_min,
+            max: bottom_max,
+            lead: 0,
+            trail: 0,
+        },
+        &across,
+        bottom_held,
+    );
+    if !extents.orientation.vertical()
+        && let Some(date) = time_date
+    {
+        let date_left = plot.width - measure.width(date, LABEL_SIZE);
+        for tick in &mut bottom_ticks.ticks {
+            let label_end =
+                tick.offset as f32 + BOTTOM_LABEL_START + measure.width(&tick.label, LABEL_SIZE);
+            if label_end + LABEL_PAD > date_left {
+                tick.label.clear();
+            }
+        }
+    }
+    bottom_ticks
+}
+
 fn right_axis(
     extents: Extents,
     held: Held,
-    panel: Size<Pixels>,
     height: f32,
+    context: &str,
     measure: &dyn LabelMeasure,
 ) -> axis::TickLayout {
     let vertical = extents.orientation.vertical();
@@ -400,38 +463,22 @@ fn right_axis(
             held.frequency,
         )
     };
-    let labels = LabelMetrics::new(measure, LABEL_SIZE, LabelRun::Down);
-    let labels = if vertical {
-        labels.keep_edge_marks()
-    } else {
-        labels
-    };
-    let row_height = LINE_HEIGHT.max(measure.digit_height(LABEL_SIZE)).ceil();
-    let (lead, trail) = right_label_room(
-        vertical,
-        height,
-        bottom_row_center(panel, height),
-        row_height,
-        measure,
-    );
-    let mut layout = time_tick_layout(
+    // Width is the ink extent along BOTH rulers, even though one is rotated.
+    let labels = LabelMetrics::new(measure, LABEL_SIZE, LabelRun::Across).keep_edge_marks();
+    let context_room = (measure.width(context, LABEL_SIZE) + OUTER_PAD + LABEL_PAD).ceil() as i64;
+    let edge = OUTER_PAD.ceil() as i64;
+    time_tick_layout(
         kind,
         Axis {
             length: height as i64,
             min,
             max,
-            lead,
-            trail,
+            lead: if vertical { -context_room } else { -edge },
+            trail: if vertical { -edge } else { -context_room },
         },
         &labels,
         scheme,
-    );
-    if vertical && extents.time.start.is_some() {
-        layout
-            .ticks
-            .retain(|tick| tick.offset as f32 >= row_height * 2.5);
-    }
-    layout
+    )
 }
 
 /// The height reserved below the plot for its bottom ruler, in either orientation.
@@ -447,39 +494,6 @@ fn bottom_band(measure: &dyn LabelMeasure) -> f32 {
 fn bottom_row_center(panel: Size<Pixels>, height: f32) -> f32 {
     // Rounding may leave the band a little taller, and both gaps share the surplus.
     1. + (f32::from(panel.height) - height - 1. - (BOTTOM_LABEL_FOOT - BOTTOM_LABEL_DROP)) / 2.
-}
-
-fn right_label_room(
-    vertical: bool,
-    height: f32,
-    bottom_center: f32,
-    row_height: f32,
-    measure: &dyn LabelMeasure,
-) -> (i64, i64) {
-    if !vertical {
-        return (-(LABEL_PAD as i64), -(LABEL_PAD as i64));
-    }
-    let half_ink = measure.digit_height(LABEL_SIZE) / 2.;
-    // Match the painted ink and the numeric labels' half-pixel center offset.
-    let first = row_height / 2. + half_ink + OUTER_PAD - 0.5;
-    let last = height + bottom_center - half_ink - OUTER_PAD - 0.5;
-    (
-        -(first.ceil() as i64),
-        last.floor() as i64 - (height as i64 - 1),
-    )
-}
-
-/// Room for the right ruler's placed labels and every unit caption it may show.
-fn ruler_gutter(right_ticks: &[Tick], caption: Option<&str>, measure: &dyn LabelMeasure) -> f32 {
-    right_ticks
-        .iter()
-        .map(|tick| tick.label.as_str())
-        .chain(caption)
-        .chain(["hms", "s", "#"])
-        .map(|label| measure.width(label, LABEL_SIZE))
-        .fold(0.0f32, f32::max)
-        .ceil()
-        + LABEL_PAD
 }
 
 /// The window's font, measured the way the tick policy needs it measured.
@@ -628,6 +642,88 @@ impl LabelMeasure for Labels {
     }
 }
 
+/// Text position in the panel, independent of value-growth direction.
+pub(crate) struct TextPlacement<'a> {
+    pub text: &'a str,
+    pub x: f32,
+    pub y: f32,
+    pub rotated: bool,
+}
+
+impl Frame {
+    pub(crate) fn text_placements(&self, measure: &dyn LabelMeasure) -> Vec<TextPlacement<'_>> {
+        let mut placed = Vec::new();
+        for (ticks, bottom, increasing_down) in [
+            (&self.time, !self.orientation.vertical(), true),
+            (&self.frequency, self.orientation.vertical(), false),
+        ] {
+            for tick in ticks.iter().filter(|tick| !tick.label.is_empty()) {
+                let along = if increasing_down {
+                    self.plot.y + tick.offset as f32
+                } else {
+                    self.plot.bottom() - tick.offset as f32
+                };
+                let (x, y) = if bottom {
+                    (
+                        self.plot.x + tick.offset as f32 + BOTTOM_LABEL_START,
+                        self.time_row,
+                    )
+                } else {
+                    (
+                        self.plot.right() + LABEL_PAD + LINE_HEIGHT / 2.,
+                        along + 0.5,
+                    )
+                };
+                placed.push(TextPlacement {
+                    text: &tick.label,
+                    x,
+                    y,
+                    rotated: !bottom,
+                });
+            }
+        }
+        let (caption, row) = if self.orientation.vertical() {
+            (self.caption.unwrap_or(""), self.caption_row)
+        } else {
+            (self.time_caption, self.time_caption_row)
+        };
+        placed.push(TextPlacement {
+            text: caption,
+            x: self.plot.right() + LABEL_PAD,
+            y: row,
+            rotated: false,
+        });
+        if !self.orientation.vertical()
+            && let Some(date) = &self.time_date
+        {
+            placed.push(TextPlacement {
+                text: date,
+                x: self.plot.right() - measure.width(date, LABEL_SIZE),
+                y: row,
+                rotated: false,
+            });
+        }
+        placed.push(TextPlacement {
+            text: &self.right_context,
+            x: self.plot.right() + LABEL_PAD + LINE_HEIGHT / 2.,
+            y: OUTER_PAD + measure.width(&self.right_context, LABEL_SIZE) / 2.,
+            rotated: true,
+        });
+        placed
+    }
+}
+
+/// The Shell supplies only images shaped for the current request and style.
+pub(crate) trait RotatedLabels {
+    fn paint(&self, text: &str, center: Point<Pixels>, window: &mut Window);
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Text<'a> {
+    pub labels: &'a Labels,
+    pub rotated: Option<&'a dyn RotatedLabels>,
+}
+
 /// The colours the marks are drawn in, taken from the window's theme.
 #[derive(Debug, Clone, Copy)]
 pub struct Colors {
@@ -663,11 +759,12 @@ fn paint_label(
 pub fn paint(
     frame: &Frame,
     origin: Point<Pixels>,
-    labels: &Labels,
+    text: Text<'_>,
     colors: Colors,
     window: &mut Window,
     cx: &mut App,
 ) {
+    let Text { labels, rotated } = text;
     let plot = frame.plot;
     let at = |x: f32, y: f32| point(origin.x + px(x), origin.y + px(y));
     let line = |window: &mut Window, x: f32, y: f32, w: f32, h: f32, color: Hsla| {
@@ -711,16 +808,6 @@ pub fn paint(
                 (TICK_LEN, 1.)
             };
             line(window, x, y, width, height, colors.tick);
-            if tick.label.is_empty() {
-                continue;
-            }
-            let shaped = labels.shape(&tick.label, colors.label);
-            let (left, row) = if bottom {
-                (x + BOTTOM_LABEL_START, frame.time_row)
-            } else {
-                (x + LABEL_PAD, y + 0.5)
-            };
-            paint_label(&shaped, at(left, labels.line_top(row, &shaped)), window, cx);
         }
     }
 
@@ -735,40 +822,20 @@ pub fn paint(
         colors.tick,
     );
 
-    let shaped = labels.shape(frame.time_caption, colors.label);
-    paint_label(
-        &shaped,
-        at(
-            plot.right() + LABEL_PAD,
-            labels.line_top(frame.time_caption_row, &shaped),
-        ),
-        window,
-        cx,
-    );
-
-    if let Some(date) = &frame.time_date {
-        let shaped = labels.shape(date, colors.label);
-        let (x, y) = if frame.orientation.vertical() {
-            (
-                plot.right() + LABEL_PAD,
-                frame.time_caption_row + LINE_HEIGHT,
-            )
+    for placed in frame.text_placements(labels) {
+        if placed.rotated {
+            if let Some(rotated) = rotated {
+                rotated.paint(placed.text, at(placed.x, placed.y), window);
+            }
         } else {
-            (
-                plot.right() - f32::from(shaped.width),
-                frame.time_caption_row,
-            )
-        };
-        paint_label(&shaped, at(x, labels.line_top(y, &shaped)), window, cx);
-    }
-
-    // The unit, once, above the labels it belongs to. An axis that placed no
-    // label has nothing for it to head.
-    if let Some(caption) = frame.caption.filter(|_| !frame.frequency.is_empty()) {
-        let shaped = labels.shape(caption, colors.label);
-        let left = frame.caption_x;
-        let top = labels.line_top(frame.caption_row, &shaped);
-        paint_label(&shaped, at(left, top), window, cx);
+            let shaped = labels.shape(placed.text, colors.label);
+            paint_label(
+                &shaped,
+                at(placed.x, labels.line_top(placed.y, &shaped)),
+                window,
+                cx,
+            );
+        }
     }
 }
 

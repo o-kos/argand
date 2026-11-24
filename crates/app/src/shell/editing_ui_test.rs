@@ -182,16 +182,16 @@ fn layout_pan_survives_tick_label_growth_through_shell(cx: &mut TestAppContext) 
                 old.frequency_length() * 0.7
             }),
         );
-        // The right ruler changes from two to three integral digits. Its extra
-        // width feeds back through PlotIntent::Layout into Shell::resize.
+        // Growing rotated labels consume along-axis space rather than widening
+        // the gutter. Navigation must remain attached to the held pan.
         cx.simulate_mouse_move(from + delta, button, none);
         for _ in 0..3 {
             pan_frame(cx);
         }
         let geometry = plot.read_with(cx, |plot, _| plot.geometry.unwrap());
-        assert!(
-            geometry.spectrum.size.width < old.spectrum.size.width,
-            "{orientation:?}: labels must widen"
+        assert_eq!(
+            geometry.spectrum.size.width, old.spectrum.size.width,
+            "{orientation:?}: rotated digit growth must not widen the gutter"
         );
         assert!(
             plot.read_with(cx, |plot, _| plot.panning()),

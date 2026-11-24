@@ -33,6 +33,11 @@ File opening starts after an intervening GUI frame; ruler boundaries appear befo
 
 A replaced spectrogram texture is retired after an intervening redraw, using two `on_next_frame` callbacks. The backend can destroy a released texture immediately while the preceding GPU frame still samples it -- observed on Blade, and assumed until wgpu retirement is verified; the intervening draw waits for that frame. Never replace this with an immediate `drop_image`, and always name the current window when releasing the image.
 
+Rotated ruler text uses the same platform text-system instance and the window's current shaped `LineLayout`, retaining fallback glyph IDs and positions. A CPU-only app adapter accepts bounded one-channel masks, composes source-over coverage, rotates pixels and anchors −90° and produces straight BGRA. Shell alone owns its window-local images. The complete next batch is admitted before creating any RenderImage: at most 256 unique lines, 1 MiB active image bytes and 4 MiB active plus stale plus pending retirement bytes. CPU glyph coverage and composed ink are separately capped at 262144 pixels per line; the accumulated candidate coverage is bounded by the active image budget. Unsupported formats or oversized batches are diagnosed and never published as partially matching batches.
+
+Reuse requires the exact current shaping layout identity, text, baseline, device scale, color and platform dilation. A replaced batch is invalidated before retirement, so captured plot snapshots cannot paint it again. Label-only retirement uses two callbacks on the originating window, includes pending bytes until release and refreshes for admission retry. It bypasses spectral snapshot clearing and analysis intents. Device placement is one image pixel per device pixel. Native image/text shader coverage differs slightly; no guessed gamma correction or independent font loader is used.
+
+
 Progressive Max reduction retains linear row amplitudes until time-column reduction; Mean retains its existing dB arithmetic. The refinement cache refreshes changed columns and their empty followers, invalidates colours when shading changes, and still publishes owned whole snapshots. FFT scratch belongs to each partial accumulator and is reused across its frames.
 
 ## FFT execution policy (#67)

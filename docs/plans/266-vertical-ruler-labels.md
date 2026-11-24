@@ -122,24 +122,31 @@ platforms. The coordinator accepted the proof for integration. No publication is
 
 ## Production implementation and acceptance
 
-- [ ] Shared ruler text placement: along-axis intervals and cross-axis ink size,
+- [x] Shared ruler text placement: along-axis intervals and cross-axis ink size,
   existing tick ladder/formatter with `LabelRun::Across`, independent value-growth
   direction and −90° reading direction, rotated date/unit reservation and tooltips.
-- [ ] Small app-local glyph-mask adapter with strict format/bounds diagnostics,
+- [x] Small app-local glyph-mask adapter with strict format/bounds diagnostics,
   exact device-pixel rotation/anchor, straight BGRA and unchanged font shaping.
-- [ ] Shell-only cache and publication. Current actual layout identity plus
+- [x] Shell-only cache and publication. Current actual layout identity plus
   font/color/dilation/scale key, bounded entries/bytes including pending two-frame
   retirement, no stale painted images, no label-only spectral clear/FFT request.
-- [ ] Meaningful geometry, alpha/rotation, invalidation/limits and retirement tests.
-- [ ] Full fmt, all-target Clippy and workspace tests. Final release build last.
-- [ ] Production Xvfb acceptance: both rulers/orientations at 640×400 and1280×800,
+- [x] Meaningful geometry, alpha/rotation, invalidation/limits and retirement tests.
+- [x] Full fmt, all-target Clippy and workspace tests. Final release build last.
+- [x] Production Xvfb acceptance: both rulers/orientations at 640×400 and1280×800,
   dark/light and actual scales1/1.25/1.5, UTC rollover/useful density, negative and
   fractional frequency, rotated context, upright badges/editors, pan/zoom/orientation,
   cache reuse/bounds/retirement, unchanged sample-exact input/no-op behavior.
-- [ ] Exact independent review packet, findings disposition and coordinator assessment.
-- [ ] Local implementation commit for owner review, with no remote publication.
+- [x] Exact independent review packet, findings disposition and coordinator assessment.
+- [x] Local implementation commit for owner review, with no remote publication.
 
 Archive the temporary proof source under ignored target and remove its Cargo
 example from the shipping diff. Native Windows/macOS acceptance remains separately
 unverified unless actually performed. Synchronize navigation/rendering architecture
 and changelog with the implemented ownership/layout invariants.
+
+Current production evidence: [acceptance report](../ui/266-production-acceptance.md).
+Full gate passed991 tests and release was built last. Native Linux evidence is
+bounded to the recorded cases; Windows/macOS and owner manual acceptance remain
+open. Independent R1 source and native-evidence review by the assigned `gpt-6.1-sol`
+high reviewer reported no substantive findings or declines. The coordinator
+assessed the exact source, critical invariants and recorded native evidence. No remote publication is authorized.
