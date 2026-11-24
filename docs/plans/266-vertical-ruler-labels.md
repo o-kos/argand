@@ -1,0 +1,145 @@
+# Issue #266: Evaluate vertically oriented labels on the vertical ruler
+
+Resolves #266 if the owner accepts the evaluation and its outcome.
+
+## Scope and roles
+
+Current phase: Class A production implementation, because rotated text introduces
+bounded image caching and GPU-resource retirement. The owner selected −90°
+bottom-to-top text for both vertical rulers, including date/unit context. Badges
+and standard editors remain upright. Coordinator and executor: `gpt-6.1-sol`
+medium. Independent reviewer: `gpt-6.1-sol` high. A focused read-only consultation
+used `gpt-6.2-astra` high through the installed CLI. The coordinator assessed the
+source advice and narrow native proof, accepted the observed image/text edge
+contrast difference without guessed gamma, and authorized integration.
+
+Work stays on the existing #265 branch/PR scope because ruler geometry and UTC
+context are coupled. Only local commits are authorized. No push, remote PR writes,
+Ready transition or merge before owner review and separate explicit permission.
+Keep the agreed Rust/toolkit/SDK/dependency graph and workspace-local target.
+Full local gate, final release build after all checks, independent exact-revision
+review and isolated production acceptance are required for the implementation.
+
+## Evaluation
+
+- [x] Compare current horizontal glyph runs against 90-degree bottom-to-top and
+  top-to-bottom rotation. Stacked upright characters are a separate rejected
+  candidate, not a meaning of rotation.
+- [x] Show both vertical frequency and vertical time rulers, 1280px and 640px
+  windows, fractional/negative frequency, relative seconds/hms/samples and long
+  UTC rollover labels. Include a larger text-scale stress view.
+- [x] Measure the prototype width/density tradeoff and show label-to-tick association,
+  clipping, units, UTC/date context and neighboring upright selection badges.
+- [x] Check rotation feasibility in the currently locked toolkit read-only.
+- [x] Present a concrete recommendation and implementation acceptance criteria.
+- [x] Obtain the owner's choice: replace vertical ruler text with −90° rotation,
+  including date and units. Keep badges/editors upright.
+- [x] Assess the native rendering approach before writing product code.
+- [ ] Implement, independently review and validate the approved approach locally.
+  Publication remains prohibited before owner review and explicit authorization.
+
+## Invariants and constraints
+
+Use the #265 human-time contract: locale fraction separator, at most three time
+fraction digits, space-separated UTC dates/times, concise rollover prefixes,
+exact sample coordinates and unchanged-draft behavior. Horizontal ruler date stays
+at the bottom right before UTC. On a vertical time ruler, date and UTC rotate
+with the numeric runs, and their along-axis reservation replaces the old
+horizontal date-width floor. Preserve useful numeric-label density at minimum size.
+
+Keep coordinate/selection badges and standard editors upright. Rotate whole
+shaped runs, never stack characters or rotate the whole application.
+
+## Evidence and limits
+
+The prototype is `target/visualizations/issue266/preview.html`, based on saved
+production evidence from #265. Current native screenshots are references. Every
+alternative is labelled a mockup, not production evidence. Measurements describe
+prototype geometry, not an unbuilt native implementation.
+
+Evaluation: [comparison report](../ui/266-vertical-label-evaluation.md). The HTML
+prototype and synthetic geometry checks are complete. Coordinator browser visual
+QA initially found narrow-card clipping, now corrected and verified by reload
+and capture. The default comparison and rotated-context 150% state were visually
+checked, not the entire control matrix. The latter 640px model hides all five
+long UTC labels, exposing the context/density tradeoff. See the report for both
+PNG captures. The owner subsequently selected −90° and rotated date/unit context.
+
+## Approved direction and architecture investigation
+
+The owner selected −90° rotation for both frequency and time on the right-hand
+vertical ruler, including its date and unit. Horizontal ruler text is unchanged.
+Use one tick/formatting/collision/placement pipeline, with a small orientation
+adapter for along-axis/cross-axis dimensions and painting. `LabelRun::Across`
+already measures string width and can describe a rotated vertical run's along-axis
+extent without changing the toolkit-neutral public API or introducing a new ladder.
+Actual sample/tick/grid coordinates and held navigation schemes remain real.
+
+The locked GPUI shaped-text painter has no public transform. The assessed implementation approach is to retain the existing platform's public
+`PlatformTextSystem` handle during startup, shape through the window's normal text
+system, rasterize those same glyph/font IDs at device scale into grayscale masks,
+compose the shaped run, and rotate it by exact integer 90-degree pixel mapping.
+This avoids a second font loader, per-character shaping, new dependencies, SDK
+changes or bitmap resampling. Raster formats, bounds, same-font/fallback identity
+and scaling were checked in the narrow native proof. A bounded cache and any resulting
+GPU image ownership/retirement must follow Shell's existing originating-window and
+intervening-frame contract, making that implementation Class A. No offscreen
+window readback or test-only rendering API is a production solution.
+
+Required implementation evidence includes shared geometry tests, actual localized
+font rendering and −90° direction, rotated date/unit collision space, high-rate
+millisecond/no-op behavior unchanged, both orientations at 640×400 and 1280×800,
+text/device scaling and bounded resource lifetime during pan/zoom/orientation.
+The coordinator assessed the focused consultation and proof before product
+implementation. The prototype/proof are historical evidence, not a replacement
+for current production acceptance.
+
+## Narrow native proof before integration
+
+The coordinator accepted the same-platform glyph-raster approach for a temporary
+native proof only after focused read-only consultation. RenderImage pixels must be
+straight BGRA, not premultiplied. Verify normal stock text, unrotated mask image
+and −90° mask image in one window, negative frequency/minus/comma, UTC rollover,
+date/unit and localized fallback digits. Reject unknown masks with a diagnostic.
+Use returned raster size/stride with bounds origin, actual shaped glyph positions,
+source-over coverage and exact device-pixel rotation/anchor mapping.
+
+The disposable example owns its fixed images until normal window close. It does
+not integrate a cache, image eviction or Shell. Test pure coverage/bearing/rotation
+and bounds first, then compare dark/light at actual window device scales 1, 1.25
+and 1.5 in isolated Xvfb. Record cold counters and repeated draws with no further
+raster/image allocation. This is proof evidence, not production acceptance.
+Windows/macOS native quality remains unverified. Obtain coordinator assessment
+before Shell integration, whose two-frame retirement/no-FFT criteria still apply.
+
+The narrow proof is complete: [proof report](../ui/266-raster-proof.md), three pure
+tests, ordinary example build and six isolated native captures (dark/light ×
+actual device scales1/1.25/1.5). Same-font/fallback masks and −90° direction work.
+Repeated fixed-state draws allocate no additional adapter rasters/images. The
+image/text shader coverage difference remains explicit for coordinator assessment.
+This does not validate Shell cache/retirement, production density or other native
+platforms. The coordinator accepted the proof for integration. No publication is authorized.
+
+## Production implementation and acceptance
+
+- [ ] Shared ruler text placement: along-axis intervals and cross-axis ink size,
+  existing tick ladder/formatter with `LabelRun::Across`, independent value-growth
+  direction and −90° reading direction, rotated date/unit reservation and tooltips.
+- [ ] Small app-local glyph-mask adapter with strict format/bounds diagnostics,
+  exact device-pixel rotation/anchor, straight BGRA and unchanged font shaping.
+- [ ] Shell-only cache and publication. Current actual layout identity plus
+  font/color/dilation/scale key, bounded entries/bytes including pending two-frame
+  retirement, no stale painted images, no label-only spectral clear/FFT request.
+- [ ] Meaningful geometry, alpha/rotation, invalidation/limits and retirement tests.
+- [ ] Full fmt, all-target Clippy and workspace tests. Final release build last.
+- [ ] Production Xvfb acceptance: both rulers/orientations at 640×400 and1280×800,
+  dark/light and actual scales1/1.25/1.5, UTC rollover/useful density, negative and
+  fractional frequency, rotated context, upright badges/editors, pan/zoom/orientation,
+  cache reuse/bounds/retirement, unchanged sample-exact input/no-op behavior.
+- [ ] Exact independent review packet, findings disposition and coordinator assessment.
+- [ ] Local implementation commit for owner review, with no remote publication.
+
+Archive the temporary proof source under ignored target and remove its Cargo
+example from the shipping diff. Native Windows/macOS acceptance remains separately
+unverified unless actually performed. Synchronize navigation/rendering architecture
+and changelog with the implemented ownership/layout invariants.

@@ -325,6 +325,14 @@ existing shared painted frames, measuring actual text instead of guessing widths
 - [x] Obtain exact-snapshot independent review and coordinator assessment: clean
   first round, no findings or declined findings.
 
+## Related evaluation: vertical ruler labels
+
+The owner requested [Issue #266 evaluation](266-vertical-ruler-labels.md) in this
+branch/PR scope because rotated text, UTC/date context and ruler gutters depend
+on one another. This is a local comparison prototype pending an explicit owner
+choice, with no product rendering change or setting yet. Publication remains
+prohibited until owner review and separate authorization.
+
 ## Post-completion
 
 After accepted merge, verify accepted branch-head identity, unique/unpushed/untracked
