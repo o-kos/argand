@@ -17,6 +17,7 @@ use gpui_kit::EventEmitter;
 pub(in crate::shell) struct PlotSnapshot {
     /// Shell also refreshes navigation in the capture phase of a new press.
     pub extents: axes::Extents,
+    pub reference_frequency: f64,
     pub texture: Option<Arc<RenderImage>>,
     pub deep: Option<Arc<crate::shell::plot::plot_ui::DeepPreview>>,
     pub backdrop: Option<backdrop::Backdrop>,

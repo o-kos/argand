@@ -321,30 +321,41 @@ reviewer `gpt-6.1-sol` high. The preceding review cycle is complete. A new exact
 source/native review is required before the local product commit. No publication,
 SDK changes, rotated-text quality work (#273) or minor ticks (#274) are authorized.
 
-- [ ] Keep the standard passive caption Tooltip. UTC shows `Recording start (UTC)`,
+- [x] Keep the standard passive caption Tooltip. UTC shows `Recording start (UTC)`,
   the full recording-start timestamp with a space, localized fractions and at most
   millisecond precision, then adaptive physical time resolution per device pixel.
   Horizontal dates/ticks and exact sample/editor semantics remain unchanged.
-- [ ] Frequency captions show `Reference frequency` and the actual metadata
+- [x] Frequency captions show `Reference frequency` and the actual metadata
   reference in the document unit, including zero. This describes the reference
   used for coordinate conversion, not whether the current axis is absolute.
   Resolution uses canonical physical Hz/pixel independently of the document unit.
-- [ ] Store canonical seconds/hertz per device pixel. Select ns/µs/ms/s below
+- [x] Store canonical seconds/hertz per device pixel. Select ns/µs/ms/s below
   1 µs/1 ms/1 s and at or above 1 s, and Hz/kHz/MHz/GHz at powers of 1000.
   Format at most three fractional digits, trim trailing zeros and use the locale.
   Tiny positive values below the smallest unit's displayed range retain a
   scientific representation rather than becoming a misleading zero.
-- [ ] Center the existing outlined R/A control in the bottom-right intersection
+- [x] Center the existing outlined R/A control in the bottom-right intersection
   of the ruler bands in both orientations. Remove the obsolete overview-rail
   control floor while retaining configured overview thickness. Verify actual
   button/outline bounds, focus/action, no waveform overlap and minimum640×400.
-- [ ] Reserve one fixed measured dBFS status slot, right-aligned with existing
+- [x] Reserve one fixed measured dBFS status slot, right-aligned with existing
   one-decimal formatting. Measure a compact `-999.9 dBFS`-sized field with the
   current font, locale and widest digit. Extreme text may ellipsize inside that
   slot without moving adjacent content. Do not change signal-level values.
-- [ ] Add meaningful formatting and real geometry/status regressions. Synchronize
+- [x] Add meaningful formatting and real geometry/status regressions. Synchronize
   architecture/changelog, run fmt, all-target Clippy, workspace tests and release
   last, then bounded isolated-Xvfb native checks for both orientations, hints,
   corner button and moving dBFS. Bind evidence to the exact source/binary.
-- [ ] Submit a neutral exact review packet for independent review and coordinator
+- [x] Submit a neutral exact review packet for independent review and coordinator
   assessment before a local atomic product commit. Owner acceptance remains open.
+
+
+Current scoped evidence: [recording/reference hints](../ui/266-recording-reference-hints.md).
+Fmt, all-target Clippy and 1018 workspace tests passed, with release built last.
+Bounded Linux/X11 production checks used minimum 640×400 at 125%, both
+orientations, the supported 16 px overview, both hints, physical-resolution zoom,
+stock panel open/re-click and moving dBFS. Both task-owned processes were stopped.
+Independent exact-source/native review by the assigned `gpt-6.1-sol` high reviewer
+and coordinator assessment completed cleanly for this exact scope, with no findings
+or declines.
+Owner manual acceptance and native Windows/macOS remain open. No publication.

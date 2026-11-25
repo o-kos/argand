@@ -24,7 +24,9 @@ promise applies to.
 
 ### Changed
 
-- Rotate vertical ruler labels, cursor readouts and units −90° while retaining upright selection badges and editors. Vertical UTC date context is shown in the existing unit hint, with the date retained on the horizontal ruler. Cursor readouts share the selected tick formatter and precision. Share tick formatting and collision layout with horizontal rulers. Use equal ruler bands, keep captions inside them with a separate date/unit gap, and reserve the R/A corner independently of small overview sizes. Rotated-text rendering quality is deferred to #273 (#266).
+- Ruler hints show the full UTC recording start or actual reference frequency, with adaptive physical resolution per pixel. Keep R/A in the bottom-right ruler intersection in both orientations and reserve a stable dBFS status field.
+
+- Rotate vertical ruler labels, cursor readouts and units −90° while retaining upright selection badges and editors. Vertical UTC recording-start context is shown in the existing unit hint, with the date retained on the horizontal ruler. Cursor readouts share the selected tick formatter and precision. Share tick formatting and collision layout with horizontal rulers. Use equal ruler bands, keep captions inside them with a separate date/unit gap, and reserve the R/A corner independently of small overview sizes. Rotated-text rendering quality is deferred to #273 (#266).
 
 - Human time labels and selection fields use at most millisecond precision, localized fractions and a space between UTC date and time. Exact sample coordinates and metadata storage are preserved (#265).
 

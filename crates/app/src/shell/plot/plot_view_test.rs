@@ -68,6 +68,7 @@ fn snapshot() -> PlotSnapshot {
     };
     let ink = gpui_kit::rgb(0x808080);
     PlotSnapshot {
+        reference_frequency: 0.,
         extents: axes::Extents {
             frequency_unit: argand_core::frequency::FrequencyUnit::MHz,
             frequency_offset: 0.,

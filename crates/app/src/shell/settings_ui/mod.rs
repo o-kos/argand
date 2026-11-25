@@ -9,6 +9,46 @@ use gpui_kit::component::Disableable;
 use gpui_kit::component::Selectable;
 pub(super) mod editor;
 
+/// A stable compact lane, independent of the current level or placeholder.
+fn cursor_level(
+    level: String,
+    window: &Window,
+    cx: &gpui_kit::App,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let style = gpui_kit::TextStyle {
+        font_family: cx.theme().font_family.clone(),
+        ..Default::default()
+    };
+    let text = window.text_system();
+    let width = (0..10)
+        .map(|digit| {
+            let sample = crate::numbers::text(&format!("-{digit}{digit}{digit}.{digit} dBFS"));
+            text.shape_line(
+                sample.clone().into(),
+                window.rem_size() * 0.75,
+                &[style.to_run(sample.len())],
+                None,
+            )
+            .width
+        })
+        .fold(px(0.), |a, b| a.max(b))
+        .ceil();
+    div()
+        .id("cursor-level")
+        .border_l_1()
+        .border_color(cx.theme().border)
+        .px_2()
+        .w(width + window.rem_size() + px(1.))
+        .flex_shrink_0()
+        .font_family(cx.theme().font_family.clone())
+        .text_xs()
+        .text_right()
+        .overflow_hidden()
+        .text_ellipsis()
+        .whitespace_nowrap()
+        .child(level)
+}
+
 fn low_signal_level_hint(db: f32) -> String {
     format!(
         "Low signal level leaves the upper half of the colour scale unused, so use the recommended {} dB range",
@@ -325,8 +365,8 @@ impl Shell {
                 popover,
                 &hint,
                 button,
-                if panel == StatusPanel::Reference && !self.session.orientation.vertical() {
-                    gpui_kit::Anchor::TopRight
+                if panel == StatusPanel::Reference {
+                    gpui_kit::Anchor::BottomRight
                 } else {
                     gpui_kit::Anchor::BottomLeft
                 },
@@ -493,6 +533,7 @@ impl Shell {
     pub(super) fn status_bar(
         &self,
         corners: Corners<Pixels>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let has_file = self.file.is_some();
@@ -553,16 +594,7 @@ impl Shell {
                         .child(text),
                 )
                 .when_some(level, |bar, level| {
-                    bar.child(
-                        div()
-                            .id("cursor-level")
-                            .border_l_1()
-                            .border_color(cx.theme().border)
-                            .px_2()
-                            .flex_shrink_0()
-                            .whitespace_nowrap()
-                            .child(level),
-                    )
+                    bar.child(cursor_level(level, window, cx))
                 })
             })
             .when_some(

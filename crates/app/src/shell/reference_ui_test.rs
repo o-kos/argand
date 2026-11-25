@@ -349,7 +349,7 @@ fn untouched_start_draft_preserves_precise_trim_origin_on_blur_and_escape(cx: &m
 }
 
 #[gpui_kit::test]
-fn corner_button_is_centered_in_the_real_ruler_minimap_cell(cx: &mut TestAppContext) {
+fn corner_button_is_centered_in_bottom_right_ruler_intersection(cx: &mut TestAppContext) {
     let _cleanup = crate::test_context::cleanup(cx);
     let (shell, _dir, cx) = opened(cx);
     for minimap_size in [
@@ -369,6 +369,8 @@ fn corner_button_is_centered_in_the_real_ruler_minimap_cell(cx: &mut TestAppCont
                     let geometry = plot.geometry.unwrap();
                     let corner = geometry.reference_corner();
                     let button = window.find("reference-frequency").bounds();
+                    assert_eq!(corner.left(), geometry.spectrum.right());
+                    assert_eq!(corner.top(), geometry.spectrum.bottom());
                     let delta = button.center() - corner.center();
                     assert!(f32::from(delta.x).abs() <= 1.);
                     assert!(f32::from(delta.y).abs() <= 1.);

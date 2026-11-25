@@ -2129,7 +2129,7 @@ impl Render for Shell {
                 }))
                 .child(self.title_bar(corners, window, cx))
                 .child(self.content(window, cx))
-                .child(self.status_bar(corners, cx));
+                .child(self.status_bar(corners, window, cx));
         let content = self.view_commands(content, cx);
         let content = self.edit_commands(content, cx);
         let menu_backdrop = self

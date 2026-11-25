@@ -430,14 +430,12 @@ Ctrl+Shift+Up/Down are not zoom bindings; arrow pan bindings stay unchanged.
 
 The waveform is 3 rem (48 logical pixels with the default font) by default, with a 1-logical-pixel theme-border separator spanning only the waveform plot. The time and frequency ruler baselines use the same colour as their ticks; the spectrum starts directly below the waveform separator without a top inset. The minimap is not resizable (#132): `[panels].minimap_size` in `argand.toml` fixes its height, or its width in vertical orientation, as `"<number> rem"` (1 to 20, following the interface font) or `"<number> px"` (16 to 320 logical pixels), default `"3 rem"`. The value must be a quoted string in TOML. An unusable value is logged and replaced by the default alone. A `waveform_fraction` left in an older session is ignored and dropped on the next save. `panels.rs` parses the size and computes it on device pixels, while `waveform.rs` draws one merged real or I/Q envelope without grid lines, a zero-axis line or labels, using the exact horizontal geometry measured for the spectrogram. `WaveformEnvelope::pixel_spans` shares channel merging, pixel rounding and continuity with `aspec`; The minimap amplitude scale comes from its full-capture peak, independently of spectral dynamic range. Its envelope survives spectrum replacement. The old `[panels].waveform_fraction` configuration remains readable for compatibility but does not size the panel. Progressive waveform integration is implemented by #29; synchronized time navigation is implemented by #30.
 
-The configured overview thickness is preserved even at the supported16px minimum.
-Its containing rail separately reserves enough cross-axis space for the stock
-upright R/A control and centers the overview within that rail. The corner cell
-uses the rail rather than the narrower overview bounds, so the actual control
-stays clear of waveform and tick ink. A larger rail reduces available spectral
-area without changing the configured overview thickness.
+The configured overview thickness is preserved even at the supported 16 px minimum.
+The stock upright R/A control is centered in the bottom-right intersection of the
+ruler bands in both orientations. Its cell is independent of the overview and
+spectral image, so no extra overview rail or waveform overlap is needed.
 
-The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright text after its ticks. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). The right ruler shows only its rotated unit. Its UTC ticks omit date prefixes, with the visible date or inclusive date range in the existing passive UTC hint alongside resolution. The bottom UTC ruler keeps its date before UTC with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
+The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright text after its ticks. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). The right ruler shows only its rotated unit. Its UTC ticks omit date prefixes, with the full recording-start timestamp in the existing passive UTC hint alongside resolution. The bottom UTC ruler keeps its date before UTC with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
 
 ## Recording-relative and absolute presentation (#265)
 
@@ -461,8 +459,7 @@ changed plot dimensions may rebin the retained analysis without restarting FFT w
 Absolute time adds a physical sample offset to an integer UTC origin. Ruler ticks
 use concise time-of-day text, a date context immediately before the bottom-right UTC caption on a horizontal ruler
 and month/day prefixes on horizontal ticks across a date transition. Vertical
-UTC ticks have no dates, and the existing passive UTC hint supplies the current
-visible date or inclusive date range on a separate line while retaining resolution. Tick text omits the redundant `Z` suffix because
+UTC ticks have no dates, and the existing passive UTC hint supplies the full recording-start timestamp on a separate line while retaining resolution. Tick text omits the redundant `Z` suffix because
 the ruler caption identifies UTC. Cursor badges share tick formatting. Status and selection endpoints use full UTC
 calendar timestamps with at most millisecond display precision, a space between
 date and time, and the numeric locale's fraction separator. GUI time ticks stay
@@ -484,3 +481,14 @@ offsets are added in integer space even beyond2^53. Badge rings reserve measured
 caption intervals. Displaced badges connect to the true guide coordinate along
 the ruler baseline using bounded square-capped paper/ink strokes. They do not
 move the guide or use acute polygon miters.
+
+
+Caption hints retain canonical physical seconds/hertz per device pixel, independent
+of sample-count mode and the document's frequency unit. The standard passive UTC
+Tooltip shows `Recording start (UTC)` and the metadata origin, with localized
+millisecond fractions and no T/Z. The frequency Tooltip shows `Reference frequency`
+and the actual metadata reference, including zero, grouped in the document unit.
+This context does not claim that a relative axis is absolute. Resolution adapts
+ns/µs/ms/s and Hz/kHz/MHz/GHz independently, with at most three trimmed fractional
+digits. Tiny positive values retain scientific notation instead of false zero.
+Hints observe the same current geometry and metadata snapshot as their captions.

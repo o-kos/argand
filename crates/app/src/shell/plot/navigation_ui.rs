@@ -121,23 +121,20 @@ enum Scroll {
 
 impl PlotGeometry {
     pub(in crate::shell) fn reference_corner(self) -> Bounds<Pixels> {
-        if self.orientation.vertical() {
-            Bounds::new(
-                point(self.navigation.left(), self.frequency_ruler.top()),
-                size(
-                    self.spectrum.left() - self.navigation.left(),
-                    self.frequency_ruler.size.height,
-                ),
-            )
+        let bottom = if self.orientation.vertical() {
+            self.frequency_ruler
         } else {
-            Bounds::new(
-                point(self.frequency_ruler.left(), self.navigation.top()),
-                size(
-                    self.frequency_ruler.size.width,
-                    self.spectrum.top() - self.navigation.top(),
-                ),
-            )
-        }
+            self.time_ruler
+        };
+        let right = if self.orientation.vertical() {
+            self.time_ruler
+        } else {
+            self.frequency_ruler
+        };
+        Bounds::new(
+            point(right.left(), bottom.top()),
+            size(right.size.width, bottom.size.height),
+        )
     }
 
     pub fn cursor(
@@ -1615,11 +1612,7 @@ impl crate::shell::plot::plot_view::PlotView {
                 .absolute()
                 .left(geometry.time_ruler.left() - panel.left())
                 .top(geometry.time_ruler.top() - panel.top())
-                .w(if geometry.orientation.vertical() {
-                    geometry.time_ruler.size.width
-                } else {
-                    panel.right() - geometry.time_ruler.left()
-                })
+                .w(geometry.time_ruler.size.width)
                 .h(geometry.time_ruler.size.height)
                 .children(self.unit_hint(0, geometry.time_ruler.origin, cx))
                 .context_menu(move |menu, window, cx| {

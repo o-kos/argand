@@ -243,7 +243,8 @@ fn unit_captions_keep_arrow_cursor_and_do_not_start_dragging() {
             text: "Time in seconds",
             units: "s",
             per_pixel: 1.,
-            dates: None,
+            recording_start: None,
+            reference: None,
         });
         let position = bounds.origin + point(px(2.), px(2.));
         let viewport = Some((

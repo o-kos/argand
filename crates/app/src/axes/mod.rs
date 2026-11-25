@@ -72,15 +72,8 @@ impl Extents {
 
     fn per_pixel(self, plot: Rect, scale: f32) -> (f64, f64) {
         let (time_pixels, frequency_pixels) = self.orientation.axes(plot.width, plot.height);
-        let time_units = if self.time.start.is_none()
-            && self.time.mode == crate::navigation::time_ruler::Mode::Samples
-        {
-            self.time.view.len as f64
-        } else {
-            self.seconds.1 - self.seconds.0
-        };
         (
-            time_units / f64::from((time_pixels * scale).round().max(1.)),
+            (self.seconds.1 - self.seconds.0) / f64::from((time_pixels * scale).round().max(1.)),
             (self.hertz.1 - self.hertz.0) / f64::from((frequency_pixels * scale).round().max(1.)),
         )
     }
@@ -119,48 +112,56 @@ pub struct UnitHint {
     pub text: &'static str,
     pub units: &'static str,
     pub per_pixel: f64,
-    pub dates: Option<(argand_core::RecordingTime, argand_core::RecordingTime)>,
+    pub recording_start: Option<argand_core::RecordingTime>,
+    pub reference: Option<(f64, FrequencyUnit)>,
 }
 
 impl UnitHint {
-    pub fn date_context(self) -> Option<String> {
-        let (first, last) = self.dates?;
-        let first = first.format(9)[..10].to_owned();
-        let last = last.format(9)[..10].to_owned();
-        Some(if first == last {
-            first
-        } else {
-            format!("{first} … {last}")
+    pub fn context(self) -> Option<String> {
+        self.context_with(crate::numbers::current())
+    }
+
+    fn context_with(self, numbers: &crate::numbers::Numbers) -> Option<String> {
+        if let Some(start) = self.recording_start {
+            return Some(numbers.utc(start, 3).trim_end_matches('Z').to_owned());
+        }
+        self.reference.map(|(hertz, unit)| {
+            numbers.text(&FrequencyFormat::value(unit, hertz).with_unit(hertz))
         })
     }
 
     pub fn resolution(self) -> String {
-        let frequency_scale = match self.units {
-            "Hz" => Some(1.),
-            "kHz" => Some(1e3),
-            "MHz" => Some(1e6),
-            "GHz" => Some(1e9),
-            _ => None,
-        };
-        let (value, units) = (self.per_pixel, self.units);
-        let mut number = if value > 0. && !(1e-9..1e9).contains(&value) {
-            format!("{value:.3e}")
+        self.resolution_with(crate::numbers::current())
+    }
+
+    fn resolution_with(self, numbers: &crate::numbers::Numbers) -> String {
+        let (divisor, units) = if self.units == "Hz" {
+            if self.per_pixel >= 1e9 {
+                (1e9, "GHz")
+            } else if self.per_pixel >= 1e6 {
+                (1e6, "MHz")
+            } else if self.per_pixel >= 1e3 {
+                (1e3, "kHz")
+            } else {
+                (1., "Hz")
+            }
+        } else if self.per_pixel >= 1. {
+            (1., "s")
+        } else if self.per_pixel >= 1e-3 {
+            (1e-3, "ms")
+        } else if self.per_pixel >= 1e-6 {
+            (1e-6, "µs")
         } else {
-            let hertz = frequency_scale.map_or(value, |scale| value * scale);
-            let physical_decimals = (3. - hertz.log10().floor()).clamp(0., 12.) as usize;
-            let exponent = frequency_scale.map_or(0, |scale| scale.log10() as usize);
-            let decimals = physical_decimals + exponent;
-            format!("{value:.decimals$}")
+            (1e-9, "ns")
         };
-        if frequency_scale.is_some() && number.contains('.') {
-            let end = number.find('e').unwrap_or(number.len());
-            let keep = number[..end]
-                .trim_end_matches('0')
-                .trim_end_matches('.')
-                .len();
-            number.replace_range(keep..end, "");
-        }
-        crate::numbers::text(&format!("Resolution: {number} {units}/px"))
+        let scaled = self.per_pixel / divisor;
+        let number = if scaled > 0. && scaled < 0.001 {
+            format!("{scaled:.3e}")
+        } else {
+            let fixed = format!("{scaled:.3}");
+            fixed.trim_end_matches('0').trim_end_matches('.').to_owned()
+        };
+        numbers.text(&format!("Resolution: {number} {units}/pixel"))
     }
 }
 
@@ -193,7 +194,7 @@ pub struct Frame {
     time_row: f32,
     time_caption: &'static str,
     time_date: Option<String>,
-    utc_dates: Option<(argand_core::RecordingTime, argand_core::RecordingTime)>,
+    recording_start: Option<argand_core::RecordingTime>,
     per_pixel: (f64, f64),
 }
 
@@ -223,25 +224,14 @@ impl Frame {
                     "hms" => "Time in hours, minutes and seconds",
                     "s" => "Time in seconds",
                     "#" => "Time in samples",
-                    "Hz" => "Frequency in Hz",
-                    "kHz" => "Frequency in kHz",
-                    "MHz" => "Frequency in MHz",
-                    "GHz" => "Frequency in GHz",
+                    "Hz" | "kHz" | "MHz" | "GHz" => "Reference frequency",
+                    "UTC" => "Recording start (UTC)",
                     _ => caption,
                 },
-                units: match caption {
-                    "hms" => "s",
-                    "#" => "samples",
-                    _ => caption,
-                },
-                dates: (caption == "UTC").then_some(self.utc_dates).flatten(),
-                per_pixel: [self.per_pixel.0, self.per_pixel.1][index]
-                    / match caption {
-                        "kHz" => 1e3,
-                        "MHz" => 1e6,
-                        "GHz" => 1e9,
-                        _ => 1.,
-                    },
+                units: if index == 0 { "s" } else { "Hz" },
+                recording_start: (caption == "UTC").then_some(self.recording_start).flatten(),
+                reference: None,
+                per_pixel: [self.per_pixel.0, self.per_pixel.1][index],
             })
         })
     }
@@ -329,7 +319,7 @@ impl Frame {
                 extents.time.mode.caption()
             },
             time_date,
-            utc_dates,
+            recording_start: extents.time.start,
             time_row: bottom_row,
             per_pixel: extents.per_pixel(plot, scale),
         })

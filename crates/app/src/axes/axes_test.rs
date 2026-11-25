@@ -173,7 +173,7 @@ fn fractional_dpi_keeps_complete_frequency_labels_inside_the_panel() {
 }
 
 #[test]
-fn unit_resolution_uses_device_pixels_current_view_and_caption_units() {
+fn unit_resolution_uses_canonical_seconds_hertz_and_device_pixels() {
     use crate::navigation::time_ruler::Mode;
     let mut extents = HFDL;
     extents.seconds = (10., 12.);
@@ -187,20 +187,14 @@ fn unit_resolution_uses_device_pixels_current_view_and_caption_units() {
         extents.time.mode = mode;
         let frame = Frame::measure(panel(800., 600.), 2., extents, &DejaVuSans, None).unwrap();
         let [time, frequency] = frame.unit_hints(&DejaVuSans).map(Option::unwrap);
-        let span = if mode == Mode::Samples { 48_000. } else { 2. };
+        let span = 2.;
         assert!((time.per_pixel * f64::from((frame.plot.width * 2.).round()) - span).abs() < 1e-8);
         assert!(
-            (frequency.per_pixel * f64::from((frame.plot.height * 2.).round()) - 24.).abs() < 1e-8
+            (frequency.per_pixel * f64::from((frame.plot.height * 2.).round()) - 24_000.).abs()
+                < 1e-8
         );
-        assert_eq!(frequency.units, "kHz");
-        assert_eq!(
-            time.units,
-            if mode == Mode::Samples {
-                "samples"
-            } else {
-                "s"
-            }
-        );
+        assert_eq!(frequency.units, "Hz");
+        assert_eq!(time.units, "s");
         assert_eq!(frequency.bounds.y, OUTER_PAD);
         assert_eq!(
             frequency.bounds.height,
@@ -211,7 +205,7 @@ fn unit_resolution_uses_device_pixels_current_view_and_caption_units() {
             per_pixel: 1e-12,
             ..time
         };
-        assert!(tiny.resolution().contains("1.000e-12"));
+        assert!(tiny.resolution().contains("0.001 ns/pixel"));
     }
 }
 
@@ -255,14 +249,12 @@ fn vertical_rulers_fit_labels_and_report_resolution_on_the_corresponding_axis() 
             let hints = frame.unit_hints(&DejaVuSans);
             assert_eq!(
                 hints[0].unwrap().per_pixel,
-                (extents.time.bounds(extents.seconds).1 - extents.time.bounds(extents.seconds).0)
+                (extents.seconds.1 - extents.seconds.0)
                     / (frame.plot.height * scale).round() as f64
             );
             assert_eq!(
                 hints[1].unwrap().per_pixel,
-                (extents.hertz.1 - extents.hertz.0)
-                    / (frame.plot.width * scale).round() as f64
-                    / 1e6
+                (extents.hertz.1 - extents.hertz.0) / (frame.plot.width * scale).round() as f64
             );
             let time_unit = hints[0].unwrap().bounds;
             let frequency_unit = hints[1].unwrap().bounds;
@@ -279,34 +271,98 @@ fn vertical_rulers_fit_labels_and_report_resolution_on_the_corresponding_axis() 
 }
 
 #[test]
-fn frequency_resolution_keeps_the_common_unit_and_auxiliary_precision() {
+fn resolution_adapts_physical_units_independently_and_localizes() {
     let hint = measure(panel(800., 600.), HFDL).unit_hints(&DejaVuSans)[1].unwrap();
     for (units, value, expected) in [
-        ("Hz", 1000., "1,000 Hz"),
-        ("kHz", 0.000496, "0.000496 kHz"),
-        ("MHz", 0.000000496, "0.000000496 MHz"),
-        ("GHz", 0.000000000496, "4.96e-10 GHz"),
+        ("Hz", 34.234, "34.234 Hz"),
+        ("Hz", 1234., "1.234 kHz"),
+        ("Hz", 2e6, "2 MHz"),
+        ("Hz", 3e9, "3 GHz"),
         ("Hz", 0., "0 Hz"),
+        ("s", 0.123, "123 ms"),
+        ("s", 34.234, "34.234 s"),
+        ("s", 0.000034234, "34.234 µs"),
+        ("s", 0.000000123, "123 ns"),
     ] {
+        let hint = UnitHint {
+            per_pixel: value,
+            units,
+            ..hint
+        };
         assert_eq!(
-            UnitHint {
-                per_pixel: value,
-                units,
-                ..hint
-            }
-            .resolution(),
-            format!("Resolution: {expected}/px")
+            hint.resolution_with(&crate::numbers::Numbers::new("en-US")),
+            format!("Resolution: {expected}/pixel")
+        );
+        assert_eq!(
+            hint.resolution_with(&crate::numbers::Numbers::new("ru-RU")),
+            format!("Resolution: {}/pixel", expected.replace('.', ","))
         );
     }
-    let localized = crate::numbers::Numbers::new("ru-RU").text(
-        &UnitHint {
-            per_pixel: 0.000496,
-            units: "kHz",
+    assert!(
+        UnitHint {
+            per_pixel: 1e-15,
+            units: "s",
             ..hint
         }
-        .resolution(),
+        .resolution()
+        .contains("e-")
     );
-    assert_eq!(localized, "Resolution: 0,000496 kHz/px");
+    for unit in [FrequencyUnit::Hz, FrequencyUnit::KHz, FrequencyUnit::MHz] {
+        let extents = Extents {
+            frequency_unit: unit,
+            ..HFDL
+        };
+        let frame = measure(panel(800., 600.), extents);
+        let hint = frame.unit_hints(&DejaVuSans)[1].unwrap();
+        assert!(
+            (hint.per_pixel * frame.plot.height as f64 - (HFDL.hertz.1 - HFDL.hertz.0)).abs()
+                < 1e-8
+        );
+    }
+}
+
+#[test]
+fn caption_context_keeps_recording_origin_and_actual_reference_when_view_changes() {
+    use crate::navigation::orientation::Mode;
+    let start = argand_core::RecordingTime::parse("2026-11-23T23:59:59.900Z").unwrap();
+    let numbers = crate::numbers::Numbers::new("ru-RU");
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        for seconds in [(0., 2.), (100., 100.01)] {
+            let extents = Extents {
+                orientation,
+                seconds,
+                time: crate::navigation::time_ruler::Ruler {
+                    start: Some(start),
+                    ..HFDL.time
+                },
+                ..HFDL
+            };
+            let frame = measure(panel(640., 400.), extents);
+            let hints = frame.unit_hints(&DejaVuSans);
+            let time = hints[0].unwrap();
+            assert_eq!(time.text, "Recording start (UTC)");
+            assert_eq!(
+                time.context_with(&numbers).unwrap(),
+                "2026-11-23 23:59:59,900"
+            );
+            let frequency = hints[1].unwrap();
+            assert_eq!(frequency.text, "Reference frequency");
+            for reference in [0., 12_579_001.] {
+                let frequency = UnitHint {
+                    reference: Some((reference, FrequencyUnit::KHz)),
+                    ..frequency
+                };
+                let expected = numbers.text(
+                    &FrequencyFormat::value(FrequencyUnit::KHz, reference).with_unit(reference),
+                );
+                assert_eq!(frequency.context_with(&numbers).unwrap(), expected);
+                assert_eq!(
+                    frequency.resolution_with(&numbers),
+                    hints[1].unwrap().resolution_with(&numbers)
+                );
+            }
+        }
+    }
 }
 
 fn assert_vertical_time_clearance(frame: &Frame) {
@@ -359,9 +415,9 @@ fn utc_rulers_keep_concise_ticks_date_context_and_readable_gutters() {
         assert_eq!(
             frame.unit_hints(&DejaVuSans)[0]
                 .unwrap()
-                .date_context()
+                .context()
                 .as_deref(),
-            Some("2026-11-23 … 2026-11-24")
+            Some("2026-11-23 23:59:59.900")
         );
     }
 }
