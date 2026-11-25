@@ -35,12 +35,8 @@ const LABEL_PAD: f32 = 9.0;
 const OUTER_PAD: f32 = 4.0;
 /// How far a tick's mark reaches out of the plot.
 const TICK_LEN: f32 = 6.0;
-/// Clear space from a bottom-ruler tick to its label.
-const BOTTOM_LABEL_GAP: f32 = 4.0;
 /// Room between an Alt badge's edges and the ink of its digits, on every side.
 pub(crate) const BADGE_PAD: f32 = 3.0;
-/// Where a bottom-ruler label starts, past its one-pixel tick and the gap.
-const BOTTOM_LABEL_START: f32 = 1.0 + BOTTOM_LABEL_GAP;
 /// The size the labels are drawn at.
 ///
 /// A shade under the window's smallest text: an axis is read by glancing at
@@ -377,9 +373,7 @@ fn bottom_axis(
             held.time,
         )
     };
-    let across = LabelMetrics::new(measure, LABEL_SIZE, LabelRun::Across)
-        .keep_edge_marks()
-        .after_tick(BOTTOM_LABEL_START);
+    let across = LabelMetrics::new(measure, LABEL_SIZE, LabelRun::Across).keep_edge_marks();
     let mut bottom_ticks = time_tick_layout(
         bottom_kind,
         Axis {
@@ -395,8 +389,7 @@ fn bottom_axis(
     );
     let context_left = plot.width - OUTER_PAD - context_width;
     for tick in &mut bottom_ticks.ticks {
-        let label_end =
-            tick.offset as f32 + BOTTOM_LABEL_START + measure.width(&tick.label, LABEL_SIZE);
+        let label_end = tick.offset as f32 + 0.5 + measure.width(&tick.label, LABEL_SIZE) / 2.;
         if label_end + LABEL_PAD > context_left {
             tick.label.clear();
         }
@@ -644,6 +637,21 @@ pub(crate) struct TextPlacement<'a> {
     pub x: f32,
     pub y: f32,
     pub rotated: bool,
+    centered: bool,
+}
+
+impl TextPlacement<'_> {
+    fn paint_origin(&self, labels: &Labels, shaped: &gpui_kit::ShapedLine) -> Point<Pixels> {
+        point(
+            px(self.x)
+                - if self.centered {
+                    shaped.width / 2.
+                } else {
+                    px(0.)
+                },
+            px(labels.line_top(self.y, shaped)),
+        )
+    }
 }
 
 impl Frame {
@@ -673,10 +681,7 @@ impl Frame {
                     self.plot.bottom() - tick.offset as f32
                 };
                 let (x, y) = if bottom {
-                    (
-                        self.plot.x + tick.offset as f32 + BOTTOM_LABEL_START,
-                        self.time_row,
-                    )
+                    (self.plot.x + tick.offset as f32 + 0.5, self.time_row)
                 } else {
                     (self.plot.right() + self.gutter / 2., along + 0.5)
                 };
@@ -685,6 +690,7 @@ impl Frame {
                     x,
                     y,
                     rotated: !bottom,
+                    centered: true,
                 });
             }
         }
@@ -697,6 +703,7 @@ impl Frame {
                     x: self.plot.right() + self.gutter / 2.,
                     y: OUTER_PAD + unit_width / 2.,
                     rotated,
+                    centered: false,
                 }
             } else {
                 TextPlacement {
@@ -704,6 +711,7 @@ impl Frame {
                     x: self.plot.right() - OUTER_PAD - unit_width,
                     y: self.time_row,
                     rotated,
+                    centered: false,
                 }
             };
             if let Some(date) = context.date {
@@ -721,6 +729,7 @@ impl Frame {
                         unit.y
                     },
                     rotated,
+                    centered: false,
                 });
             }
             placed.push(unit);
@@ -847,7 +856,7 @@ pub fn paint(
             let shaped = labels.shape(placed.text, colors.label);
             paint_label(
                 &shaped,
-                at(placed.x, labels.line_top(placed.y, &shaped)),
+                origin + placed.paint_origin(labels, &shaped),
                 window,
                 cx,
             );

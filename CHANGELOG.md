@@ -24,6 +24,8 @@ promise applies to.
 
 ### Changed
 
+- Center horizontal time and frequency tick labels on their marks, with matching edge and caption collision bounds.
+
 - Ruler hints round time resolution to whole milliseconds above 1 ms and follow committed reference edits and undo/redo. Recording metadata fields share the existing underlined property-editor style.
 - Ruler hints show the full UTC recording start or actual reference frequency, with adaptive physical resolution per pixel. Keep R/A in the bottom-right ruler intersection in both orientations and reserve a stable dBFS status field.
 

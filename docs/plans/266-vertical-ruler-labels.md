@@ -402,22 +402,34 @@ remains pending. R/A variant remains proposed, not implemented. No publication.
 ## Center horizontal labels on their ticks
 
 Owner feedback requests centered horizontal labels for both time and frequency.
-The existing GUI intentionally used after-tick placement, so this is a correction
-of that historical policy, not an established recent regression. Class B: local
+History establishes the paint-origin changes: #58 replaced horizontal time
+centering with an after-tick origin, #149 extended that origin to bottom frequency
+labels, and #266 retained it while introducing a center-based rotated adapter.
+This task restores centered bottom labels, without attributing the defect to a
+recent change unsupported by those diffs. Class B: local
 axis placement/collision and paint-anchor tests, without resource, core API or
 navigation changes. Coordinator/executor remain `gpt-6.1-sol` medium and the
 independent reviewer `gpt-6.1-sol` high. Only local commits are authorized.
 
-- [ ] Capture the current production behavior in both orientations and bind it to
+- [x] Capture the current production behavior in both orientations and bind it to
   the existing release. Compare the actual label bounds with the one-pixel tick.
-- [ ] Center each bottom tick label on the physical tick center using its actual
+- [x] Center each bottom tick label on the physical tick center using its actual
   shaped advance. Use centered collision bounds, suppress labels that cannot fit
   at edges or captions, and retain all real tick/grid coordinates. Captions keep
   their existing anchors. Vertical rotation, caches and R/A geometry stay unchanged.
-- [ ] Add actual shaped-line paint-origin regressions for horizontal time and
+- [x] Add actual shaped-line paint-origin regressions for horizontal time and
   frequency, including negative/multidigit values and UTC rollover prefixes.
   Synchronize current architecture and changelog.
-- [ ] Run fmt, all-target Clippy, workspace tests and release last. Check both
+- [x] Run fmt, all-target Clippy, workspace tests and release last. Check both
   horizontal consumers in isolated production Xvfb and bind before/after evidence.
-- [ ] Complete exact independent review and coordinator assessment before the
+- [x] Complete exact independent review and coordinator assessment before the
   local product commit. Owner acceptance remains open. No push or PR writes.
+
+Current scoped evidence: [centered-ruler report](../ui/266-centered-ruler-labels.md).
+Fmt, all-target Clippy, 1020 workspace tests and release-last passed. Matching
+before/after Linux/X11 captures establish centered horizontal time/frequency
+labels in both orientations, including UTC rollover and negative frequencies.
+Exact-source/native review completed cleanly in R2 and coordinator assessment
+completed for this bounded scope. The accepted P2 report correction records the
+actual 48 px overview fallback, with no 16 px native claim. No findings remain
+and none were declined. Owner acceptance remains open. No publication.

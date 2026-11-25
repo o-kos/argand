@@ -376,8 +376,9 @@ GUI time labels request `LabelMetrics::keep_edge_marks`: spacing is selected usi
 readable labels as before, then edge-clipped labels become empty strings while
 their valid marks remain. Default CLI layout is unchanged. Both GUI ruler ticks
 extend six logical pixels. Both ruler bands share a measured cross-axis thickness
-and center their ink in that band. Bottom-ruler labels start four clear pixels
-after their tick along the axis. The band reserves the label line height and the
+and center their ink in that band. Bottom-ruler numeric labels center their actual
+shaped advance on the one-pixel tick center. Conservative centered collision
+bounds suppress edge/caption collisions without moving the tick. The band reserves the label line height and the
 stock outlined R/A control, with device-pixel rounding. An Alt
 badge wraps the ink with 3 pixels, so it clears the ruler line by at least 3. `session.show_grid`
 (version 8, default true for older files) controls only grid strokes; View > Show
@@ -439,7 +440,10 @@ The stock upright R/A control is centered in the bottom-right intersection of th
 ruler bands in both orientations. Its cell is independent of the overview and
 spectral image, so no extra overview rail or waveform overlap is needed.
 
-The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright text after its ticks. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). The right ruler shows only its rotated unit. Its UTC ticks omit date prefixes, with the full recording-start timestamp in the existing passive UTC hint alongside resolution. The bottom UTC ruler keeps its date before UTC with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
+The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright numeric text centered on its ticks. The shared
+placement path uses center anchors for numeric labels, with the upright adapter
+subtracting half the actual shaped advance and the rotated adapter retaining its
+existing centered image mapping. Captions keep their separate left-edge anchors. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). The right ruler shows only its rotated unit. Its UTC ticks omit date prefixes, with the full recording-start timestamp in the existing passive UTC hint alongside resolution. The bottom UTC ruler keeps its date before UTC with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
 
 ## Recording-relative and absolute presentation (#265)
 

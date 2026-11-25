@@ -122,14 +122,17 @@ fn assert_time_labels_fit(frame: &Frame) {
         .filter(|tick| !tick.label.is_empty())
         .collect();
     for tick in &visible {
-        let start = frame.plot.x + tick.offset as f32 + BOTTOM_LABEL_START;
+        let start = frame.plot.x + tick.offset as f32 + 0.5
+            - DejaVuSans.width(&tick.label, LABEL_SIZE) / 2.;
         let end = start + DejaVuSans.width(&tick.label, LABEL_SIZE);
-        assert!(start > frame.plot.x + tick.offset as f32);
+        assert!(start >= frame.plot.x);
         assert!(end <= frame.plot.right(), "{tick:?}");
     }
     for pair in visible.windows(2) {
-        let clear =
-            (pair[1].offset - pair[0].offset) as f32 - DejaVuSans.width(&pair[0].label, LABEL_SIZE);
+        let clear = (pair[1].offset - pair[0].offset) as f32
+            - (DejaVuSans.width(&pair[0].label, LABEL_SIZE)
+                + DejaVuSans.width(&pair[1].label, LABEL_SIZE))
+                / 2.;
         assert!(clear >= DejaVuSans.width("00", LABEL_SIZE));
     }
 }
@@ -243,7 +246,8 @@ fn vertical_rulers_fit_labels_and_report_resolution_on_the_corresponding_axis() 
                 }
             }
             for tick in frame.frequency.iter().filter(|tick| !tick.label.is_empty()) {
-                let start = tick.offset as f32 + BOTTOM_LABEL_START;
+                let start =
+                    tick.offset as f32 + 0.5 - DejaVuSans.width(&tick.label, LABEL_SIZE) / 2.;
                 assert!(start + DejaVuSans.width(&tick.label, LABEL_SIZE) <= frame.plot.width);
             }
             let hints = frame.unit_hints(&DejaVuSans);
@@ -504,12 +508,15 @@ fn horizontal_utc_date_reserves_label_ink_at_the_right_and_restores_left_ticks()
             for tick in frame.time.iter().filter(|tick| !tick.label.is_empty()) {
                 let end = frame.plot.x
                     + tick.offset as f32
-                    + BOTTOM_LABEL_START
-                    + DejaVuSans.width(&tick.label, LABEL_SIZE);
+                    + 0.5
+                    + DejaVuSans.width(&tick.label, LABEL_SIZE) / 2.;
                 assert!(end + LABEL_PAD <= date_left, "{tick:?}");
             }
             if width >= 640. {
-                assert!(!frame.time[0].label.is_empty());
+                assert!(
+                    frame.time[0].label.is_empty(),
+                    "edge mark remains without a clipped label"
+                );
                 assert!(frame.time.iter().any(|tick| tick.label.is_empty()));
             }
         }
@@ -655,4 +662,68 @@ fn common_frequency_unit_stabilizes_after_first_layout_near_precision_thresholds
             }
         }
     }
+}
+
+#[gpui_kit::test]
+fn bottom_tick_paint_origins_center_actual_shaped_lines(cx: &mut gpui_kit::TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let cx = cx.add_empty_window();
+    cx.update(|window, _cx| {
+        let labels = Labels::new(window);
+        for orientation in [
+            crate::navigation::orientation::Mode::Horizontal,
+            crate::navigation::orientation::Mode::Vertical,
+        ] {
+            let mut frame = measure(
+                panel(1280., 700.),
+                Extents {
+                    orientation,
+                    ..HFDL
+                },
+            );
+            let ticks = if orientation.vertical() {
+                &mut frame.frequency
+            } else {
+                &mut frame.time
+            };
+            *ticks = ["0", "-125.50", "123456", "11-24 00:00:00,100"]
+                .into_iter()
+                .enumerate()
+                .map(|(index, label)| Tick {
+                    value: index as f64,
+                    offset: 150 + index as i64 * 250,
+                    label: label.into(),
+                })
+                .collect();
+            for placed in frame
+                .text_placements(&labels)
+                .into_iter()
+                .filter(|p| p.centered && !p.rotated)
+            {
+                let shaped = labels.shape(placed.text, gpui_kit::rgb(0).into());
+                assert!(shaped.width > px(0.));
+                let origin = placed.paint_origin(&labels, &shaped);
+                assert_eq!(origin.x + shaped.width / 2., px(placed.x));
+                assert_eq!(
+                    placed.x,
+                    frame.plot.x
+                        + 150.
+                        + ["0", "-125.50", "123456", "11-24 00:00:00,100"]
+                            .iter()
+                            .position(|label| *label == placed.text)
+                            .unwrap() as f32
+                            * 250.
+                        + 0.5
+                );
+            }
+            for placed in frame
+                .text_placements(&labels)
+                .into_iter()
+                .filter(|p| !p.centered && !p.rotated)
+            {
+                let shaped = labels.shape(placed.text, gpui_kit::rgb(0).into());
+                assert_eq!(placed.paint_origin(&labels, &shaped).x, px(placed.x));
+            }
+        }
+    });
 }
