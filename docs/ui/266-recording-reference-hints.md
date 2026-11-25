@@ -1,5 +1,10 @@
 # Recording/reference hints and stable corner/status layout
 
+Owner feedback subsequently identified stale reference context after a live edit
+and requested whole-millisecond resolution and common metadata field styling.
+See the [follow-up report](266-live-reference-hints.md). This report's observations
+remain bound to its earlier binary and do not establish live-edit behavior.
+
 ## Scope and identity
 
 This scoped follow-up starts at local product commit

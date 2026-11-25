@@ -164,8 +164,12 @@ independently of the mode. In horizontal orientation switching the mode therefor
 cannot resize the spectral image. In vertical orientation time formats change along-axis label occupancy, not the cross-axis gutter width (#266).
 Unit hints use measured caption rectangles from the axis frame. The time hint
 belongs to the ruler context-menu element so right-click handling is preserved;
-the frequency hint occupies only its visible caption beside the minimap, not the frequency ticks. Hints observe the shell and report the current view span per physical device pixel, in seconds/samples and an independently selected frequency unit (Hz through GHz)
-based on resolution magnitude, without redundant decimal zeros. Rulers show a crosshair for selection and an open hand while Space is held; the frequency ruler supports frequency panning and zooming.
+the frequency hint occupies only its visible caption beside the minimap, not the frequency ticks. Hints observe the shell and report the current view span per physical device pixel, in adaptive physical time units and an independently selected frequency unit (Hz through GHz)
+based on resolution magnitude, without redundant decimal zeros. Time resolutions at
+or above 1 ms round to whole milliseconds (up to three decimal places in seconds);
+smaller resolutions retain microsecond/nanosecond detail. Reference context reads
+the current editable metadata history, including undo/redo and zero, rather than
+the immutable capture metadata. Rulers show a crosshair for selection and an open hand while Space is held; the frequency ruler supports frequency panning and zooming.
 Machine-readable persistence and CLI number formatting do not use this module.
 
 The time-ruler context menu retains its popup entity after closing (a toolkit

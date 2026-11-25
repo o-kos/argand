@@ -51,7 +51,10 @@ impl Shell {
         let (held, first_picture) = self.first_paint_state();
         Some(PlotSnapshot {
             extents,
-            reference_frequency: self.file.as_ref()?.state.document.meta()?.center_freq,
+            reference_frequency: self.editing().map_or(
+                self.file.as_ref()?.state.document.meta()?.center_freq,
+                |editing| editing.reference(),
+            ),
             texture: self.texture.clone(),
             deep: self.deep_preview.clone(),
             backdrop: self.backdrop.clone(),

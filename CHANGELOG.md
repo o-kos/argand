@@ -24,6 +24,7 @@ promise applies to.
 
 ### Changed
 
+- Ruler hints round time resolution to whole milliseconds above 1 ms and follow committed reference edits and undo/redo. Recording metadata fields share the existing underlined property-editor style.
 - Ruler hints show the full UTC recording start or actual reference frequency, with adaptive physical resolution per pixel. Keep R/A in the bottom-right ruler intersection in both orientations and reserve a stable dBFS status field.
 
 - Rotate vertical ruler labels, cursor readouts and units −90° while retaining upright selection badges and editors. Vertical UTC recording-start context is shown in the existing unit hint, with the date retained on the horizontal ruler. Cursor readouts share the selected tick formatter and precision. Share tick formatting and collision layout with horizontal rulers. Use equal ruler bands, keep captions inside them with a separate date/unit gap, and reserve the R/A corner independently of small overview sizes. Rotated-text rendering quality is deferred to #273 (#266).

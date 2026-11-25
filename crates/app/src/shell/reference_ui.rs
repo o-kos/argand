@@ -4,6 +4,7 @@ use super::numeric_editor::{self, NumericEditor};
 use super::settings_ui::{StatusPanel, editor as presentation};
 use super::*;
 use crate::navigation::time_ruler::{FrequencyMode, Mode, Origin as TimeOrigin};
+use gpui_kit::Focusable;
 use gpui_kit::base::Disableable;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::date_picker::{DatePicker, DatePickerEvent, DatePickerState, DateTime};
@@ -123,7 +124,6 @@ fn panel(owner: WeakEntity<Shell>, window: &mut Window, cx: &mut gpui_kit::App) 
                 window,
                 cx,
             )
-            .outlined()
         });
         let input = number.read(cx).input.clone();
         let changed = cx.subscribe_in(
@@ -400,6 +400,35 @@ impl Editor {
     }
 }
 
+impl Editor {
+    fn start_control(
+        &self,
+        editable: bool,
+        window: &Window,
+        cx: &gpui_kit::App,
+    ) -> impl IntoElement {
+        let start_focused = self
+            .start_input
+            .read(cx)
+            .focus_handle(cx)
+            .contains_focused(window, cx);
+        div()
+            .border_b_1()
+            .map(|line| settings_ui::editor::mark(line, start_focused, cx))
+            .id("recording-start-input")
+            .map(gpui_kit::TestSupportExt::test_support)
+            .w_full()
+            .child(
+                DatePicker::new(&self.start_input)
+                    .appearance(false)
+                    .cleanable(true)
+                    .small()
+                    .w_full()
+                    .disabled(!editable),
+            )
+    }
+}
+
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (editable, physical, absolute, format, has_start) = self.scale_state(cx);
@@ -451,17 +480,7 @@ impl Render for Editor {
             .child(self.time_controls((absolute, format, has_start), cx))
             .child(row(
                 "Start UTC",
-                div()
-                    .id("recording-start-input")
-                    .map(gpui_kit::TestSupportExt::test_support)
-                    .w_full()
-                    .child(
-                        DatePicker::new(&self.start_input)
-                            .cleanable(true)
-                            .small()
-                            .w_full()
-                            .disabled(!editable),
-                    ),
+                self.start_control(editable, window, cx),
                 cx,
             ))
             .when(!has_start, |panel| {

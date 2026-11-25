@@ -154,7 +154,11 @@ impl UnitHint {
         } else {
             (1e-9, "ns")
         };
-        let scaled = self.per_pixel / divisor;
+        let scaled = if self.units != "Hz" && self.per_pixel >= 1e-3 {
+            (self.per_pixel * 1e3).round() / (divisor * 1e3)
+        } else {
+            self.per_pixel / divisor
+        };
         let number = if scaled > 0. && scaled < 0.001 {
             format!("{scaled:.3e}")
         } else {

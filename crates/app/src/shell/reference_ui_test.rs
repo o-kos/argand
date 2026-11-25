@@ -468,7 +468,7 @@ fn scale_menu_keycaps_keep_explicit_choices_idempotent(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn metadata_field_frames_align_and_reference_steps_keep_the_existing_contract(
+fn metadata_fields_share_underlined_rows_and_reference_steps_keep_the_existing_contract(
     cx: &mut TestAppContext,
 ) {
     let _cleanup = crate::test_context::cleanup(cx);
@@ -481,7 +481,8 @@ fn metadata_field_frames_align_and_reference_steps_keep_the_existing_contract(
         let start = window.find("recording-start-input").bounds();
         assert_eq!(frequency.left(), start.left());
         assert_eq!(frequency.right(), start.right());
-        assert_eq!(frequency.size.height, start.size.height);
+        // The shared focus underline adds one pixel to the focused number.
+        assert!((frequency.size.height - start.size.height).abs() <= px(1.));
         window.click("reference-up", cx);
     });
     frame(cx);
@@ -659,4 +660,67 @@ fn frequency_edit_hold_keeps_all_units_and_releases_after_commit_revert_or_new_d
         assert!(shell.frequency_hold.is_none());
     });
     frame(cx);
+}
+
+#[gpui_kit::test]
+fn reference_hint_follows_committed_metadata_and_history_in_both_modes(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    for mode in [FrequencyMode::Baseband, FrequencyMode::Physical] {
+        shell.update_in(cx, |shell, window, cx| {
+            shell.set_reference(0., window, cx);
+            shell.session.frequency_mode = mode;
+            shell.open_reference(window, cx);
+        });
+        frame(cx);
+        let unit = shell.read_with(cx, |shell, _| shell.frequency_unit());
+        let panel = editor(&shell, cx);
+        panel.update_in(cx, |panel, window, cx| {
+            panel
+                .input
+                .update(cx, |input, cx| input.set_value("12000 Hz", window, cx));
+        });
+        frame(cx);
+        assert_eq!(shell.read_with(cx, |shell, _| shell.frequency_unit()), unit);
+        cx.simulate_keystrokes("enter");
+        frame(cx);
+        cx.simulate_keystrokes("escape");
+        frame(cx);
+        for (action, expected) in [(None, 12000.), (Some(false), 0.), (Some(true), 12000.)] {
+            if let Some(redo) = action {
+                cx.update(|window, cx| {
+                    let action: Box<dyn gpui_kit::Action> = if redo {
+                        Box::new(editing_ui::Redo)
+                    } else {
+                        Box::new(editing_ui::Undo)
+                    };
+                    window.dispatch_action(action, cx);
+                });
+                frame(cx);
+            }
+            shell.read_with(cx, |shell, cx| {
+                assert_eq!(
+                    shell
+                        .file
+                        .as_ref()
+                        .unwrap()
+                        .state
+                        .document
+                        .meta()
+                        .unwrap()
+                        .center_freq,
+                    0.
+                );
+                assert_eq!(
+                    shell.plot_snapshot(cx).unwrap().reference_frequency,
+                    expected
+                );
+                assert_eq!(shell.session.frequency_mode, mode);
+                let plot = shell.plot_view().unwrap().read(cx);
+                let hint = plot.geometry.unwrap().unit_hints[1].unwrap();
+                assert_eq!(hint.reference.unwrap().0, expected);
+                assert_eq!(hint.reference.unwrap().1, shell.frequency_unit());
+            });
+        }
+    }
 }

@@ -34,17 +34,16 @@ The analysis settings hint selects Peak (MAX) or Mean power, including subsequen
 The Recording metadata and scales panel (#265) reuses the Reference information
 panel owner and pinned Popover. Edit → Recording metadata and scales… and a small
 standard outlined corner Button open it. Its frame stays visible at rest and is
-centered in the actual PlotGeometry overview/frequency-ruler corner cell: bottom-left with time running down, top-right with time running right.
+centered in the bottom-right ruler intersection cell in both orientations.
 Its R/A pair always names frequency first and time second (Relative/Absolute).
 It replaces the reference-frequency status button. Its tooltip expands this order.
 
 Standard radio buttons select Relative/Absolute RF frequency and Relative/Absolute
 UTC time. Relative hms/seconds/samples choice remains remembered while absolute time
 is shown. Frequency and Time sections share label/control columns with explicit
-Scale and relative Format radio-group labels. NumericEditor uses a standard
-InputGroup frame around its retained Input, stepper Buttons and Hz unit, matching
-the timestamp DatePicker's outer frame and size. Other property panels retain their
-existing frameless numeric presentation. Reference keeps grouped locale digits
+Scale and relative Format radio-group labels. NumericEditor uses the same frameless standard Input, stepper Buttons and unit
+composition as the other property panels. The standard DatePicker disables its
+filled appearance and shares the dashed rest/accent focus underline. Reference keeps grouped locale digits
 and whole-Hz Enter, blur and stepping commits. A standard DatePicker edits UTC recording start with date and seconds-precision time.
 Its Change event commits user choices immediately and its built-in clear removes start.
 Opening or dismissing an unchanged picker preserves precise internal offsets. Numeric Enter/blur commit,
