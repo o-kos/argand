@@ -240,3 +240,42 @@ The unfinished rendering-route assessment, rendering tests and complete
 readability acceptance listed above belong to #273. Geometry corrections1/2/3/5
 remain in #269. Existing test/review evidence stays scoped to those corrections;
 this deferral does not establish acceptance of rendering-quality criterion4.
+
+## Post-main integration: cursor formatting and UTC context
+
+Owner-approved scope follows the local merge of main (#256 precision-aware
+frequency formatting and #271 tooltip anchors). Class A applies because the
+existing bounded Shell image cache will also serve transient cursor text and the
+shared core tick formatter becomes public. Roles remain coordinator/executor
+`gpt-6.1-sol` medium and independent reviewer `gpt-6.1-sol` high. No new
+consultation is needed for this existing rendering route. Rendering quality is
+separately deferred to #273. Minor ticks belong to #274 and are excluded.
+
+- [x] Preserve the unrelated #273 scope decision in its own local documentation
+  commit, then merge origin/main without rebasing or publishing. Resolve frequency
+  unit/editor and UTC/ms/no-op contracts together and run focused merge checks.
+- [ ] Extract the selected tick scheme's formatter for both tick and cursor
+  values. Keep metadata/status and endpoint editor presentation unchanged.
+- [ ] Rotate only the right/vertical cursor badge −90°, using the same along/cross
+  placement as the bottom counterpart. Keep guide coordinates device aligned and
+  clip text/background to the panel. Use the existing approved domain painting.
+- [ ] Reuse Shell's bounded image cache for dynamic cursor text. Match exact
+  shape/font/color/scale requests, reuse static entries during cursor churn, admit
+  complete batches transactionally, and retire stale images after the intervening
+  originating-window frame. Never clear spectral snapshots or request FFT work.
+- [ ] Remove dates from vertical UTC ticks and the vertical caption. Keep the
+  horizontal date and rollover prefixes. Add the current visible UTC date or
+  inclusive date range as a separate line in the existing passive UTC hint,
+  preserving resolution, current-view updates and right-click behavior.
+- [ ] Test shared formatting/precision, locale, both orientations, rollover date
+  range, current-request matching, bounded churn and two-frame retirement. Run
+  fmt, all-target Clippy and full workspace tests before the final release build.
+- [ ] Validate the exact release in isolated task-owned Xvfb: both orientations,
+  minimum/wide, cursor alignment/rotation/precision, UTC hints, rollover, frequency
+  units, exact sample no-op and interactions. Preserve Windows/macOS limits.
+- [ ] Submit neutral exact merge-resolution and post-merge source/evidence packet
+  for independent review and coordinator assessment before the product commit.
+
+Only local commits are authorized. Do not push or write remote PR metadata.
+Owner manual acceptance remains pending. The selected SDK/toolchain/graph and
+workspace-local target layout remain unchanged.
