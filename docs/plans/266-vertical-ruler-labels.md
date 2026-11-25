@@ -311,3 +311,40 @@ findings are resolved, with no declines. The assessment is scoped to the exact
 validated source and bounded Linux/X11 evidence. Owner manual acceptance remains
 pending. Rendering quality remains deferred to #273 and minor ticks to #274.
 Publication is not authorized and the PR remains Draft.
+
+## Recording/reference hints and stable corner/status layout
+
+The owner approved a fresh scoped UI correction. Class A applies because the
+cross-orientation geometry and shared hint/status presentation span more than five
+code files. Roles remain coordinator/executor `gpt-6.1-sol` medium and independent
+reviewer `gpt-6.1-sol` high. The preceding review cycle is complete. A new exact
+source/native review is required before the local product commit. No publication,
+SDK changes, rotated-text quality work (#273) or minor ticks (#274) are authorized.
+
+- [ ] Keep the standard passive caption Tooltip. UTC shows `Recording start (UTC)`,
+  the full recording-start timestamp with a space, localized fractions and at most
+  millisecond precision, then adaptive physical time resolution per device pixel.
+  Horizontal dates/ticks and exact sample/editor semantics remain unchanged.
+- [ ] Frequency captions show `Reference frequency` and the actual metadata
+  reference in the document unit, including zero. This describes the reference
+  used for coordinate conversion, not whether the current axis is absolute.
+  Resolution uses canonical physical Hz/pixel independently of the document unit.
+- [ ] Store canonical seconds/hertz per device pixel. Select ns/µs/ms/s below
+  1 µs/1 ms/1 s and at or above 1 s, and Hz/kHz/MHz/GHz at powers of 1000.
+  Format at most three fractional digits, trim trailing zeros and use the locale.
+  Tiny positive values below the smallest unit's displayed range retain a
+  scientific representation rather than becoming a misleading zero.
+- [ ] Center the existing outlined R/A control in the bottom-right intersection
+  of the ruler bands in both orientations. Remove the obsolete overview-rail
+  control floor while retaining configured overview thickness. Verify actual
+  button/outline bounds, focus/action, no waveform overlap and minimum640×400.
+- [ ] Reserve one fixed measured dBFS status slot, right-aligned with existing
+  one-decimal formatting. Measure a compact `-999.9 dBFS`-sized field with the
+  current font, locale and widest digit. Extreme text may ellipsize inside that
+  slot without moving adjacent content. Do not change signal-level values.
+- [ ] Add meaningful formatting and real geometry/status regressions. Synchronize
+  architecture/changelog, run fmt, all-target Clippy, workspace tests and release
+  last, then bounded isolated-Xvfb native checks for both orientations, hints,
+  corner button and moving dBFS. Bind evidence to the exact source/binary.
+- [ ] Submit a neutral exact review packet for independent review and coordinator
+  assessment before a local atomic product commit. Owner acceptance remains open.
