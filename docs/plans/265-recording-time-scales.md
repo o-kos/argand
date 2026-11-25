@@ -333,6 +333,34 @@ on one another. This is a local comparison prototype pending an explicit owner
 choice, with no product rendering change or setting yet. Publication remains
 prohibited until owner review and separate authorization.
 
+## Follow-up: geometric scale corner button
+
+The owner approved the selected 24×24px two-row symbolic button in the existing
+32px ruler intersection, with 4px surrounding clearance. Upper content names the
+vertical axis and lower content the horizontal axis in either orientation.
+Absolute uses concentric circles and Relative a rightward arrow with a starting
+bar. Icons are geometric and centered in each half, with a horizontal divider.
+No auxiliary axis markers, ruler resizing, plot padding or label movement.
+
+Class B: presentation changes in the existing reference/status-control modules.
+Coordinator and executor: `gpt-6.1-sol` medium. Independent reviewer:
+`gpt-6.1-sol` high in a fresh read-only context. No consultation currently needed.
+The standard outlined Button retains pointer, focus, keyboard, hover, tooltip,
+disabled and panel behavior. Owner approval covers custom symbolic content only.
+The locked standard Button supports child composition and fixed sizing, so no
+custom interaction widget, SDK or dependency change is required.
+
+- [ ] Compose geometric symbols with orientation-aware effective mode order.
+- [ ] Preserve the existing ruler geometry and shared panel/action wrapper.
+- [ ] Update current architecture and changelog descriptions.
+- [ ] Verify ordering, exact button geometry and existing panel regressions.
+- [ ] Pass fmt, all-target Clippy, workspace tests and final release build.
+- [ ] Exercise the current production binary in isolated Xvfb in both
+  orientations and all four mode combinations, with hover, focus and panel use.
+- [ ] Obtain independent review and coordinator assessment of the exact snapshot.
+- [ ] Obtain owner manual acceptance. Linux/X11 evidence does not establish
+  native Wayland, Windows or macOS behavior. No publication is authorized.
+
 ## Post-completion
 
 After accepted merge, verify accepted branch-head identity, unique/unpushed/untracked
