@@ -224,5 +224,19 @@ authorized.
 
 - [x] Complete fresh scoped source/evidence review and coordinator assessment of
   geometry corrections1/2/3/5 for the exact current snapshot.
-- [ ] Resolve owner-rejected rotated-text readability after an explicitly approved
-  SDK decision, then obtain complete UI and owner acceptance.
+- [ ] Obtain owner acceptance of the remaining in-scope UI work. Rotated-text
+  readability is deferred by the owner as recorded below, not accepted as fixed.
+
+### Owner scope decision: rendering follow-up
+
+The owner declined the proposed shared SDK extension/rebuild and explicitly moved
+further rotated-text rendering investigation out of PR #269 into
+[Issue #273](https://github.com/o-kos/argand/issues/273). The follow-up starts with
+the upstream Zed #66840 diff and assesses ideas usable through the current public
+SDK APIs. If those APIs are insufficient, it records the limitation and the
+upstream capability needed. No SDK change is authorized.
+
+The unfinished rendering-route assessment, rendering tests and complete
+readability acceptance listed above belong to #273. Geometry corrections1/2/3/5
+remain in #269. Existing test/review evidence stays scoped to those corrections;
+this deferral does not establish acceptance of rendering-quality criterion4.
