@@ -371,6 +371,7 @@ fn corner_button_is_centered_in_bottom_right_ruler_intersection(cx: &mut TestApp
                     let button = window.find("reference-frequency").bounds();
                     assert_eq!(corner.left(), geometry.spectrum.right());
                     assert_eq!(corner.top(), geometry.spectrum.bottom());
+                    assert_eq!(button.size, size(px(24.), px(24.)));
                     let delta = button.center() - corner.center();
                     assert!(f32::from(delta.x).abs() <= 1.);
                     assert!(f32::from(delta.y).abs() <= 1.);
@@ -723,4 +724,22 @@ fn reference_hint_follows_committed_metadata_and_history_in_both_modes(cx: &mut 
             });
         }
     }
+}
+
+#[test]
+fn corner_modes_follow_screen_axes_in_every_state() {
+    for frequency in [false, true] {
+        for time in [false, true] {
+            let horizontal = CornerModes::new(frequency, time, false);
+            assert_eq!(horizontal.vertical, frequency);
+            assert_eq!(horizontal.horizontal, time);
+            let vertical = CornerModes::new(frequency, time, true);
+            assert_eq!(vertical.vertical, time);
+            assert_eq!(vertical.horizontal, frequency);
+        }
+    }
+    assert_eq!(
+        CornerModes::new(true, false, false).description(),
+        "Vertical: Absolute. Horizontal: Relative"
+    );
 }

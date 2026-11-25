@@ -350,14 +350,18 @@ disabled and panel behavior. Owner approval covers custom symbolic content only.
 The locked standard Button supports child composition and fixed sizing, so no
 custom interaction widget, SDK or dependency change is required.
 
-- [ ] Compose geometric symbols with orientation-aware effective mode order.
-- [ ] Preserve the existing ruler geometry and shared panel/action wrapper.
-- [ ] Update current architecture and changelog descriptions.
-- [ ] Verify ordering, exact button geometry and existing panel regressions.
-- [ ] Pass fmt, all-target Clippy, workspace tests and final release build.
-- [ ] Exercise the current production binary in isolated Xvfb in both
+- [x] Compose geometric symbols with orientation-aware effective mode order.
+- [x] Preserve the existing ruler geometry and shared panel/action wrapper.
+- [x] Update current architecture and changelog descriptions.
+- [x] Verify ordering, exact button geometry and existing panel regressions.
+- [x] Pass fmt, all-target Clippy, all 1021 workspace tests and final release build.
+- [x] Exercise the current production binary in isolated Xvfb in both
   orientations and all four mode combinations, with hover, focus and panel use.
-- [ ] Obtain independent review and coordinator assessment of the exact snapshot.
+  See [local production evidence](../ui/265-recording-scales/corner-button-acceptance.md).
+- [x] Obtain independent review and coordinator assessment of the exact snapshot.
+  Fresh read-only `gpt-6.1-sol` high R1 returned no substantive findings or
+  declined findings. The coordinator verified source/binary identity and
+  independently inspected the native state, focus and narrow dark evidence.
 - [ ] Obtain owner manual acceptance. Linux/X11 evidence does not establish
   native Wayland, Windows or macOS behavior. No publication is authorized.
 

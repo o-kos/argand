@@ -330,10 +330,13 @@ item, the FFT summary, the start-page chooser and the recent rows were already s
 surfaces (`shell/app_menu_ui.rs:773`).
 
 The Reference frequency status item (#185) is replaced in #265 by a standard
-outlined corner Button centered in the actual PlotGeometry overview/frequency-ruler
-corner cell. It retains the existing
-pinned-panel composition and common information-panel lifecycle. Its R/A label
-names frequency then time. The shared Recording metadata and scales panel reuses
+outlined corner Button centered in the actual PlotGeometry bottom-right ruler
+intersection. It retains the existing
+pinned-panel composition and common information-panel lifecycle. Its owner-approved
+24px geometric content shows the vertical mode above the horizontal mode, with
+concentric circles for Absolute, a starting-bar arrow for Relative and a divider.
+The standard Button still owns interaction, focus, hover and disabled state.
+Its tooltip and accessible label name the effective modes in screen order. The shared Recording metadata and scales panel reuses
 NumericEditor for locale-grouped reference values, using the standard InputGroup
 frame around the retained Input, stepper Buttons and Hz unit. The standard UTC DatePicker has the same outlined frame and edits date/time
 at Second precision with built-in clear. Aligned Frequency and Time sections label their Scale and

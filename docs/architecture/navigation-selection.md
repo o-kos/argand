@@ -379,7 +379,7 @@ extend six logical pixels. Both ruler bands share a measured cross-axis thicknes
 and center their ink in that band. Bottom-ruler numeric labels center their actual
 shaped advance on the one-pixel tick center. Conservative centered collision
 bounds suppress edge/caption collisions without moving the tick. The band reserves the label line height and the
-stock outlined R/A control, with device-pixel rounding. An Alt
+24px outlined scale control, with device-pixel rounding. An Alt
 badge wraps the ink with 3 pixels, so it clears the ruler line by at least 3. `session.show_grid`
 (version 8, default true for older files) controls only grid strokes; View > Show
 grid saves the choice and notifies the UI without requesting analysis.
@@ -436,7 +436,7 @@ Ctrl+Shift+Up/Down are not zoom bindings; arrow pan bindings stay unchanged.
 The waveform is 3 rem (48 logical pixels with the default font) by default, with a 1-logical-pixel theme-border separator spanning only the waveform plot. The time and frequency ruler baselines use the same colour as their ticks; the spectrum starts directly below the waveform separator without a top inset. The minimap is not resizable (#132): `[panels].minimap_size` in `argand.toml` fixes its height, or its width in vertical orientation, as `"<number> rem"` (1 to 20, following the interface font) or `"<number> px"` (16 to 320 logical pixels), default `"3 rem"`. The value must be a quoted string in TOML. An unusable value is logged and replaced by the default alone. A `waveform_fraction` left in an older session is ignored and dropped on the next save. `panels.rs` parses the size and computes it on device pixels, while `waveform.rs` draws one merged real or I/Q envelope without grid lines, a zero-axis line or labels, using the exact horizontal geometry measured for the spectrogram. `WaveformEnvelope::pixel_spans` shares channel merging, pixel rounding and continuity with `aspec`; The minimap amplitude scale comes from its full-capture peak, independently of spectral dynamic range. Its envelope survives spectrum replacement. The old `[panels].waveform_fraction` configuration remains readable for compatibility but does not size the panel. Progressive waveform integration is implemented by #29; synchronized time navigation is implemented by #30.
 
 The configured overview thickness is preserved even at the supported 16 px minimum.
-The stock upright R/A control is centered in the bottom-right intersection of the
+The 24px outlined scale control is centered in the bottom-right intersection of the
 ruler bands in both orientations. Its cell is independent of the overview and
 spectral image, so no extra overview rail or waveform overlap is needed.
 

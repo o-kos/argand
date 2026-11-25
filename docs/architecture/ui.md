@@ -35,8 +35,11 @@ The Recording metadata and scales panel (#265) reuses the Reference information
 panel owner and pinned Popover. Edit → Recording metadata and scales… and a small
 standard outlined corner Button open it. Its frame stays visible at rest and is
 centered in the bottom-right ruler intersection cell in both orientations.
-Its R/A pair always names frequency first and time second (Relative/Absolute).
-It replaces the reference-frequency status button. Its tooltip expands this order.
+Its 24px two-row geometric content names the vertical axis above the horizontal
+axis, following orientation. Concentric circles show Absolute and a rightward
+arrow with a starting bar shows Relative. A horizontal divider separates the
+centered symbols. It replaces the reference-frequency status button. The tooltip
+and accessible label name the effective modes in screen order.
 
 Standard radio buttons select Relative/Absolute RF frequency and Relative/Absolute
 UTC time. Relative hms/seconds/samples choice remains remembered while absolute time

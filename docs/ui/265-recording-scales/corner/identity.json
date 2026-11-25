@@ -1,0 +1,13 @@
+{
+  "base": "15d44b9491074f3da1db0ba879b8311ac8f264ae",
+  "product_sources": {
+    "crates/app/src/shell/reference_ui.rs": "02578f0bdc11700308ee3c6a5559c25867a38f9b468acf7e0c54cd535f7ec1cb",
+    "crates/app/src/shell/reference_ui_test.rs": "4a448c4f3345228fddbafb85cd4635cfeaf5ba74a7fc433afe233548c9c9fe78",
+    "crates/app/src/shell/settings_ui/mod.rs": "3cbd41cde93acd6231139c12a68802d56809bb72e7903774e25ba29114ee904f"
+  },
+  "binary": "target/release/argand",
+  "binary_sha256": "bdda5710fb4435a878bc987c3f740d5164018f21b83e29841873d900e85cf246",
+  "release_log": "target/issue265-corner-release.log",
+  "tested_snapshot": "plan HEAD plus current uncommitted product diff",
+  "source_unchanged_since_gate": true
+}

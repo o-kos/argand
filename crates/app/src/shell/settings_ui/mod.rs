@@ -345,19 +345,33 @@ impl Shell {
         let hint = self.information_hint(panel.into());
         let lit = self.information_panel == Some(panel.into()) && hint.read(cx).is_open();
         let mut button = if panel == StatusPanel::Reference {
-            Button::new(id).outline().xsmall().label(text).open(lit)
+            let modes = self.corner_modes();
+            Button::new(id)
+                .outline()
+                .xsmall()
+                .size(px(24.))
+                .p_0()
+                .child(modes.content())
+                .accessibility_label(format!(
+                    "Recording metadata and scales. {}",
+                    modes.description()
+                ))
+                .open(lit)
         } else {
             status_control(id, group, text, lit, cx)
         }
         .tab_stop(panel == StatusPanel::Reference)
-        .when(panel == StatusPanel::Reference, |button| {
-            button.accessibility_label("Recording metadata and scales, frequency then time")
-        })
         .disabled(!self.status_panel_available(panel));
         if self.external_tooltips_allowed(cx) {
+            let description = (panel == StatusPanel::Reference).then(|| {
+                format!(
+                    "Top: vertical axis. Bottom: horizontal axis. {}",
+                    self.corner_modes().description()
+                )
+            });
             button
                 .interactivity()
-                .tooltip(move |_, cx| status_panel_tooltip(panel, cx));
+                .tooltip(move |_, cx| status_panel_tooltip(panel, description.clone(), cx));
         }
         super::app_menu_ui::keeps_focus(
             focus,
@@ -742,8 +756,12 @@ impl Shell {
     }
 }
 
-fn status_panel_tooltip(panel: StatusPanel, cx: &mut gpui_kit::App) -> gpui_kit::AnyView {
-    let (title, description, action): (_, _, Box<dyn Action>) = match panel {
+fn status_panel_tooltip(
+    panel: StatusPanel,
+    description: Option<String>,
+    cx: &mut gpui_kit::App,
+) -> gpui_kit::AnyView {
+    let (title, fallback, action): (_, _, Box<dyn Action>) = match panel {
         StatusPanel::File => (
             "File information",
             "View file properties and conversion options",
@@ -751,7 +769,7 @@ fn status_panel_tooltip(panel: StatusPanel, cx: &mut gpui_kit::App) -> gpui_kit:
         ),
         StatusPanel::Reference => (
             "Recording metadata and scales",
-            "Frequency first, time second. R is relative and A is absolute",
+            "Top: vertical axis. Bottom: horizontal axis",
             Box::new(EditReference),
         ),
         StatusPanel::Analysis => (
@@ -760,7 +778,12 @@ fn status_panel_tooltip(panel: StatusPanel, cx: &mut gpui_kit::App) -> gpui_kit:
             Box::new(EditAnalysis),
         ),
     };
-    status_tooltip(title, description.into(), Some(action), cx)
+    status_tooltip(
+        title,
+        description.unwrap_or_else(|| fallback.into()),
+        Some(action),
+        cx,
+    )
 }
 
 fn status_tooltip(

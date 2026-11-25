@@ -526,6 +526,95 @@ impl Render for Editor {
 #[path = "reference_ui_test.rs"]
 mod tests;
 
+/// Effective modes in screen order: vertical above horizontal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct CornerModes {
+    vertical: bool,
+    horizontal: bool,
+}
+
+impl CornerModes {
+    fn new(frequency: bool, time: bool, vertical_time: bool) -> Self {
+        let (vertical, horizontal) = if vertical_time {
+            (time, frequency)
+        } else {
+            (frequency, time)
+        };
+        Self {
+            vertical,
+            horizontal,
+        }
+    }
+
+    pub(super) fn description(self) -> String {
+        let name = |absolute| if absolute { "Absolute" } else { "Relative" };
+        format!(
+            "Vertical: {}. Horizontal: {}",
+            name(self.vertical),
+            name(self.horizontal)
+        )
+    }
+
+    pub(super) fn content(self) -> impl IntoElement {
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, cx| {
+                let ink = window.text_style().color;
+                let center = bounds.center();
+                window.paint_quad(gpui_kit::fill(
+                    gpui_kit::Bounds::new(
+                        point(bounds.left(), center.y - px(0.5)),
+                        size(bounds.size.width, px(1.)),
+                    ),
+                    cx.theme().border,
+                ));
+                for (absolute, y) in [(self.vertical, 5.5), (self.horizontal, 16.5)] {
+                    let center = point(center.x, bounds.top() + px(y));
+                    paint_corner_symbol(absolute, center, ink, window);
+                }
+            },
+        )
+        .w(px(22.))
+        .h(px(22.))
+    }
+}
+
+fn paint_corner_symbol(
+    absolute: bool,
+    center: gpui_kit::Point<Pixels>,
+    ink: gpui_kit::Hsla,
+    window: &mut Window,
+) {
+    if absolute {
+        for diameter in [8., 4.] {
+            window.paint_quad(
+                gpui_kit::outline(
+                    gpui_kit::Bounds::new(
+                        center - point(px(diameter / 2.), px(diameter / 2.)),
+                        size(px(diameter), px(diameter)),
+                    ),
+                    ink,
+                    gpui_kit::BorderStyle::Solid,
+                )
+                .corner_radii(px(diameter / 2.)),
+            );
+        }
+    } else {
+        let at = |x, y| center + point(px(x), px(y));
+        let mut path = gpui_kit::PathBuilder::stroke(px(1.));
+        path.move_to(at(-4., -2.5));
+        path.line_to(at(-4., 2.5));
+        path.move_to(at(-4., 0.));
+        path.line_to(at(4., 0.));
+        path.move_to(at(1., -3.));
+        path.line_to(at(4., 0.));
+        path.line_to(at(1., 3.));
+        if let Ok(path) = path.build() {
+            window.paint_path(path, ink);
+        }
+    }
+}
+
 impl Shell {
     pub(super) fn edit_reference(
         &mut self,
@@ -540,18 +629,16 @@ impl Shell {
         self.activate_information_panel(hints::Panel::Reference, window, cx);
     }
 
+    pub(super) fn corner_modes(&self) -> CornerModes {
+        CornerModes::new(
+            self.session.frequency_mode == FrequencyMode::Physical,
+            self.absolute_start().is_some(),
+            self.session.orientation.vertical(),
+        )
+    }
+
     pub(super) fn reference_control(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.editing()?;
-        let frequency = if self.session.frequency_mode == FrequencyMode::Physical {
-            "A"
-        } else {
-            "R"
-        };
-        let time = if self.absolute_start().is_some() {
-            "A"
-        } else {
-            "R"
-        };
         let plot = self.plot_view()?.read(cx);
         let geometry = plot.geometry?;
         if geometry.orientation != self.session.orientation {
@@ -559,8 +646,7 @@ impl Shell {
         }
         let panel = plot.panel_bounds?;
         let corner = geometry.reference_corner();
-        let control =
-            self.status_panel_control(StatusPanel::Reference, format!("{frequency}/{time}"), cx);
+        let control = self.status_panel_control(StatusPanel::Reference, String::new(), cx);
         Some(
             gpui_kit::deferred(
                 div()
