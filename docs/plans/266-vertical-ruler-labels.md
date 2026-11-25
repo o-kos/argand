@@ -359,3 +359,32 @@ Independent exact-source/native review by the assigned `gpt-6.1-sol` high review
 and coordinator assessment completed cleanly for this exact scope, with no findings
 or declines.
 Owner manual acceptance and native Windows/macOS remain open. No publication.
+
+## Hint precision, live reference and shared editor appearance
+
+Owner feedback opens a new scoped cycle from `06307a6`. Class A applies because
+formatting, current-history presentation and shared editor styling/tests span
+more than five code files. Coordinator and executor remain `gpt-6.1-sol` medium,
+with fresh independent `gpt-6.1-sol` high review. The preceding cycle's evidence
+was bounded and did not exercise editing the reference before hovering its hint.
+Owner acceptance is open. No publication, SDK changes, #273 or #274 work is allowed.
+
+- [ ] For time resolution at or above 1 ms, round to whole milliseconds before
+  formatting. Millisecond units have no fraction, seconds retain at most three
+  fractional digits. Only submillisecond resolution uses finer µs/ns precision.
+- [ ] Reproduce the same-file reference edit/commit/hover scenario. Supply hint
+  context from the current editing-history reference rather than immutable source
+  metadata. Preserve zero, relative/absolute modes, held units and undo/redo.
+  Do not add an invalidation cache or request analysis for this presentation fix.
+- [ ] Use the existing underlined NumericEditor presentation for Reference, as in
+  Analysis/File/Conversion. Keep the standard DatePicker with appearance(false)
+  and the existing shared editable underline/focus mark. Remove unused outlined
+  NumericEditor presentation without weakening step/unit/edit tests.
+- [ ] Keep R/A geometry unchanged while the separate button-variant proposal awaits
+  the owner's choice. A proposal does not authorize implementation.
+- [ ] Add actual current-history/snapshot regressions and boundary/locale precision
+  tests. Run fmt, all-target Clippy and all workspace tests, then release last.
+  Validate exact same-file reference edits and standard editor appearance in
+  task-owned isolated Xvfb, binding native observations to the final binary.
+- [ ] Synchronize current architecture/changelog and prepare an exact independent
+  source/native review before a normal local commit. Do not push or update PR state.
