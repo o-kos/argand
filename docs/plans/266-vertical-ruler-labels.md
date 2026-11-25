@@ -398,3 +398,26 @@ appearance. Independent exact-source/native review by the assigned
 `gpt-6.1-sol` high reviewer completed cleanly, with no findings or declines.
 Coordinator assessment completed for these bounded criteria. Owner acceptance
 remains pending. R/A variant remains proposed, not implemented. No publication.
+
+## Center horizontal labels on their ticks
+
+Owner feedback requests centered horizontal labels for both time and frequency.
+The existing GUI intentionally used after-tick placement, so this is a correction
+of that historical policy, not an established recent regression. Class B: local
+axis placement/collision and paint-anchor tests, without resource, core API or
+navigation changes. Coordinator/executor remain `gpt-6.1-sol` medium and the
+independent reviewer `gpt-6.1-sol` high. Only local commits are authorized.
+
+- [ ] Capture the current production behavior in both orientations and bind it to
+  the existing release. Compare the actual label bounds with the one-pixel tick.
+- [ ] Center each bottom tick label on the physical tick center using its actual
+  shaped advance. Use centered collision bounds, suppress labels that cannot fit
+  at edges or captions, and retain all real tick/grid coordinates. Captions keep
+  their existing anchors. Vertical rotation, caches and R/A geometry stay unchanged.
+- [ ] Add actual shaped-line paint-origin regressions for horizontal time and
+  frequency, including negative/multidigit values and UTC rollover prefixes.
+  Synchronize current architecture and changelog.
+- [ ] Run fmt, all-target Clippy, workspace tests and release last. Check both
+  horizontal consumers in isolated production Xvfb and bind before/after evidence.
+- [ ] Complete exact independent review and coordinator assessment before the
+  local product commit. Owner acceptance remains open. No push or PR writes.
