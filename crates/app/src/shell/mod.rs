@@ -362,6 +362,22 @@ struct PlotHandle {
     _ruler_text: Subscription,
 }
 
+/// Frequency editing keeps one document unit until the surface finishes its transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FrequencyEdit {
+    Information(hints::Panel),
+    Selection,
+    Badge(gpui_kit::EntityId),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FrequencyHold {
+    owner: FrequencyEdit,
+    document: u64,
+    token: u64,
+    unit: argand_core::frequency::FrequencyUnit,
+}
+
 /// The size of the plot in device pixels, which is the size the transform is
 /// asked to fill.
 ///
@@ -468,6 +484,8 @@ struct Shell {
     opened_documents: u64,
     frequency: crate::navigation::frequency::View,
     frequency_scheme: Option<argand_core::axis::TickScheme>,
+    frequency_hold: Option<FrequencyHold>,
+    frequency_edit_serial: u64,
     time_scheme: Option<argand_core::axis::TickScheme>,
     tick_pan: Option<crate::navigation::TickPan>,
     /// The picture currently on the GPU.
@@ -556,14 +574,13 @@ impl Shell {
             )
         });
         let selection_pinned = cx.subscribe(&selection_hint, Self::selection_hint_changed);
-        let about = about_ui::State::new(cx);
         let reference = reference_ui::State::new(window, cx);
         Self::observe_close(window, cx);
         Self {
             settings,
             analysis_hint,
             reference,
-            about,
+            about: about_ui::State::new(cx),
             information_panel: None,
             information_panel_request: 0,
             external_help_suppressed: false,
@@ -601,6 +618,8 @@ impl Shell {
             opened_documents: 0,
             frequency: crate::navigation::frequency::View::default(),
             frequency_scheme: None,
+            frequency_hold: None,
+            frequency_edit_serial: 0,
             time_scheme: None,
             tick_pan: None,
             texture: None,
@@ -868,6 +887,7 @@ impl Shell {
         // lands, and its plot size would send the first request at a width
         // this file's labels may not leave.
         self.release(window, cx);
+        self.frequency_hold = None;
         self.plot = None;
         self.view = None;
         self.selection = None;
@@ -1257,6 +1277,9 @@ impl Shell {
             "the plot was laid out"
         );
         let width_changed = self.plot.is_none_or(|old| old.width != plot.width);
+        if self.plot.is_none_or(|old| old.height != plot.height) {
+            self.frequency_scheme = None;
+        }
         self.plot = Some(plot);
         if width_changed {
             self.time_scheme = None;
@@ -1272,9 +1295,66 @@ impl Shell {
     /// `None` until the file has been opened. The extents come from the file
     /// rather than from a finished analysis so that the labels can be measured,
     /// and the plot sized, before the first transform runs.
+    fn hold_frequency_unit(
+        &mut self,
+        owner: FrequencyEdit,
+        unit: Option<argand_core::frequency::FrequencyUnit>,
+    ) {
+        let Some(document) = self.file.as_ref().map(|file| file.id) else {
+            return;
+        };
+        let unit = unit.unwrap_or_else(|| self.frequency_unit());
+        self.frequency_edit_serial += 1;
+        self.frequency_hold = Some(FrequencyHold {
+            owner,
+            document,
+            token: self.frequency_edit_serial,
+            unit,
+        });
+    }
+
+    fn release_frequency_unit(&mut self, expected: FrequencyHold, cx: &mut Context<Self>) {
+        if self.frequency_hold != Some(expected) {
+            return;
+        }
+        self.frequency_hold = None;
+        // Reselect for the geometry accepted while editing, rather than the old pan scheme.
+        self.frequency_scheme = None;
+        cx.notify();
+    }
+
+    fn frequency_hold_for(&self, owner: FrequencyEdit) -> Option<FrequencyHold> {
+        self.frequency_hold.filter(|hold| hold.owner == owner)
+    }
+
+    pub(super) fn frequency_unit(&self) -> argand_core::frequency::FrequencyUnit {
+        use argand_core::frequency::FrequencyUnit;
+        if let Some(hold) = self.frequency_hold {
+            return hold.unit;
+        }
+        if let Some(unit) = self
+            .frequency_scheme
+            .and_then(|scheme| scheme.frequency_unit())
+        {
+            return unit;
+        }
+        let Some(meta) = self
+            .file
+            .as_ref()
+            .and_then(|file| file.state.document.meta())
+        else {
+            return FrequencyUnit::Hz;
+        };
+        let (low, high) = self.frequency.hertz(meta.frequency_span());
+        let offset = self.frequency_offset();
+        let pixels = self.plot.map_or(1, |plot| plot.height.max(1));
+        FrequencyUnit::coordinates(low + offset, high + offset, (high - low) / pixels as f64)
+    }
+
     fn extents(&self) -> Option<axes::Extents> {
         let meta = self.file.as_ref()?.state.document.meta()?;
         Some(axes::Extents {
+            frequency_unit: self.frequency_unit(),
             orientation: self.session.orientation,
             time: crate::navigation::time_ruler::Ruler {
                 start: self.absolute_start(),
@@ -1825,8 +1905,8 @@ impl Shell {
 
     fn start_page(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let recent = self.recent_files.visible();
-        let labels = crate::recent::labels(&recent);
-        let width = (window.viewport_size().width - px(96.)).min(px(560.));
+        let labels = crate::recent::full_labels(&recent);
+        let width = window.viewport_size().width - px(96.);
         let empty = recent.is_empty();
         let list_height = cx.theme().font_size * (recent.len() as f32 * 1.75 - 0.25).max(0.);
         let mut chooser = Button::new("start-open")
@@ -1884,6 +1964,12 @@ impl Shell {
                                 .h(list_height)
                                 .min_h_0()
                                 .overflow_y_scroll()
+                                .on_scroll(cx.listener(|shell, _, _, cx| {
+                                    // Native wheel dismissal leaves pending hover timers alive.
+                                    // Retire their builders through the shared frame teardown.
+                                    shell.suppress_external_tooltips();
+                                    cx.notify();
+                                }))
                                 .flex()
                                 .flex_col()
                                 .items_start()
@@ -1975,6 +2061,10 @@ impl gpui_kit::base::RootPlugin for FrameObserver {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let frequency_unit = self.frequency_unit();
+        if let Some(file) = &mut self.file {
+            file.state.document.set_frequency_unit(frequency_unit);
+        }
         self.prepare_statistics(window, cx);
         if self.upload_pending {
             self.upload_pending = false;
@@ -2148,6 +2238,8 @@ fn recent_hint(
                 .as_deref()
                 .and_then(|action| Kbd::binding_for_action(action, Some(context), window));
             div()
+                .id("recent-tooltip")
+                .map(gpui_kit::TestSupportExt::test_support)
                 .max_w(width.min(window.viewport_size().width - px(48.)))
                 .flex()
                 .items_center()

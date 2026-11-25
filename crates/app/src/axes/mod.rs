@@ -14,6 +14,7 @@
 //! running one. [`Labels`] and [`paint`] need both.
 
 use argand_core::axis::{self, Axis, AxisKind, LabelMeasure, LabelMetrics, LabelRun, Tick};
+use argand_core::frequency::{FrequencyFormat, FrequencyUnit};
 use gpui_kit::{
     App, Bounds, Font, FontId, Hsla, Pixels, Point, Size, Window, fill, point, px, size,
 };
@@ -22,7 +23,7 @@ pub(crate) mod raster;
 
 mod cursor_guides;
 pub(crate) use cursor_guides::Readout;
-pub use cursor_guides::{BadgeMetrics, CursorGuides, frequency_unit};
+pub use cursor_guides::{BadgeMetrics, CursorGuides};
 
 mod selection_badges;
 pub use selection_badges::{AxisBadges, PlacedBadges, SelectionBadges};
@@ -53,6 +54,7 @@ pub(crate) const LABEL_SIZE: f32 = 11.0;
 /// it is that room which decides how many columns the transform is asked for.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Extents {
+    pub frequency_unit: FrequencyUnit,
     pub orientation: crate::navigation::orientation::Mode,
     pub time: crate::navigation::time_ruler::Ruler,
     pub seconds: (f64, f64),
@@ -128,18 +130,14 @@ impl UnitHint {
             "GHz" => Some(1e9),
             _ => None,
         };
-        let (value, units) = frequency_scale.map_or((self.per_pixel, self.units), |scale| {
-            let hertz = self.per_pixel * scale;
-            let (divisor, units) = [(1e9, "GHz"), (1e6, "MHz"), (1e3, "kHz")]
-                .into_iter()
-                .find(|(divisor, _)| hertz >= *divisor)
-                .unwrap_or((1., "Hz"));
-            (hertz / divisor, units)
-        });
+        let (value, units) = (self.per_pixel, self.units);
         let mut number = if value > 0. && !(1e-9..1e9).contains(&value) {
             format!("{value:.3e}")
         } else {
-            let decimals = (3. - value.log10().floor()).clamp(0., 12.) as usize;
+            let hertz = frequency_scale.map_or(value, |scale| value * scale);
+            let physical_decimals = (3. - hertz.log10().floor()).clamp(0., 12.) as usize;
+            let exponent = frequency_scale.map_or(0, |scale| scale.log10() as usize);
+            let decimals = physical_decimals + exponent;
             format!("{value:.decimals$}")
         };
         if frequency_scale.is_some() && number.contains('.') {
@@ -243,8 +241,7 @@ impl Frame {
     ) -> Option<Self> {
         let orientation = extents.orientation;
         let vertical = orientation.vertical();
-        let (f0, f1) = extents.displayed_hertz();
-        let caption = axis::caption(AxisKind::Frequency, f0, f1);
+        let caption = Some(extents.frequency_unit.symbol());
         let band = ruler_band(measure).max(held.gutter);
         let scale = if scale > 0. { scale } else { 1. };
         let ceil = |value: f32| (value * scale).ceil() / scale;
@@ -325,21 +322,20 @@ fn time_tick_layout(
     axis: Axis,
     labels: &LabelMetrics<'_>,
     held: Option<axis::TickScheme>,
+    unit: FrequencyUnit,
 ) -> axis::TickLayout {
-    let layout = axis::tick_layout(kind, axis, labels, held);
+    let layout = axis::tick_layout_in(kind, axis, labels, held, Some(unit));
     let time = matches!(
         kind,
         AxisKind::PreciseTime | AxisKind::Seconds | AxisKind::UtcTime(_)
     );
     match layout.scheme {
-        Some(scheme) if time && scheme.step < 0.001 => axis::tick_layout(
+        Some(scheme) if time && scheme.step < 0.001 => axis::tick_layout_in(
             kind,
             axis,
             labels,
-            Some(axis::TickScheme {
-                step: 0.001,
-                ..scheme
-            }),
+            Some(axis::TickScheme::new(0.001, scheme.span)),
+            Some(unit),
         ),
         _ => layout,
     }
@@ -381,6 +377,7 @@ fn bottom_axis(
         },
         &across,
         bottom_held,
+        extents.frequency_unit,
     );
     let context_left = plot.width - OUTER_PAD - context_width;
     for tick in &mut bottom_ticks.ticks {
@@ -429,6 +426,7 @@ fn right_axis(
         },
         &labels,
         scheme,
+        extents.frequency_unit,
     )
 }
 
