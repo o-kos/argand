@@ -76,4 +76,3 @@ hint evidence. Raw capture 13 records the final closed vertical panel. No additi
 native platform/theme/scale matrix is claimed. Automated tests establish zero
 reference formatting and extreme status overflow, rather than native screenshots.
 Both task-owned application and Xvfb were stopped, recorded in `cleanup.json`.
-
