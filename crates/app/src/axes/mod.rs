@@ -119,9 +119,21 @@ pub struct UnitHint {
     pub text: &'static str,
     pub units: &'static str,
     pub per_pixel: f64,
+    pub dates: Option<(argand_core::RecordingTime, argand_core::RecordingTime)>,
 }
 
 impl UnitHint {
+    pub fn date_context(self) -> Option<String> {
+        let (first, last) = self.dates?;
+        let first = first.format(9)[..10].to_owned();
+        let last = last.format(9)[..10].to_owned();
+        Some(if first == last {
+            first
+        } else {
+            format!("{first} … {last}")
+        })
+    }
+
     pub fn resolution(self) -> String {
         let frequency_scale = match self.units {
             "Hz" => Some(1.),
@@ -181,6 +193,7 @@ pub struct Frame {
     time_row: f32,
     time_caption: &'static str,
     time_date: Option<String>,
+    utc_dates: Option<(argand_core::RecordingTime, argand_core::RecordingTime)>,
     per_pixel: (f64, f64),
 }
 
@@ -221,6 +234,7 @@ impl Frame {
                     "#" => "samples",
                     _ => caption,
                 },
+                dates: (caption == "UTC").then_some(self.utc_dates).flatten(),
                 per_pixel: [self.per_pixel.0, self.per_pixel.1][index]
                     / match caption {
                         "kHz" => 1e3,
@@ -241,17 +255,22 @@ impl Frame {
     ) -> Option<Self> {
         let orientation = extents.orientation;
         let vertical = orientation.vertical();
-        let caption = Some(extents.frequency_unit.symbol());
+        let caption = extents.frequency_unit.symbol();
         let band = ruler_band(measure).max(held.gutter);
         let scale = if scale > 0. { scale } else { 1. };
         let ceil = |value: f32| (value * scale).ceil() / scale;
         let floor = |value: f32| (value * scale).floor() / scale;
         let height = floor(f32::from(panel.height) - band);
-        let time_date = extents
-            .time
-            .start
-            .and_then(|start| start.shifted_seconds(extents.seconds.0))
-            .map(|time| time.format(9)[..10].to_owned());
+        let utc_dates = extents.time.start.and_then(|start| {
+            Some((
+                start.shifted_seconds(extents.seconds.0)?,
+                start.shifted_seconds(extents.seconds.1)?,
+            ))
+        });
+        let time_date = (!vertical)
+            .then_some(utc_dates)
+            .flatten()
+            .map(|(first, _)| first.format(9)[..10].to_owned());
         let time_caption = if extents.time.start.is_some() {
             "UTC"
         } else {
@@ -263,7 +282,7 @@ impl Frame {
         };
         let frequency_context = Caption {
             date: None,
-            unit: caption.unwrap_or(""),
+            unit: caption,
         };
         let right_context = if vertical {
             time_context
@@ -302,7 +321,7 @@ impl Frame {
             time_scheme: time.scheme,
             frequency: frequency.ticks,
             frequency_scheme: frequency.scheme,
-            caption,
+            caption: Some(caption),
             gutter,
             time_caption: if extents.time.start.is_some() {
                 "UTC"
@@ -310,6 +329,7 @@ impl Frame {
                 extents.time.mode.caption()
             },
             time_date,
+            utc_dates,
             time_row: bottom_row,
             per_pixel: extents.per_pixel(plot, scale),
         })
@@ -412,7 +432,9 @@ fn right_axis(
         )
     };
     // Width is the ink extent along BOTH rulers, even though one is rotated.
-    let labels = LabelMetrics::new(measure, LABEL_SIZE, LabelRun::Across).keep_edge_marks();
+    let vertical_labels = VerticalLabels(measure);
+    let labels =
+        LabelMetrics::new(&vertical_labels, LABEL_SIZE, LabelRun::Across).keep_edge_marks();
     let context_room = (context_width + OUTER_PAD + LABEL_PAD).ceil() as i64;
     let edge = OUTER_PAD.ceil() as i64;
     time_tick_layout(
@@ -428,6 +450,25 @@ fn right_axis(
         scheme,
         extents.frequency_unit,
     )
+}
+
+/// Vertical UTC has date context in its passive unit hint, never in tick ink.
+struct VerticalLabels<'a>(&'a dyn LabelMeasure);
+impl LabelMeasure for VerticalLabels<'_> {
+    fn localize(&self, text: &str, kind: AxisKind) -> String {
+        let text = if matches!(kind, AxisKind::UtcTime(_)) {
+            text.rsplit_once(' ').map_or(text, |(_, clock)| clock)
+        } else {
+            text
+        };
+        self.0.localize(text, kind)
+    }
+    fn width(&self, text: &str, size: f32) -> f32 {
+        self.0.width(text, size)
+    }
+    fn digit_height(&self, size: f32) -> f32 {
+        self.0.digit_height(size)
+    }
 }
 
 /// Common cross-axis band for either ruler and the upright stock corner control.
@@ -696,7 +737,7 @@ impl Frame {
 
 /// The Shell supplies only images shaped for the current request and style.
 pub(crate) trait RotatedLabels {
-    fn paint(&self, text: &str, center: Point<Pixels>, window: &mut Window);
+    fn paint(&self, text: &str, color: Hsla, center: Point<Pixels>, window: &mut Window);
 }
 
 #[derive(Clone, Copy)]
@@ -806,7 +847,7 @@ pub fn paint(
     for placed in frame.text_placements(labels) {
         if placed.rotated {
             if let Some(rotated) = rotated {
-                rotated.paint(placed.text, at(placed.x, placed.y), window);
+                rotated.paint(placed.text, colors.label, at(placed.x, placed.y), window);
             }
         } else {
             let shaped = labels.shape(placed.text, colors.label);

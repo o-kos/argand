@@ -125,8 +125,7 @@ follow the interface theme, independent of the spectrogram palette. Badges (#141
 each badge so its edge stays visible over picture areas of its own shade. Rings are
 painted before the guide lines, which therefore meet the badge fill without a gap. The bottom badge is centred on the bottom
 ruler's text row, so its text shares the labels' row and clears the ruler line.
-The right badge is centred on the guide line and stands as far from the panel's
-right edge as the bottom badge stands from the bottom ruler's edge (#148). Clamping moves a badge only where the
+The right badge rotates−90° and is centered on the guide line and the right ruler's ink column, matching the bottom ruler's ink-row alignment. Clamping moves a badge only where the
 panel has no room; `cursor_guides::badge_rects` holds the geometry.
 
 ## Time ruler modes (#81)
@@ -142,9 +141,9 @@ converts its step to samples once. Changing mode clears the held scheme, preserv
 the view and performs no analysis request. The Alt time badge uses the same mode;
 its sample index is computed relative to the integer view start and clamped to an
 existing sample. Alt badge widths are measured from the current extent endpoints
-with the same widest-digit font policy and pixel precision as readouts; pointer
+with the same widest-digit font policy and selected tick-scheme precision; pointer
 motion only changes centered text and position. The shell retains a lazy measurement
-cache keyed by extents, plot geometry, display scale and font; it is accessed only
+cache keyed by extents, selected schemes, plot geometry, display scale and font; it is accessed only
 while Alt guides are visible. Numeric locale is immutable after startup.
 Guide lines overlap the rounded
 badge backgrounds, including across the gap below the spectral image.
@@ -400,7 +399,7 @@ Its shortcut hint resolves the registered binding; plot bindings match only whil
 the plot surface itself has focus, so they cannot toggle behind a popup or input. Arrow bindings use Horizontal/Vertical
 key contexts so panning follows the screen; named time/frequency zoom shortcuts
 retain their axes. In vertical mode time labels occupy the right gutter, frequency
-labels the bottom row, with rotated time/date context at the top of the right gutter and upright frequency
+labels the bottom row, with the rotated time unit at the top of the right gutter and upright frequency
 units at bottom-right. Numeric ink uses its full rotated width along the right axis,
 including clearance from context and the painted half-pixel center offset, without moving the spectrum top or removing grid marks. Unit hitboxes retain an
 arrow cursor and exclude pan/zoom gestures; the time unit retains its context menu. The grid and time-format settings apply
@@ -438,7 +437,7 @@ uses the rail rather than the narrower overview bounds, so the actual control
 stays clear of waveform and tick ink. A larger rail reduces available spectral
 area without changing the configured overview thickness.
 
-The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright text after its ticks. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). Date and unit are separate rotated runs at its top, with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
+The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright text after its ticks. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). The right ruler shows only its rotated unit. Its UTC ticks omit date prefixes, with the visible date or inclusive date range in the existing passive UTC hint alongside resolution. The bottom UTC ruler keeps its date before UTC with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
 
 ## Recording-relative and absolute presentation (#265)
 
@@ -461,9 +460,10 @@ changed plot dimensions may rebin the retained analysis without restarting FFT w
 
 Absolute time adds a physical sample offset to an integer UTC origin. Ruler ticks
 use concise time-of-day text, a date context immediately before the bottom-right UTC caption on a horizontal ruler
-(and separated from UTC by the same explicit gap in a −90° context on a vertical ruler), and month/day
-on ticks across a date transition. Tick text omits the redundant `Z` suffix because
-the ruler caption identifies UTC. Cursor and selection endpoints use full UTC
+and month/day prefixes on horizontal ticks across a date transition. Vertical
+UTC ticks have no dates, and the existing passive UTC hint supplies the current
+visible date or inclusive date range on a separate line while retaining resolution. Tick text omits the redundant `Z` suffix because
+the ruler caption identifies UTC. Cursor badges share tick formatting. Status and selection endpoints use full UTC
 calendar timestamps with at most millisecond display precision, a space between
 date and time, and the numeric locale's fraction separator. GUI time ticks stay
 on a grid no finer than one millisecond, so submillisecond zoom does not repeat
@@ -472,3 +472,15 @@ Enter/blur preserves exact sample coordinates. Canonical RFC3339 metadata storag
 and exact sample-mode counts are unchanged. Selection durations remain relative. Timestamp entry subtracts integer
 origins before converting relative seconds to sample indices. Where seconds cannot
 address adjacent samples safely, existing exact sample-number fallback remains.
+
+Alt cursor badges use the selected `TickScheme` formatter and precision, including
+the common frequency unit without repeating its suffix in each badge. Metadata
+status and selection editors keep their own presentation contracts. The right
+badge rotates −90° and uses the same along/cross ink centering as the bottom
+badge. Widths are measured lazily from extent endpoints with full fractional
+frequency padding and the widest-digit measure, keyed by schemes, font, scale and
+view. Pointer motion changes text and position without resizing the badge. Sample
+offsets are added in integer space even beyond2^53. Badge rings reserve measured
+caption intervals. Displaced badges connect to the true guide coordinate along
+the ruler baseline using bounded square-capped paper/ink strokes. They do not
+move the guide or use acute polygon miters.

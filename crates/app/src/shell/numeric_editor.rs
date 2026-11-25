@@ -377,7 +377,7 @@ impl Render for NumericEditor {
                 .addon(
                     InputGroupAddon::new(("numeric-end", cx.entity_id()))
                         .align(InputGroupAddonAlignment::InlineEnd)
-                        .child(self.config.unit)
+                        .child(unit)
                         .child(self.button(
                             self.config.up,
                             IconName::Plus,
@@ -395,7 +395,7 @@ impl Render for NumericEditor {
                 .child(settings_ui::editor::number_control(
                     &self.input,
                     width,
-                    self.config.unit,
+                    unit,
                     focused,
                     self.disabled,
                     cx,

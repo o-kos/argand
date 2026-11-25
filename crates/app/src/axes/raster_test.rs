@@ -72,6 +72,7 @@ fn request() -> Request {
         lines: vec![Line {
             text: "−12,5".into(),
             top: -8.,
+            style: None,
             layout: Arc::new(LineLayout {
                 font_size: px(11.),
                 width: px(40.),

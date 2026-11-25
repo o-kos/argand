@@ -359,7 +359,6 @@ struct OpenFile {
 struct PlotHandle {
     view: gpui_kit::Entity<crate::shell::plot::plot_view::PlotView>,
     _intents: Subscription,
-    _ruler_text: Subscription,
 }
 
 /// Frequency editing keeps one document unit until the surface finishes its transaction.
@@ -549,9 +548,7 @@ impl Shell {
         let bounds = cx.observe_window_bounds(window, |shell, window, _| shell.remember(window));
         let activation = cx.observe_window_activation(window, Self::activation_changed);
         sync_theme(saved.theme.unwrap_or(config.theme), window, cx);
-        let appearance = cx.observe_window_appearance(window, |shell, window, cx| {
-            sync_theme(shell.theme(), window, cx);
-        });
+        let appearance = cx.observe_window_appearance(window, Self::appearance_changed);
         let keystrokes = gpui_kit::App::observe_keystrokes(cx, |_, window, cx| {
             Self::dismiss_window_ready_status(window, cx);
         });
@@ -645,6 +642,10 @@ impl Shell {
             _pinned: pinned,
             _selection_pinned: selection_pinned,
         }
+    }
+
+    fn appearance_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        sync_theme(self.theme(), window, cx);
     }
 
     fn external_tooltips_allowed(&self, cx: &gpui_kit::App) -> bool {
@@ -1070,7 +1071,8 @@ impl Shell {
     fn attach_plot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.new(|cx| crate::shell::plot::plot_view::PlotView::new(window, cx));
         let intents = cx.subscribe_in(&view, window, Self::apply_plot_intent);
-        let ruler_text = cx.subscribe_in(&view, window, Self::prepare_ruler_text);
+        let owner = cx.entity().downgrade();
+        view.update(cx, |view, _| view.ruler_text_owner = Some(owner));
         if self.focus.is_focused(window) {
             let focus = view.read(cx).focus.clone();
             window.focus(&focus, cx);
@@ -1079,7 +1081,6 @@ impl Shell {
             file.plot = Some(PlotHandle {
                 view,
                 _intents: intents,
-                _ruler_text: ruler_text,
             });
         }
     }

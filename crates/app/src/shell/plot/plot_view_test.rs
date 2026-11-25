@@ -82,7 +82,6 @@ fn snapshot() -> PlotSnapshot {
             hertz: (-500_000., 500_000.),
         },
         texture: None,
-        ruler_text: None,
         deep: None,
         backdrop: None,
         held: None,

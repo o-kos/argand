@@ -5,7 +5,7 @@ use crate::axes::{
     self,
     raster::{self, Request},
 };
-use gpui_kit::{Context, Global, Hsla, PlatformTextSystem, RenderImage, Window, point, px, size};
+use gpui_kit::{Global, Hsla, PlatformTextSystem, RenderImage, Window, point, px, size};
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 pub(super) struct Platform(pub Arc<dyn PlatformTextSystem>);
@@ -24,22 +24,66 @@ struct Entry {
     bytes: usize,
 }
 
+impl Entry {
+    fn matches(&self, line: &raster::Line, scale: f32, color: Hsla, dilation: u8) -> bool {
+        self.scale == scale
+            && self.color == color
+            && self.dilation == dilation
+            && self.line.text == line.text
+            && self.line.top == line.top
+            && Arc::ptr_eq(&self.line.layout, &line.layout)
+    }
+}
+
 pub(in crate::shell) struct Prepared {
     request: Request,
     entries: Vec<Arc<Entry>>,
-    valid: Cell<bool>,
+    valid: Rc<Cell<bool>>,
 }
 impl Prepared {
     pub fn matches(&self, request: &Request) -> bool {
-        self.valid.get() && self.request.same(request)
+        self.valid.get() && self.entries.len() == request.lines.len() && self.request.same(request)
+    }
+    /// Only exact current lines survive while a new complete batch is pending.
+    /// The shared validity guard also invalidates previously captured partial views.
+    pub fn matching(&self, request: &Request) -> Option<Rc<Self>> {
+        if !self.valid.get() {
+            return None;
+        }
+        let entries = request
+            .lines
+            .iter()
+            .filter_map(|line| {
+                let (color, dilation) = request.style(line);
+                self.entries
+                    .iter()
+                    .find(|entry| entry.matches(line, request.scale, color, dilation))
+                    .cloned()
+            })
+            .collect();
+        Some(Rc::new(Self {
+            request: request.clone(),
+            entries,
+            valid: self.valid.clone(),
+        }))
     }
 }
 impl axes::RotatedLabels for Prepared {
-    fn paint(&self, text: &str, center: gpui_kit::Point<gpui_kit::Pixels>, window: &mut Window) {
+    fn paint(
+        &self,
+        text: &str,
+        color: Hsla,
+        center: gpui_kit::Point<gpui_kit::Pixels>,
+        window: &mut Window,
+    ) {
         if !self.valid.get() {
             return;
         }
-        let Some(entry) = self.entries.iter().find(|entry| entry.line.text == text) else {
+        let Some(entry) = self
+            .entries
+            .iter()
+            .find(|entry| entry.line.text == text && entry.color == color)
+        else {
             return;
         };
         let scale = entry.scale;
@@ -73,7 +117,7 @@ struct Candidate {
 }
 impl Candidate {
     fn publish(self, request: &Request, dilation: u8) -> Entry {
-        let color: gpui_kit::Rgba = request.color.into();
+        let color: gpui_kit::Rgba = request.style(&self.line).0.into();
         // RenderImage consumes straight BGRA; the image shader applies alpha.
         let bytes = self
             .bitmap
@@ -93,9 +137,9 @@ impl Candidate {
             image::RgbaImage::from_raw(self.bitmap.width as u32, self.bitmap.height as u32, bytes)
                 .expect("bounded coverage has exactly one byte per pixel");
         Entry {
+            color: request.style(&self.line).0,
             line: self.line,
             scale: request.scale,
-            color: request.color,
             dilation,
             image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
             offset: self.offset,
@@ -138,7 +182,7 @@ impl Cache {
             &line.layout,
             self.platform.as_ref(),
             request.scale,
-            request.color,
+            request.style(line).0,
         )?;
         let offset = point(
             px(bitmap.y as f32 / request.scale + line.top),
@@ -159,7 +203,6 @@ impl Cache {
         {
             return false;
         }
-        let dilation = request.dilation;
         let old = self
             .current
             .as_ref()
@@ -175,14 +218,10 @@ impl Cache {
         let mut candidates = Vec::new();
         let mut active = 0usize;
         for line in &request.lines {
-            let entry = old.iter().find(|entry| {
-                entry.scale == request.scale
-                    && entry.color == request.color
-                    && entry.dilation == dilation
-                    && entry.line.text == line.text
-                    && entry.line.top == line.top
-                    && Arc::ptr_eq(&entry.line.layout, &line.layout)
-            });
+            let (color, line_dilation) = request.style(line);
+            let entry = old
+                .iter()
+                .find(|entry| entry.matches(line, request.scale, color, line_dilation));
             if let Some(entry) = entry {
                 active += entry.bytes;
                 reused.push(entry.clone());
@@ -210,11 +249,10 @@ impl Cache {
         }
         self.rejected = None;
         let mut entries = reused;
-        entries.extend(
-            candidates
-                .into_iter()
-                .map(|candidate| Arc::new(candidate.publish(&request, dilation))),
-        );
+        entries.extend(candidates.into_iter().map(|candidate| {
+            let dilation = request.style(&candidate.line).1;
+            Arc::new(candidate.publish(&request, dilation))
+        }));
         let images = stale
             .iter()
             .map(|entry| entry.image.clone())
@@ -225,7 +263,7 @@ impl Cache {
         self.current = Some(Rc::new(Prepared {
             request,
             entries,
-            valid: Cell::new(true),
+            valid: Rc::new(Cell::new(true)),
         }));
         if !images.is_empty() {
             self.pending_bytes
@@ -249,18 +287,18 @@ fn fits(active: usize, stale: usize, pending: usize) -> bool {
 }
 
 impl Shell {
+    /// Called synchronously during canvas prepaint, after Shell render released
+    /// its entity borrow. The returned batch matches this frame's pointer value.
+    /// No notification or analysis intent is produced by label publication.
     pub(super) fn prepare_ruler_text(
         &mut self,
-        _: &gpui_kit::Entity<super::plot::plot_view::PlotView>,
-        request: &Request,
+        request: Request,
         window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(cache) = &mut self.ruler_text
-            && cache.update(request.clone(), window, cx)
-        {
-            cx.notify();
-        }
+        cx: &mut gpui_kit::App,
+    ) -> Option<Rc<Prepared>> {
+        let cache = self.ruler_text.as_mut()?;
+        cache.update(request.clone(), window, cx);
+        cache.prepared()?.matching(&request)
     }
 }
 

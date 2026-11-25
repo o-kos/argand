@@ -52,7 +52,6 @@ impl Shell {
         Some(PlotSnapshot {
             extents,
             texture: self.texture.clone(),
-            ruler_text: self.ruler_text.as_ref().and_then(|cache| cache.prepared()),
             deep: self.deep_preview.clone(),
             backdrop: self.backdrop.clone(),
             held,
@@ -151,27 +150,32 @@ impl Shell {
 }
 
 fn prepare_ruler_text(
-    prepared: &Option<std::rc::Rc<crate::shell::ruler_text::Prepared>>,
+    owner: &Option<gpui_kit::WeakEntity<Shell>>,
     frame: &axes::Frame,
     labels: &axes::Labels,
     color: gpui_kit::Hsla,
-    view: gpui_kit::WeakEntity<PlotView>,
-    window: &Window,
+    cursor: Option<(String, gpui_kit::Hsla)>,
+    window: &mut Window,
     cx: &mut gpui_kit::App,
 ) -> Option<std::rc::Rc<crate::shell::ruler_text::Prepared>> {
     let dilation = cx
         .try_global::<crate::shell::ruler_text::Platform>()
         .map_or(0, |platform| platform.0.glyph_dilation_for_color(color));
-    let request = axes::raster::Request::new(frame, labels, window.scale_factor(), color, dilation);
-    let ruler_text = prepared
-        .clone()
-        .filter(|prepared| prepared.matches(&request));
-    if ruler_text.is_none() {
-        cx.defer(move |cx| {
-            let _ = view.update(cx, |_, cx| cx.emit(request));
-        });
+    let mut request =
+        axes::raster::Request::new(frame, labels, window.scale_factor(), color, dilation);
+    if let Some((text, color)) = cursor {
+        let dilation = cx
+            .try_global::<crate::shell::ruler_text::Platform>()
+            .map_or(0, |platform| platform.0.glyph_dilation_for_color(color));
+        request.push(&text, labels, color, dilation);
     }
-    ruler_text
+    owner
+        .as_ref()?
+        .update(cx, |shell, cx| {
+            shell.prepare_ruler_text(request, window, cx)
+        })
+        .ok()
+        .flatten()
 }
 
 impl PlotSnapshot {
@@ -247,7 +251,7 @@ impl PlotView {
         let badges = self.badge_layout(snapshot.badges.take(), cx);
         let minimap_size = snapshot.minimap_size;
         let show_scale_ui = snapshot.show_scale_ui;
-        let prepared_text = snapshot.ruler_text.clone();
+        let text_owner = self.ruler_text_owner.clone();
         let held = axes::Held {
             time: snapshot.time_scheme,
             frequency: snapshot.frequency_scheme,
@@ -256,6 +260,7 @@ impl PlotView {
         let view = cx.entity().downgrade();
         let marks = self.marks(snapshot.selection, extents, snapshot.show_grid, cx);
 
+        let cursor_guides = marks.guides.clone();
         canvas(
             move |bounds, window, cx| {
                 let scale = window.scale_factor();
@@ -273,12 +278,16 @@ impl PlotView {
                 let spectrum_size = size(bounds.size.width - dx, bounds.size.height - dy);
                 let frame =
                     axes::Frame::measure_view(spectrum_size, scale, extents, &labels, held)?;
+                let panel = Bounds::new(bounds.origin + point(dx, dy), spectrum_size);
+                let cursor = cursor_guides
+                    .as_ref()
+                    .and_then(|guides| guides.rotated_request(&frame, panel, &labels, window));
                 let ruler_text = prepare_ruler_text(
-                    &prepared_text,
+                    &text_owner,
                     &frame,
                     &labels,
                     marks.colors.label,
-                    view.clone(),
+                    cursor,
                     window,
                     cx,
                 );
@@ -775,7 +784,7 @@ impl Marks {
             cx,
         );
         if let Some(guides) = &self.guides {
-            guides.paint(frame, panel, text.labels, window, cx);
+            guides.paint(frame, panel, text.labels, window, text.rotated, cx);
         }
     }
 }
@@ -1054,12 +1063,15 @@ fn unit_tooltip(
                 .gap_1()
                 .max_w(px(320.).min(window.viewport_size().width - px(48.)))
                 .when_some(hint, |content, hint| {
-                    content.child(hint.text).child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(hint.resolution()),
-                    )
+                    content
+                        .child(hint.text)
+                        .when_some(hint.date_context(), |content, dates| content.child(dates))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(hint.resolution()),
+                        )
                 })
         })
     })

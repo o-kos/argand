@@ -254,28 +254,60 @@ separately deferred to #273. Minor ticks belong to #274 and are excluded.
 - [x] Preserve the unrelated #273 scope decision in its own local documentation
   commit, then merge origin/main without rebasing or publishing. Resolve frequency
   unit/editor and UTC/ms/no-op contracts together and run focused merge checks.
-- [ ] Extract the selected tick scheme's formatter for both tick and cursor
+- [x] Extract the selected tick scheme's formatter for both tick and cursor
   values. Keep metadata/status and endpoint editor presentation unchanged.
-- [ ] Rotate only the right/vertical cursor badge −90°, using the same along/cross
+- [x] Rotate only the right/vertical cursor badge −90°, using the same along/cross
   placement as the bottom counterpart. Keep guide coordinates device aligned and
   clip text/background to the panel. Use the existing approved domain painting.
-- [ ] Reuse Shell's bounded image cache for dynamic cursor text. Match exact
+- [x] Reuse Shell's bounded image cache for dynamic cursor text. Match exact
   shape/font/color/scale requests, reuse static entries during cursor churn, admit
   complete batches transactionally, and retire stale images after the intervening
   originating-window frame. Never clear spectral snapshots or request FFT work.
-- [ ] Remove dates from vertical UTC ticks and the vertical caption. Keep the
+- [x] Remove dates from vertical UTC ticks and the vertical caption. Keep the
   horizontal date and rollover prefixes. Add the current visible UTC date or
   inclusive date range as a separate line in the existing passive UTC hint,
   preserving resolution, current-view updates and right-click behavior.
-- [ ] Test shared formatting/precision, locale, both orientations, rollover date
+- [x] Test shared formatting/precision, locale, both orientations, rollover date
   range, current-request matching, bounded churn and two-frame retirement. Run
   fmt, all-target Clippy and full workspace tests before the final release build.
-- [ ] Validate the exact release in isolated task-owned Xvfb: both orientations,
+- [x] Validate the exact release in isolated task-owned Xvfb: both orientations,
   minimum/wide, cursor alignment/rotation/precision, UTC hints, rollover, frequency
   units, exact sample no-op and interactions. Preserve Windows/macOS limits.
-- [ ] Submit neutral exact merge-resolution and post-merge source/evidence packet
+- [x] Submit neutral exact merge-resolution and post-merge source/evidence packet
   for independent review and coordinator assessment before the product commit.
 
 Only local commits are authorized. Do not push or write remote PR metadata.
 Owner manual acceptance remains pending. The selected SDK/toolchain/graph and
 workspace-local target layout remain unchanged.
+
+### Independent R1 disposition
+
+The exact source R1 review accepted one P2: cursor badge clamping used panel edges
+without reserving unit/date caption ink. The correction reserves measured caption
+intervals including the badge ring on both axes. Displaced badges connect back to the true guide's ruler baseline anchor. Physical pointer/readout values and guide coordinates do not move.
+Focused production geometry covers both orientations, end positions and100/125/150%
+scales. R2 accepted one further P2: an acute filled triangle could produce an
+unbounded outer-ring miter. R3 removes that triangle and uses bounded axis-aligned
+leader strokes (the same3px paper/1px ink treatment as guides). The actual painted
+stroke rectangles, including end caps, are tested against caption bounds. Guide
+coordinates remain unchanged. Final R3 source and native evidence review completed cleanly. Both accepted P2 findings are resolved, with no declined findings.
+
+
+### Current validation evidence
+
+The final R3 source passed fmt, all-target Clippy with warnings denied and all
+1015 workspace tests. Release was built afterward, last. Linux/X11 production
+acceptance covers wide and minimum 640×400 views, 100/125/150% scales, both
+orientations, dark/light themes, continuous Alt movement, caption-safe leaders,
+visible UTC date ranges, standard-control suffixes and unchanged selection Enter.
+The [current report](../ui/266-main-hover-acceptance.md) binds each observation to
+its binary and identifies reused unaffected R2 observations, inactive captures,
+exact automated sample/no-op coverage and native platform limits. Both task-owned
+application and Xvfb were stopped.
+
+Final independent source/native review by the assigned `gpt-6.1-sol` high reviewer
+and coordinator assessment completed without further findings. Both accepted P2
+findings are resolved, with no declines. The assessment is scoped to the exact
+validated source and bounded Linux/X11 evidence. Owner manual acceptance remains
+pending. Rendering quality remains deferred to #273 and minor ticks to #274.
+Publication is not authorized and the PR remains Draft.

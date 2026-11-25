@@ -24,7 +24,7 @@ promise applies to.
 
 ### Changed
 
-- Rotate vertical ruler labels, date and unit context −90° while retaining upright badges and editors. Share tick formatting and collision layout with horizontal rulers. Use equal ruler bands, keep captions inside them with a separate date/unit gap, and reserve the R/A corner independently of small overview sizes. Rotated-text rendering quality remains under review (#266).
+- Rotate vertical ruler labels, cursor readouts and units −90° while retaining upright selection badges and editors. Vertical UTC date context is shown in the existing unit hint, with the date retained on the horizontal ruler. Cursor readouts share the selected tick formatter and precision. Share tick formatting and collision layout with horizontal rulers. Use equal ruler bands, keep captions inside them with a separate date/unit gap, and reserve the R/A corner independently of small overview sizes. Rotated-text rendering quality is deferred to #273 (#266).
 
 - Human time labels and selection fields use at most millisecond precision, localized fractions and a space between UTC date and time. Exact sample coordinates and metadata storage are preserved (#265).
 

@@ -10,6 +10,7 @@ pub(crate) struct Line {
     pub text: String,
     pub layout: Arc<LineLayout>,
     pub top: f32,
+    pub style: Option<(Hsla, u8)>,
 }
 #[derive(Clone)]
 pub(crate) struct Request {
@@ -47,6 +48,7 @@ impl Request {
                 text: placed.text.to_owned(),
                 layout,
                 top: cap / 2. - baseline,
+                style: None,
             });
         }
         Self {
@@ -56,13 +58,42 @@ impl Request {
             dilation,
         }
     }
+    pub fn push(&mut self, text: &str, labels: &Labels, color: Hsla, dilation: u8) {
+        let layout = labels.text.layout_line(
+            text,
+            px(LABEL_SIZE),
+            &[TextRun {
+                len: text.len(),
+                font: labels.font.clone(),
+                color,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            }],
+            None,
+        );
+        let baseline = (LINE_HEIGHT + f32::from(layout.ascent) - f32::from(layout.descent)) / 2.;
+        let cap = f32::from(labels.text.cap_height(labels.font_id, px(LABEL_SIZE)));
+        self.lines.push(Line {
+            text: text.to_owned(),
+            layout,
+            top: cap / 2. - baseline,
+            style: Some((color, dilation)),
+        });
+    }
+    pub fn style(&self, line: &Line) -> (Hsla, u8) {
+        line.style.unwrap_or((self.color, self.dilation))
+    }
     pub fn same(&self, other: &Self) -> bool {
         self.scale == other.scale
             && self.color == other.color
             && self.dilation == other.dilation
             && self.lines.len() == other.lines.len()
             && self.lines.iter().zip(&other.lines).all(|(a, b)| {
-                a.text == b.text && a.top == b.top && Arc::ptr_eq(&a.layout, &b.layout)
+                a.text == b.text
+                    && a.top == b.top
+                    && a.style == b.style
+                    && Arc::ptr_eq(&a.layout, &b.layout)
             })
     }
 }

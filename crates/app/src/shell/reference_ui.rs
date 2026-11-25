@@ -379,18 +379,14 @@ enum Choice {
     Format(Mode),
 }
 
-impl Render for Editor {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let editable = self
-            .owner
-            .upgrade()
-            .is_some_and(|owner| self.is_current(owner.read(cx)));
-        let (physical, absolute, format, has_start) = self
-            .owner
+impl Editor {
+    fn scale_state(&self, cx: &gpui_kit::App) -> (bool, bool, bool, Mode, bool) {
+        self.owner
             .upgrade()
             .map(|owner| {
                 let shell = owner.read(cx);
                 (
+                    self.is_current(shell),
                     shell.session.frequency_mode == FrequencyMode::Physical,
                     shell.absolute_start().is_some(),
                     shell.session.time_ruler,
@@ -400,7 +396,13 @@ impl Render for Editor {
                         .is_some(),
                 )
             })
-            .unwrap_or((true, false, Mode::Clock, false));
+            .unwrap_or((false, true, false, Mode::Clock, false))
+    }
+}
+
+impl Render for Editor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (editable, physical, absolute, format, has_start) = self.scale_state(cx);
         if let Some(owner) = self.owner.upgrade() {
             let unit = owner.read(cx).frequency_unit();
             self.number.update(cx, |number, cx| {

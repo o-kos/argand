@@ -27,7 +27,7 @@ fn invalidated_batch_cannot_reenter_a_captured_snapshot() {
     let batch = Rc::new(Prepared {
         request: request.clone(),
         entries: vec![],
-        valid: Cell::new(true),
+        valid: Rc::new(Cell::new(true)),
     });
     let captured = batch.clone();
     assert!(captured.matches(&request));
@@ -46,6 +46,7 @@ fn actual_batch_backpressure_retries_and_accounts_until_originating_window_relea
         text: "1".into(),
         layout,
         top: -8.,
+        style: None,
     };
     let request = Request {
         lines: vec![line.clone()],
@@ -66,7 +67,7 @@ fn actual_batch_backpressure_retries_and_accounts_until_originating_window_relea
     let batch = Rc::new(Prepared {
         request: request.clone(),
         entries: vec![entry.clone()],
-        valid: Cell::new(true),
+        valid: Rc::new(Cell::new(true)),
     });
     let mut cache = Cache::new(platform);
     cache.current = Some(batch.clone());
@@ -105,4 +106,53 @@ fn actual_batch_backpressure_retries_and_accounts_until_originating_window_relea
         window.simulate_next_frame(cx);
         assert_eq!(cache.pending_bytes.get(), 0);
     });
+}
+
+#[test]
+fn partial_current_views_preserve_static_ink_but_never_old_cursor_style_or_generation() {
+    let platform = gpui_kit::NoopTextSystem::new();
+    let ink = gpui_kit::rgb(0).into();
+    let paper = gpui_kit::rgb(0xffffff).into();
+    let line = raster::Line {
+        text: "12.500".into(),
+        layout: Arc::new(platform.layout_line("12.500", px(11.), &[])),
+        top: -8.,
+        style: None,
+    };
+    let request = Request {
+        lines: vec![line.clone()],
+        scale: 1.,
+        color: ink,
+        dilation: 0,
+    };
+    let entry = Arc::new(Entry {
+        line: line.clone(),
+        scale: 1.,
+        color: ink,
+        dilation: 0,
+        image: Arc::new(RenderImage::new(vec![image::Frame::new(
+            image::RgbaImage::new(2, 2),
+        )])),
+        offset: point(px(0.), px(0.)),
+        bytes: 16,
+    });
+    let batch = Prepared {
+        request: request.clone(),
+        entries: vec![entry.clone()],
+        valid: Rc::new(Cell::new(true)),
+    };
+    let mut changed = request.clone();
+    changed.lines.push(raster::Line {
+        style: Some((paper, 1)),
+        ..line.clone()
+    });
+    let captured = batch.matching(&changed).unwrap();
+    assert!(!captured.matches(&changed));
+    assert_eq!(captured.entries.len(), 1);
+    assert!(Arc::ptr_eq(&captured.entries[0], &entry));
+    changed.lines[0].layout = Arc::new(platform.layout_line("12.500", px(11.), &[]));
+    assert!(batch.matching(&changed).unwrap().entries.is_empty());
+    batch.valid.set(false);
+    assert!(!captured.valid.get());
+    assert!(batch.matching(&request).is_none());
 }

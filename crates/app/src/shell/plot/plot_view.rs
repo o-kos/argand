@@ -18,7 +18,6 @@ pub(in crate::shell) struct PlotSnapshot {
     /// Shell also refreshes navigation in the capture phase of a new press.
     pub extents: axes::Extents,
     pub texture: Option<Arc<RenderImage>>,
-    pub ruler_text: Option<std::rc::Rc<crate::shell::ruler_text::Prepared>>,
     pub deep: Option<Arc<crate::shell::plot::plot_ui::DeepPreview>>,
     pub backdrop: Option<backdrop::Backdrop>,
     pub held: Option<crate::navigation::PictureView>,
@@ -104,6 +103,7 @@ pub(in crate::shell) enum FrequencyIntent {
 pub(in crate::shell) struct PlotView {
     pub(in crate::shell) focus: FocusHandle,
     pub(in crate::shell) snapshot: Option<PlotSnapshot>,
+    pub(in crate::shell) ruler_text_owner: Option<gpui_kit::WeakEntity<Shell>>,
     pub(in crate::shell) pointer: Option<gpui_kit::Point<Pixels>>,
     pub(in crate::shell) pan: Option<Pan>,
     pub(in crate::shell) frequency_pan: Option<PanAnchor<crate::navigation::frequency::View>>,
@@ -132,7 +132,6 @@ pub(in crate::shell) struct PlotView {
     _blur: Subscription,
 }
 
-impl EventEmitter<crate::axes::raster::Request> for PlotView {}
 impl EventEmitter<PlotIntent> for PlotView {}
 
 impl PlotView {
@@ -143,6 +142,7 @@ impl PlotView {
         Self {
             focus,
             snapshot: None,
+            ruler_text_owner: None,
             pointer: None,
             pan: None,
             frequency_pan: None,

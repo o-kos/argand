@@ -214,6 +214,32 @@ impl TickScheme {
     pub fn frequency_unit(self) -> Option<FrequencyUnit> {
         self.frequency_unit
     }
+
+    /// Format an exact integer sample index without a floating-point conversion.
+    pub fn sample_label(value: i128) -> String {
+        format!("#{value}")
+    }
+
+    /// Format another value with this ruler's selected unit and precision.
+    /// `min` and `max` are the same visible bounds used to select the ticks.
+    pub fn label(self, kind: AxisKind, value: f64, min: f64, max: f64) -> String {
+        let step = self.step;
+        match kind {
+            AxisKind::PreciseTime => format_time(value, self.span, step),
+            AxisKind::UtcTime(start) => utc_tick(start, value, min, decimal_precision(step).min(9)),
+            AxisKind::Seconds => {
+                format!("{value:.precision$} s", precision = decimal_precision(step))
+            }
+            AxisKind::Samples => format!("#{value:.0}"),
+            AxisKind::Frequency => FrequencyFormat::step(
+                self.frequency_unit
+                    .unwrap_or_else(|| FrequencyUnit::magnitude(min, max)),
+                step,
+            )
+            .format(value),
+            _ => format_label(kind, value, min, max, step),
+        }
+    }
 }
 
 pub struct TickLayout {
@@ -424,23 +450,11 @@ fn place(
     let mut placed = Vec::new();
     for k in first..=last {
         let value = k as f64 * step;
-        let label = match kind {
-            AxisKind::PreciseTime => format_time(value, scheme.span, step),
-            AxisKind::UtcTime(start) => {
-                utc_tick(start, value, axis.min, decimal_precision(step).min(9))
-            }
-            AxisKind::Seconds => {
-                format!("{value:.precision$} s", precision = decimal_precision(step))
-            }
-            AxisKind::Samples => format!("#{}", k as i128 * step as i128),
-            AxisKind::Frequency => FrequencyFormat::step(
-                scheme
-                    .frequency_unit
-                    .unwrap_or_else(|| FrequencyUnit::magnitude(axis.min, axis.max)),
-                step,
-            )
-            .format(value),
-            _ => format_label(kind, value, axis.min, axis.max, step),
+        let label = if kind == AxisKind::Samples {
+            // Preserve exact indexed tick multiplication past f64 integer precision.
+            TickScheme::sample_label(k as i128 * step as i128)
+        } else {
+            scheme.label(kind, value, axis.min, axis.max)
         };
         let label = labels.measure.localize(&label, kind);
         let extent = labels.extent(&label);

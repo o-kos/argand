@@ -344,12 +344,25 @@ fn utc_rulers_keep_concise_ticks_date_context_and_readable_gutters() {
             ..HFDL
         };
         let frame = measure(panel(800., 600.), extents);
-        assert_eq!(frame.time_date.as_deref(), Some("2026-11-23"));
+        assert_eq!(
+            frame.time_date.as_deref(),
+            (!orientation.vertical()).then_some("2026-11-23")
+        );
         assert_eq!(frame.time_caption, "UTC");
         assert!(frame.gutter < 220.);
         assert!(frame.time.iter().all(|tick| !tick.label.contains("2026-")));
         assert!(frame.time.iter().all(|tick| !tick.label.contains('Z')));
-        assert!(frame.time.iter().any(|tick| tick.label.contains("11-24")));
+        assert_eq!(
+            frame.time.iter().any(|tick| tick.label.contains("11-24")),
+            !orientation.vertical()
+        );
+        assert_eq!(
+            frame.unit_hints(&DejaVuSans)[0]
+                .unwrap()
+                .date_context()
+                .as_deref(),
+            Some("2026-11-23 … 2026-11-24")
+        );
     }
 }
 
@@ -468,15 +481,10 @@ fn rotated_context_and_labels_share_along_axis_space_without_widening_the_gutter
             "minimum panel still labels UTC"
         );
         let placements = frame.text_placements(&DejaVuSans);
-        let date = placements.iter().find(|p| p.text == "2026-11-23").unwrap();
+        assert!(!placements.iter().any(|p| p.text.contains("2026-")));
         let unit = placements.iter().find(|p| p.text == "UTC").unwrap();
-        assert!(date.rotated && unit.rotated);
-        assert_eq!(date.x, unit.x);
-        let date_top = date.y - DejaVuSans.width(date.text, LABEL_SIZE) / 2.;
-        let unit_bottom = unit.y + DejaVuSans.width(unit.text, LABEL_SIZE) / 2.;
-        assert!((date_top - unit_bottom - LABEL_PAD).abs() < 1e-4);
-        assert!(date.x + LINE_HEIGHT / 2. <= 590.);
-        assert!(date.y + DejaVuSans.width(date.text, LABEL_SIZE) / 2. < frame.plot.bottom());
+        assert!(unit.rotated);
+        assert!(unit.x + LINE_HEIGHT / 2. <= 590.);
         let relative = Frame::measure(
             panel(590., 260.),
             scale,
