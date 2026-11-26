@@ -1,0 +1,583 @@
+{
+  "coordinate_system": "Original captured window pixels, origin at upper left",
+  "bounds_convention": "[left, top, right, bottom), half-open",
+  "conversion": "Pillow Image.convert(\"RGB\")",
+  "mask": "None. Every RGB pixel in each region is included, including background and antialiasing.",
+  "metric": "rgb_min/rgb_max are per-channel extrema; channel_min/channel_max are extrema over all pixel channels. These are capture measurements, not theme foreground values.",
+  "regions": {
+    "upper": [
+      1260,
+      650,
+      1268,
+      658
+    ],
+    "lower": [
+      1260,
+      661,
+      1268,
+      669
+    ]
+  },
+  "captures": {
+    "after-light-rest.png": {
+      "sha256": "6f6c35932ac2e9a3e2d87ae4751cff84e9b1e6fc04f6393e5037d81e9f12c06b",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            120,
+            120,
+            120
+          ],
+          "rgb_max": [
+            255,
+            255,
+            255
+          ],
+          "channel_min": 120,
+          "channel_max": 255
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            120,
+            120,
+            120
+          ],
+          "rgb_max": [
+            255,
+            255,
+            255
+          ],
+          "channel_min": 120,
+          "channel_max": 255
+        }
+      }
+    },
+    "after-light-scale-hover.png": {
+      "sha256": "e1ddad51405774583c6c3982eefb4e54141489db3c6650f633c4703dbf5289b2",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            31,
+            31,
+            31
+          ],
+          "rgb_max": [
+            241,
+            241,
+            241
+          ],
+          "channel_min": 31,
+          "channel_max": 241
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            31,
+            31,
+            31
+          ],
+          "rgb_max": [
+            241,
+            241,
+            241
+          ],
+          "channel_min": 31,
+          "channel_max": 241
+        }
+      }
+    },
+    "after-light-leave.png": {
+      "sha256": "6f6c35932ac2e9a3e2d87ae4751cff84e9b1e6fc04f6393e5037d81e9f12c06b",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            120,
+            120,
+            120
+          ],
+          "rgb_max": [
+            255,
+            255,
+            255
+          ],
+          "channel_min": 120,
+          "channel_max": 255
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            120,
+            120,
+            120
+          ],
+          "rgb_max": [
+            255,
+            255,
+            255
+          ],
+          "channel_min": 120,
+          "channel_max": 255
+        }
+      }
+    },
+    "after-light-edge-hover.png": {
+      "sha256": "b98a371314ae542a559772d11f7885dcef0fcb5762e3a8b959c9bc1d4e94e645",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            31,
+            31,
+            31
+          ],
+          "rgb_max": [
+            241,
+            241,
+            241
+          ],
+          "channel_min": 31,
+          "channel_max": 241
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            31,
+            31,
+            31
+          ],
+          "rgb_max": [
+            241,
+            241,
+            241
+          ],
+          "channel_min": 31,
+          "channel_max": 241
+        }
+      }
+    },
+    "after-light-open.png": {
+      "sha256": "602e39b1b4d89803a3b3b56c36d153553ae2a66efdbb5f170ddd878654eb37b4",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            29,
+            29,
+            29
+          ],
+          "rgb_max": [
+            236,
+            236,
+            236
+          ],
+          "channel_min": 29,
+          "channel_max": 236
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            30,
+            30,
+            30
+          ],
+          "rgb_max": [
+            237,
+            237,
+            237
+          ],
+          "channel_min": 30,
+          "channel_max": 237
+        }
+      }
+    },
+    "after-light-focus.png": {
+      "sha256": "9bff0d337b8accbdc72a69f7fe9b4b855b7f6990d9cc119df5b4b8aef058616a",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            120,
+            120,
+            120
+          ],
+          "rgb_max": [
+            255,
+            255,
+            255
+          ],
+          "channel_min": 120,
+          "channel_max": 255
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            120,
+            120,
+            120
+          ],
+          "rgb_max": [
+            255,
+            255,
+            255
+          ],
+          "channel_min": 120,
+          "channel_max": 255
+        }
+      }
+    },
+    "after-light-keyboard-open.png": {
+      "sha256": "15dba0b1925a8b3932b28aa229b8344e83885e75ca0c2150d19ce8f5a8c261fe",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            29,
+            29,
+            29
+          ],
+          "rgb_max": [
+            236,
+            236,
+            236
+          ],
+          "channel_min": 29,
+          "channel_max": 236
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            30,
+            30,
+            30
+          ],
+          "rgb_max": [
+            237,
+            237,
+            237
+          ],
+          "channel_min": 30,
+          "channel_max": 237
+        }
+      }
+    },
+    "after-dark-rest.png": {
+      "sha256": "0e8ae824b66771867d6eb572d20030673f6b37ccd587a4fc8434429c8160f35d",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            20,
+            20,
+            20
+          ],
+          "rgb_max": [
+            158,
+            158,
+            158
+          ],
+          "channel_min": 20,
+          "channel_max": 158
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            20,
+            20,
+            20
+          ],
+          "rgb_max": [
+            158,
+            158,
+            158
+          ],
+          "channel_min": 20,
+          "channel_max": 158
+        }
+      }
+    },
+    "after-dark-scale-hover.png": {
+      "sha256": "b923b9760b96c5baaa82cb5588702cd24439eac30bb5ac856dea84a320bfed4b",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            28,
+            29,
+            28
+          ],
+          "rgb_max": [
+            242,
+            242,
+            242
+          ],
+          "channel_min": 28,
+          "channel_max": 242
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            28,
+            29,
+            28
+          ],
+          "rgb_max": [
+            242,
+            242,
+            242
+          ],
+          "channel_min": 28,
+          "channel_max": 242
+        }
+      }
+    },
+    "after-dark-leave.png": {
+      "sha256": "0e8ae824b66771867d6eb572d20030673f6b37ccd587a4fc8434429c8160f35d",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            20,
+            20,
+            20
+          ],
+          "rgb_max": [
+            158,
+            158,
+            158
+          ],
+          "channel_min": 20,
+          "channel_max": 158
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            20,
+            20,
+            20
+          ],
+          "rgb_max": [
+            158,
+            158,
+            158
+          ],
+          "channel_min": 20,
+          "channel_max": 158
+        }
+      }
+    },
+    "after-dark-edge-hover.png": {
+      "sha256": "a7ed8b74e219729be4781a96881e81079bbccda6f3d9c240583b244ff069f3e3",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            28,
+            29,
+            28
+          ],
+          "rgb_max": [
+            242,
+            242,
+            242
+          ],
+          "channel_min": 28,
+          "channel_max": 242
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            28,
+            29,
+            28
+          ],
+          "rgb_max": [
+            242,
+            242,
+            242
+          ],
+          "channel_min": 28,
+          "channel_max": 242
+        }
+      }
+    },
+    "after-dark-open.png": {
+      "sha256": "62867bc62ab48ffce4502363e98cec5003ab5931a641335ccb33900d77e7fb00",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            34,
+            34,
+            34
+          ],
+          "rgb_max": [
+            241,
+            241,
+            241
+          ],
+          "channel_min": 34,
+          "channel_max": 241
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            35,
+            35,
+            35
+          ],
+          "rgb_max": [
+            242,
+            242,
+            242
+          ],
+          "channel_min": 35,
+          "channel_max": 242
+        }
+      }
+    },
+    "after-dark-focus.png": {
+      "sha256": "ee554a9ec49c2dec80616987841ead704cf3ff58858ef2a431eb41b80557d852",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            20,
+            20,
+            20
+          ],
+          "rgb_max": [
+            158,
+            158,
+            158
+          ],
+          "channel_min": 20,
+          "channel_max": 158
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            20,
+            20,
+            20
+          ],
+          "rgb_max": [
+            158,
+            158,
+            158
+          ],
+          "channel_min": 20,
+          "channel_max": 158
+        }
+      }
+    },
+    "after-dark-keyboard-open.png": {
+      "sha256": "56a8b970c4340c7d9fe06821384b8c3c9528f034e438b219f0bc7f202610b8ec",
+      "regions": {
+        "upper": {
+          "pixel_count": 64,
+          "rgb_min": [
+            34,
+            34,
+            34
+          ],
+          "rgb_max": [
+            241,
+            241,
+            241
+          ],
+          "channel_min": 34,
+          "channel_max": 241
+        },
+        "lower": {
+          "pixel_count": 64,
+          "rgb_min": [
+            35,
+            35,
+            35
+          ],
+          "rgb_max": [
+            242,
+            242,
+            242
+          ],
+          "channel_min": 35,
+          "channel_max": 242
+        }
+      }
+    }
+  },
+  "geometry": {
+    "mask": "max(R,G,B) < 210, only for inclusive non-background glyph bounds",
+    "search_regions_half_open": [
+      [
+        1255,
+        648,
+        1273,
+        659
+      ],
+      [
+        1255,
+        660,
+        1273,
+        671
+      ]
+    ],
+    "captures": {
+      "before-light-rest.png": {
+        "sha256": "290a7b3c93b47414bc812f02229c8abb7a9c642b0e786ec5cffb9efb8b272522",
+        "glyph_bounds_inclusive": [
+          [
+            1260,
+            650,
+            1267,
+            657
+          ],
+          [
+            1260,
+            661,
+            1267,
+            668
+          ]
+        ]
+      },
+      "after-light-rest.png": {
+        "sha256": "6f6c35932ac2e9a3e2d87ae4751cff84e9b1e6fc04f6393e5037d81e9f12c06b",
+        "glyph_bounds_inclusive": [
+          [
+            1260,
+            650,
+            1267,
+            657
+          ],
+          [
+            1260,
+            661,
+            1267,
+            668
+          ]
+        ]
+      },
+      "after-light-scale-hover.png": {
+        "sha256": "e1ddad51405774583c6c3982eefb4e54141489db3c6650f633c4703dbf5289b2",
+        "glyph_bounds_inclusive": [
+          [
+            1260,
+            650,
+            1267,
+            657
+          ],
+          [
+            1260,
+            661,
+            1267,
+            668
+          ]
+        ]
+      }
+    }
+  }
+}

@@ -344,14 +344,27 @@ impl Shell {
         };
         let hint = self.information_hint(panel.into());
         let lit = self.information_panel == Some(panel.into()) && hint.read(cx).is_open();
+        let available = self.status_panel_available(panel);
         let mut button = if panel == StatusPanel::Reference {
             let modes = self.corner_modes();
+            let foregrounds = ControlForegrounds {
+                normal: cx.theme().muted_foreground,
+                active: cx.theme().accent_foreground,
+            };
+            let content = if available {
+                foregrounds
+                    .text(group)
+                    .when(lit, |text| text.text_color(foregrounds.active))
+            } else {
+                div()
+            };
             Button::new(id)
+                .group(group)
                 .outline()
                 .xsmall()
                 .size(px(24.))
                 .p_0()
-                .child(modes.content())
+                .child(content.id("reference-mode-ink").child(modes.content()))
                 .accessibility_label(format!(
                     "Recording metadata and scales. {}",
                     modes.description()
@@ -361,7 +374,7 @@ impl Shell {
             status_control(id, group, text, lit, cx)
         }
         .tab_stop(panel == StatusPanel::Reference)
-        .disabled(!self.status_panel_available(panel));
+        .disabled(!available);
         if self.external_tooltips_allowed(cx) {
             let description = (panel == StatusPanel::Reference).then(|| {
                 format!(

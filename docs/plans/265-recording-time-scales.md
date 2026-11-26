@@ -383,12 +383,19 @@ symbol geometry, mode mapping, ruler geometry, tooltip and panel semantics.
 Existing About, status summary and menu styles are outside this correction.
 No new widget, dependency, toolchain or SDK change is required.
 
-- [ ] Reuse shared foreground composition for the scale symbols only.
-- [ ] Verify existing consumers remain unchanged and disabled/open behavior stays coherent.
-- [ ] Run formatting, all-target Clippy, workspace tests and final release build.
-- [ ] Compare actual production rest/hover ink with status and About in isolated
+- [x] Reuse shared foreground composition for the scale symbols only.
+  Give only this content a stable identity so the toolkit retains group-hover
+  state. Existing status content and editor pointer-ink consumers are unchanged.
+- [x] Verify existing consumers remain unchanged and disabled/open behavior stays coherent.
+- [x] Run formatting, all-target Clippy, all 1021 workspace tests and final release build.
+- [x] Compare actual production rest/hover ink with status and About in isolated
   Xvfb, light and dark themes, plus panel opening and keyboard focus.
-- [ ] Obtain independent exact-snapshot review and coordinator assessment.
+  Center/outer-border hover and pointer-leave restoration pass in both themes.
+  See [production evidence](../ui/265-recording-scales/corner-ink-acceptance.md).
+- [x] Obtain independent exact-snapshot review and coordinator assessment.
+  Fresh read-only `gpt-6.1-sol` high R2 is clean. R1 evidence findings P2/P3
+  were accepted and resolved, with none declined. The coordinator assessed
+  the final source, native comparisons and exact source/binary identity.
 - [ ] Obtain owner manual acceptance. Native Wayland/Windows/macOS remain unverified.
   No remote publication is authorized.
 

@@ -1,0 +1,11 @@
+{
+  "base": "62f8852e4b4c3dc86e8e0f60d4097a38986a99ad",
+  "product_sources": {
+    "crates/app/src/shell/settings_ui/mod.rs": "e772d0c50b770802b9a6d3c50f04bea312529b93f8f2478c6dc546b2391957eb"
+  },
+  "before_binary_sha256": "bdda5710fb4435a878bc987c3f740d5164018f21b83e29841873d900e85cf246",
+  "scope": "Scale Button symbolic content foreground only. Existing status/About/menu behavior remains unchanged.",
+  "binary": "target/release/argand",
+  "binary_sha256": "ed810ef2c3cab4d2ed56a17129cb35f5c3ca22fab87d7ad8288b256fc72f6456",
+  "source_unchanged_since_gate": true
+}

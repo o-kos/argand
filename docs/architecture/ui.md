@@ -39,7 +39,10 @@ Its 24px two-row geometric content names the vertical axis above the horizontal
 axis, following orientation. Concentric circles show Absolute and a rightward
 arrow with a starting bar shows Relative. A horizontal divider separates the
 centered symbols. It replaces the reference-frequency status button. The tooltip
-and accessible label name the effective modes in screen order.
+and accessible label name the effective modes in screen order. Its symbolic content
+reuses the status foreground composition with muted resting ink and the standard
+accent foreground on hover or while open. Disabled content inherits the standard
+Button foreground. About and status summary styles are unchanged.
 
 Standard radio buttons select Relative/Absolute RF frequency and Relative/Absolute
 UTC time. Relative hms/seconds/samples choice remains remembered while absolute time

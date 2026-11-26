@@ -24,6 +24,8 @@ promise applies to.
 
 ### Changed
 
+- Match scale-button symbols to status text at rest and standard control ink on hover.
+
 - Show geometric Absolute/Relative symbols in the scale corner button, with the vertical axis above the horizontal axis in either orientation.
 
 - Center horizontal time and frequency tick labels on their marks, with matching edge and caption collision bounds.
