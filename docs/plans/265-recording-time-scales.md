@@ -365,6 +365,33 @@ custom interaction widget, SDK or dependency change is required.
 - [ ] Obtain owner manual acceptance. Linux/X11 evidence does not establish
   native Wayland, Windows or macOS behavior. No publication is authorized.
 
+## Follow-up: scale corner foreground states
+
+Owner feedback requires the scale symbols to match status summary ink at rest
+and ordinary standard-control hover ink. The source comparison found that status
+summaries use the shared `ControlForegrounds` muted/midpoint composition, the About
+title Button uses Ghost hover ink, and the application-menu About row uses standard
+menu hover ink. The outlined scale Button instead inherits the same full foreground
+at rest and on hover. This is a presentation choice, not a different button widget.
+
+Class B, existing coordinator/executor `gpt-6.1-sol` medium and fresh read-only
+reviewer `gpt-6.1-sol` high. Reuse `ControlForegrounds` content composition with
+explicit muted rest and accent-foreground hover colors. Keep the stock outlined
+Button responsible for background, border, focus, pressed, open and disabled
+behavior. Disabled content inherits the stock disabled foreground. Preserve all
+symbol geometry, mode mapping, ruler geometry, tooltip and panel semantics.
+Existing About, status summary and menu styles are outside this correction.
+No new widget, dependency, toolchain or SDK change is required.
+
+- [ ] Reuse shared foreground composition for the scale symbols only.
+- [ ] Verify existing consumers remain unchanged and disabled/open behavior stays coherent.
+- [ ] Run formatting, all-target Clippy, workspace tests and final release build.
+- [ ] Compare actual production rest/hover ink with status and About in isolated
+  Xvfb, light and dark themes, plus panel opening and keyboard focus.
+- [ ] Obtain independent exact-snapshot review and coordinator assessment.
+- [ ] Obtain owner manual acceptance. Native Wayland/Windows/macOS remain unverified.
+  No remote publication is authorized.
+
 ## Post-completion
 
 After accepted merge, verify accepted branch-head identity, unique/unpushed/untracked
