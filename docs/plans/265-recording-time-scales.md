@@ -399,6 +399,43 @@ No new widget, dependency, toolchain or SDK change is required.
 - [ ] Obtain owner manual acceptance. Native Wayland/Windows/macOS remain unverified.
   No remote publication is authorized.
 
+## Follow-up: standard status buttons and bottom vertical units
+
+The owner requested standard status-bar button styling and the unit caption at
+the bottom of the right vertical ruler in both plot orientations. Class B:
+bounded presentation/layout in the status and axes GUI modules, including the
+necessary cursor-badge collision seam. Coordinator/executor: `gpt-6.1-sol` medium.
+Independent reviewer: fresh read-only `gpt-6.1-sol` high. Reassess if scope grows
+past the Class A size/file thresholds. No consultation is currently needed.
+
+Status inventory: File and Analysis summaries and actionable Range currently use
+the custom status foreground scheme. Save/suppression/level/conversion dismiss
+and Reopen buttons already use standard Ghost styling. Notices, cursor/status
+readouts, adjustment text and nonactionable Range are informational, not buttons.
+Use standard Ghost summaries and actionable Range with muted rest like About,
+standard hover/open/focus/disabled states and the same compact geometry/actions.
+The warning Range button retains its explicit warning sign and tooltip while
+using standard button ink. Informational warning text retains semantic color.
+Remove unused custom status-state helpers without changing approved scale-button
+ink, fixed geometry or interaction. Existing About/menu behavior stays unchanged.
+
+Place the right rotated unit above the bottom ruler intersection with the existing
+outer clearance. A common caption bound must drive paint, hitbox and collision
+placement. Reserve geometric bottom space for both downward time and upward
+frequency coordinates. Cursor badges clamp above that same interval. Preserve
+rotation, physical ticks, horizontal captions/date, numeric alignment and metadata
+hint/context-menu semantics. No new widget or toolkit/dependency change is needed.
+
+- [ ] Replace only custom status button styling and remove unused helper pieces.
+- [ ] Move vertical units, hitboxes and tick/badge collision intervals together.
+- [ ] Add meaningful both-orientation bounds/collision regressions.
+- [ ] Pass formatting, all-target Clippy, workspace tests and final release build.
+- [ ] Exercise current production in isolated Xvfb: both orientations, themes and
+  narrow windows, status hover/open, bottom-unit tooltip/context menu and badges.
+- [ ] Obtain independent review and coordinator assessment of the exact state.
+- [ ] Obtain owner manual acceptance. Native Wayland/Windows/macOS remain unverified.
+  No remote publication is authorized.
+
 ## Post-completion
 
 After accepted merge, verify accepted branch-head identity, unique/unpushed/untracked
