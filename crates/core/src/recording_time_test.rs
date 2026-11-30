@@ -100,16 +100,17 @@ fn filesystem_timestamp_conversion_preserves_subseconds_and_pre_epoch() {
         RecordingTime::from_timestamp(UNIX_EPOCH).unwrap().format(9),
         "1970-01-01T00:00:00.000000000Z"
     );
+    // Windows SystemTime stores 100 ns intervals. Use values representable on every host.
     assert_eq!(
-        RecordingTime::from_timestamp(UNIX_EPOCH - Duration::from_nanos(1))
+        RecordingTime::from_timestamp(UNIX_EPOCH - Duration::from_nanos(100))
             .unwrap()
             .format(9),
-        "1969-12-31T23:59:59.999999999Z"
+        "1969-12-31T23:59:59.999999900Z"
     );
     assert_eq!(
-        RecordingTime::from_timestamp(UNIX_EPOCH + Duration::from_nanos(123456789))
+        RecordingTime::from_timestamp(UNIX_EPOCH + Duration::from_nanos(123456700))
             .unwrap()
             .format(9),
-        "1970-01-01T00:00:00.123456789Z"
+        "1970-01-01T00:00:00.123456700Z"
     );
 }
