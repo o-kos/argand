@@ -1,10 +1,16 @@
-//! Reference metadata editor anchored between the file and analysis summaries.
+//! Recording metadata and scale presentation in the shared corner panel.
 
 use super::numeric_editor::{self, NumericEditor};
-use super::settings_ui::{StatusPanel, editor as presentation};
+use super::settings_ui::StatusPanel;
 use super::*;
+use crate::navigation::time_ruler::{FrequencyMode, Mode, Origin as TimeOrigin};
+use gpui_kit::Focusable;
+use gpui_kit::base::Disableable;
 use gpui_kit::base::actions::Confirm;
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::date_picker::{DatePicker, DatePickerEvent, DatePickerState, DateTime};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::radio::Radio;
+use gpui_kit::component::time_field::{HourCycle, TimePrecision};
 use gpui_kit::{AnyElement, AnyView};
 
 pub(super) struct State {
@@ -64,7 +70,9 @@ fn finish_editor(
     window.defer(cx, move |window, cx| {
         let owner = editor.read(cx).owner.clone();
         editor.update(cx, |editor, cx| {
-            editor.commit(window, cx);
+            if !editor.confirmed {
+                editor.commit(window, cx);
+            }
         });
         if let Some(hold) = hold {
             let _ = owner.update(cx, |shell, cx| shell.release_frequency_unit(hold, cx));
@@ -77,25 +85,50 @@ struct Editor {
     owner: WeakEntity<Shell>,
     document: u64,
     opened: f64,
+    opened_start: Option<argand_core::RecordingTime>,
+    start_input: Entity<DatePickerState>,
+    start_refused: bool,
     number: Entity<NumericEditor>,
     input: Entity<InputState>,
     refused: bool,
     placed: bool,
+    confirmed: bool,
     _subscriptions: Vec<Subscription>,
 }
 
+fn recording_start_picker(
+    opened_start: Option<argand_core::RecordingTime>,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+) -> Entity<DatePickerState> {
+    cx.new(|cx| {
+        let mut state = DatePickerState::new(window, cx)
+            .time_precision(TimePrecision::Second)
+            .hour_cycle(HourCycle::H23)
+            .date_format("%Y-%m-%d %H:%M:%S");
+        // The standard picker presents seconds, while the document keeps its
+        // exact origin until an actual user Change event occurs.
+        let value = DateTime::Single(
+            opened_start.and_then(|start| start.format(9).trim_end_matches('Z').parse().ok()),
+        );
+        state.set_date_time(value, window, cx);
+        state
+    })
+}
+
 fn panel(owner: WeakEntity<Shell>, window: &mut Window, cx: &mut gpui_kit::App) -> AnyView {
-    let (document, opened, unit) = owner
+    let (document, opened, opened_start, unit) = owner
         .upgrade()
         .and_then(|owner| {
             let shell = owner.read(cx);
             Some((
                 shell.file.as_ref()?.id,
                 shell.editing()?.reference(),
+                shell.editing()?.recording_start(),
                 shell.frequency_unit(),
             ))
         })
-        .unwrap_or((0, 0., argand_core::frequency::FrequencyUnit::Hz));
+        .unwrap_or((0, 0., None, argand_core::frequency::FrequencyUnit::Hz));
     cx.new(|cx| {
         let number = cx.new(|cx| {
             NumericEditor::frequency(
@@ -126,7 +159,41 @@ fn panel(owner: WeakEntity<Shell>, window: &mut Window, cx: &mut gpui_kit::App) 
                 cx.notify();
             },
         );
-        let mut subscriptions = vec![changed];
+        let start_input = recording_start_picker(opened_start, window, cx);
+        let start_changed = cx.subscribe_in(
+            &start_input,
+            window,
+            |editor: &mut Editor, _, event: &DatePickerEvent, window, cx| {
+                let DatePickerEvent::Change(value) = event;
+                let start = match value.start() {
+                    Some(value) => {
+                        let Some(start) = argand_core::RecordingTime::parse(
+                            &value.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+                        ) else {
+                            editor.start_refused = true;
+                            cx.notify();
+                            return;
+                        };
+                        Some(start)
+                    }
+                    None => None,
+                };
+                editor.commit_start(start, window, cx);
+            },
+        );
+        let entered = cx.subscribe_in(
+            &input,
+            window,
+            |_: &mut Editor, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    let editor = cx.entity().downgrade();
+                    window.defer(cx, move |window, cx| {
+                        let _ = editor.update(cx, |editor, cx| editor.confirm(window, cx));
+                    });
+                }
+            },
+        );
+        let mut subscriptions = vec![changed, start_changed, entered];
         if let Some(owner) = owner.upgrade() {
             subscriptions.push(cx.observe(&owner, |_, _, cx| cx.notify()));
         }
@@ -134,10 +201,14 @@ fn panel(owner: WeakEntity<Shell>, window: &mut Window, cx: &mut gpui_kit::App) 
             owner,
             document,
             opened,
+            opened_start,
+            start_input,
+            start_refused: false,
             number,
             input,
             refused: false,
             placed: false,
+            confirmed: false,
             _subscriptions: subscriptions,
         }
     })
@@ -154,6 +225,154 @@ impl Editor {
             && shell
                 .editing()
                 .is_some_and(|editing| editing.reference() == self.opened)
+    }
+
+    fn commit_start(
+        &mut self,
+        start: Option<argand_core::RecordingTime>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let accepted = self
+            .owner
+            .update(cx, |shell, cx| {
+                if !self.is_current(shell)
+                    || shell
+                        .editing()
+                        .and_then(|editing| editing.recording_start())
+                        != self.opened_start
+                {
+                    return false;
+                }
+                shell.set_recording_start(start, window, cx);
+                true
+            })
+            .unwrap_or(false);
+        self.start_refused = !accepted;
+        if accepted {
+            self.opened_start = start;
+        }
+        cx.notify();
+        accepted
+    }
+
+    fn frequency_controls(&self, physical: bool, cx: &Context<Self>) -> impl IntoElement {
+        let absolute_available = self.owner.upgrade().is_some_and(|owner| {
+            owner
+                .read(cx)
+                .command_availability()
+                .is_enabled::<super::plot::navigation_ui::PhysicalFrequency>()
+        });
+        row(
+            "Scale",
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(self.radio(
+                    ("frequency-relative", "Relative", !physical, false),
+                    Choice::Frequency(FrequencyMode::Baseband),
+                    cx,
+                ))
+                .child(self.radio(
+                    (
+                        "frequency-absolute",
+                        "Absolute RF",
+                        physical,
+                        !absolute_available,
+                    ),
+                    Choice::Frequency(FrequencyMode::Physical),
+                    cx,
+                )),
+            cx,
+        )
+    }
+
+    fn time_controls(&self, state: (bool, Mode, bool), cx: &Context<Self>) -> impl IntoElement {
+        let (absolute, format, has_start) = state;
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(row(
+                "Scale",
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(self.radio(
+                        ("time-relative", "Relative", !absolute, false),
+                        Choice::Time(TimeOrigin::Relative),
+                        cx,
+                    ))
+                    .child(self.radio(
+                        ("time-absolute", "Absolute UTC", absolute, !has_start),
+                        Choice::Time(TimeOrigin::Absolute),
+                        cx,
+                    )),
+                cx,
+            ))
+            .child(row(
+                "Format",
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(self.radio(
+                        ("time-clock", "hms", format == Mode::Clock, absolute),
+                        Choice::Format(Mode::Clock),
+                        cx,
+                    ))
+                    .child(self.radio(
+                        ("time-seconds", "Seconds", format == Mode::Seconds, absolute),
+                        Choice::Format(Mode::Seconds),
+                        cx,
+                    ))
+                    .child(self.radio(
+                        ("time-samples", "Samples", format == Mode::Samples, absolute),
+                        Choice::Format(Mode::Samples),
+                        cx,
+                    )),
+                cx,
+            ))
+    }
+
+    fn radio(
+        &self,
+        config: (&'static str, &'static str, bool, bool),
+        choice: Choice,
+        _cx: &Context<Self>,
+    ) -> Radio {
+        let (id, label, checked, disabled) = config;
+        let owner = self.owner.clone();
+        Radio::new(id)
+            .label(label)
+            .checked(checked)
+            .disabled(disabled)
+            .small()
+            .on_change(move |_, _, cx| {
+                let _ = owner.update(cx, |shell, cx| match choice {
+                    Choice::Time(origin) => shell.set_time_origin(origin, cx),
+                    Choice::Frequency(mode) => shell.set_frequency_mode(mode, cx),
+                    Choice::Format(mode) => shell.set_time_ruler(mode, cx),
+                });
+            })
+    }
+
+    fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.start_refused || !self.commit(window, cx) {
+            return;
+        }
+        self.confirmed = true;
+        let owner = self.owner.clone();
+        window.defer(cx, move |_, cx| {
+            let _ = owner.update(cx, |shell, cx| {
+                shell
+                    .reference
+                    .hint
+                    .update(cx, |hint, cx| hint.close(false, cx));
+            });
+        });
     }
 
     fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -183,12 +402,139 @@ impl Editor {
     }
 }
 
+fn metadata_text_width(text: &str, window: &Window, cx: &gpui_kit::App) -> Pixels {
+    let style = gpui_kit::TextStyle {
+        font_family: cx.theme().font_family.clone(),
+        ..Default::default()
+    };
+    window
+        .text_system()
+        .shape_line(
+            text.to_owned().into(),
+            window.rem_size() * 0.875,
+            &[style.to_run(text.len())],
+            None,
+        )
+        .width
+        .ceil()
+}
+
+fn metadata_width(window: &Window, cx: &gpui_kit::App) -> Pixels {
+    let rem = window.rem_size();
+    // Three standard radios with their label gaps, plus the two group gaps.
+    let formats = metadata_text_width("hmsSecondsSamples", window, cx) + rem * 6.;
+    let timestamp = metadata_text_width("0000-00-00 00:00:00", window, cx) + rem * 2.;
+    (rem * 8. + formats.max(timestamp)).min((window.viewport_size().width - rem * 3.).max(px(0.)))
+}
+
+fn section_title(text: &'static str, cx: &gpui_kit::App) -> impl IntoElement {
+    div()
+        .text_xs()
+        .font_weight(gpui_kit::FontWeight::NORMAL)
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
+fn row(label: &'static str, value: impl IntoElement, cx: &gpui_kit::App) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap_3()
+        .w_full()
+        .min_h_7()
+        .child(
+            div()
+                .w_20()
+                .flex_shrink_0()
+                .text_color(cx.theme().muted_foreground)
+                .child(label),
+        )
+        .child(div().flex_1().min_w_0().flex().justify_end().child(value))
+}
+
+#[derive(Clone, Copy)]
+enum Choice {
+    Time(TimeOrigin),
+    Frequency(FrequencyMode),
+    Format(Mode),
+}
+
+impl Editor {
+    fn scale_state(&self, cx: &gpui_kit::App) -> (bool, bool, bool, Mode, bool) {
+        self.owner
+            .upgrade()
+            .map(|owner| {
+                let shell = owner.read(cx);
+                (
+                    self.is_current(shell),
+                    shell.effective_frequency_mode() == FrequencyMode::Physical,
+                    shell.absolute_start().is_some(),
+                    shell.session.time_ruler,
+                    shell
+                        .editing()
+                        .and_then(|editing| editing.recording_start())
+                        .is_some(),
+                )
+            })
+            .unwrap_or((false, true, false, Mode::Clock, false))
+    }
+}
+
+impl Editor {
+    fn start_control(
+        &self,
+        editable: bool,
+        window: &Window,
+        cx: &gpui_kit::App,
+    ) -> impl IntoElement {
+        let start_focused = self
+            .start_input
+            .read(cx)
+            .focus_handle(cx)
+            .contains_focused(window, cx);
+        div()
+            .border_b_1()
+            .map(|line| settings_ui::editor::mark(line, start_focused, cx))
+            .id("recording-start-input")
+            .map(gpui_kit::TestSupportExt::test_support)
+            .w(metadata_text_width("0000-00-00 00:00:00", window, cx) + window.rem_size() * 2.)
+            .child(
+                DatePicker::new(&self.start_input)
+                    .appearance(false)
+                    .cleanable(true)
+                    .small()
+                    .w_full()
+                    .disabled(!editable),
+            )
+    }
+}
+
+impl Editor {
+    fn reference_error(&self, editable: bool, cx: &gpui_kit::App) -> impl IntoElement {
+        div().text_color(cx.theme().danger).child(if !editable {
+            "Reference editing is unavailable".to_owned()
+        } else {
+            format!(
+                "Enter a frequency from 0 to {}",
+                crate::numbers::text(
+                    &argand_core::frequency::FrequencyFormat::exact(
+                        self.owner
+                            .upgrade()
+                            .map_or(argand_core::frequency::FrequencyUnit::Hz, |owner| {
+                                owner.read(cx).frequency_unit()
+                            }),
+                        f64::from(u32::MAX)
+                    )
+                    .with_unit(f64::from(u32::MAX))
+                )
+            )
+        })
+    }
+}
+
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let editable = self
-            .owner
-            .upgrade()
-            .is_some_and(|owner| self.is_current(owner.read(cx)));
+        let (editable, physical, absolute, format, has_start) = self.scale_state(cx);
         if let Some(owner) = self.owner.upgrade() {
             let unit = owner.read(cx).frequency_unit();
             self.number.update(cx, |number, cx| {
@@ -213,9 +559,10 @@ impl Render for Editor {
             .map(gpui_kit::TestSupportExt::test_support)
             .key_context("ReferenceEditor")
             .on_action(cx.listener(|editor, _: &Confirm, window, cx| {
-                editor.commit(window, cx);
+                editor.confirm(window, cx);
+                cx.stop_propagation();
             }))
-            .w(presentation::property_width(window))
+            .w(metadata_width(window, cx))
             .font_family(cx.theme().font_family.clone())
             .bg(crate::theme::sheet(cx))
             .text_color(cx.theme().popover_foreground)
@@ -228,32 +575,59 @@ impl Render for Editor {
             .text_sm()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap_2()
             .child(
                 div()
-                    .font_weight(gpui_kit::FontWeight::MEDIUM)
-                    .child("Reference frequency"),
+                    .h_6()
+                    .mb_1()
+                    .flex()
+                    .items_center()
+                    .text_sm()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child("Recording metadata"),
             )
-            .child(presentation::row("Frequency", self.number.clone(), cx))
+            .child(section_title("Frequency", cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .pl_3()
+                    .child(self.frequency_controls(physical, cx))
+                    .child(row("Reference", self.number.clone(), cx)),
+            )
+            .child(div().mt_2().child(section_title("Time", cx)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .pl_3()
+                    .child(self.time_controls((absolute, format, has_start), cx))
+                    .child(row(
+                        "Start, UTC",
+                        self.start_control(editable, window, cx),
+                        cx,
+                    )),
+            )
+            .when(!has_start, |panel| {
+                panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("Recording start is not set"),
+                )
+            })
+            .when(self.start_refused, |panel| {
+                panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().danger)
+                        .child("Recording start could not be changed"),
+                )
+            })
             .when(valid.is_none() || self.refused, |panel| {
-                panel.child(div().text_color(cx.theme().danger).child(if !editable {
-                    "Reference editing is unavailable".to_owned()
-                } else {
-                    format!(
-                        "Enter a frequency from 0 to {}",
-                        crate::numbers::text(
-                            &argand_core::frequency::FrequencyFormat::exact(
-                                self.owner
-                                    .upgrade()
-                                    .map_or(argand_core::frequency::FrequencyUnit::Hz, |owner| {
-                                        owner.read(cx).frequency_unit()
-                                    }),
-                                f64::from(u32::MAX)
-                            )
-                            .with_unit(f64::from(u32::MAX))
-                        )
-                    )
-                }))
+                panel.child(self.reference_error(editable, cx))
             })
     }
 }
@@ -261,6 +635,85 @@ impl Render for Editor {
 #[cfg(test)]
 #[path = "reference_ui_test.rs"]
 mod tests;
+
+/// Effective modes in screen order: vertical above horizontal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct CornerModes {
+    vertical: bool,
+    horizontal: bool,
+}
+
+impl CornerModes {
+    fn new(frequency: bool, time: bool, vertical_time: bool) -> Self {
+        let (vertical, horizontal) = if vertical_time {
+            (time, frequency)
+        } else {
+            (frequency, time)
+        };
+        Self {
+            vertical,
+            horizontal,
+        }
+    }
+
+    pub(super) fn description(self) -> String {
+        let name = |absolute| if absolute { "Absolute" } else { "Relative" };
+        format!(
+            "Vertical: {}. Horizontal: {}",
+            name(self.vertical),
+            name(self.horizontal)
+        )
+    }
+}
+
+pub(super) fn scale_tooltip(
+    frequency: bool,
+    time: bool,
+    cx: &mut gpui_kit::App,
+) -> gpui_kit::AnyView {
+    hints::passive(cx, |_| {
+        Tooltip::element(move |window, cx| {
+            div()
+                .id("shortcut-tooltip")
+                .map(gpui_kit::TestSupportExt::test_support)
+                .flex()
+                .flex_col()
+                .gap_2()
+                .px_1()
+                .py_1p5()
+                .child(shortcuts::tooltip_header(
+                    div()
+                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                        .child("Recording metadata"),
+                    Kbd::binding_for_action(&EditReference, Some("Shell"), window),
+                    cx,
+                ))
+                .child(
+                    div().flex().flex_col().gap_1().children(
+                        [
+                            ("Freq:", frequency, "Absolute RF"),
+                            ("Time:", time, "Absolute UTC"),
+                        ]
+                        .into_iter()
+                        .map(|(label, absolute, absolute_name)| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_xs()
+                                .child(
+                                    div()
+                                        .w(px(32.))
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(label),
+                                )
+                                .child(if absolute { absolute_name } else { "Relative" })
+                        }),
+                    ),
+                )
+        })
+    })
+}
 
 impl Shell {
     pub(super) fn edit_reference(
@@ -276,24 +729,39 @@ impl Shell {
         self.activate_information_panel(hints::Panel::Reference, window, cx);
     }
 
+    pub(super) fn corner_modes(&self) -> CornerModes {
+        CornerModes::new(
+            self.effective_frequency_mode() == FrequencyMode::Physical,
+            self.absolute_start().is_some(),
+            self.session.orientation.vertical(),
+        )
+    }
+
     pub(super) fn reference_control(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let reference = self.editing()?.reference();
+        self.editing()?;
+        let plot = self.plot_view()?.read(cx);
+        let geometry = plot.geometry?;
+        if geometry.orientation != self.session.orientation {
+            return None;
+        }
+        let panel = plot.panel_bounds?;
+        let corner = geometry.reference_corner();
+        let control = self.status_panel_control(StatusPanel::Reference, String::new(), cx);
         Some(
-            settings_ui::separated_status_item("reference-summary", cx)
-                .child(
-                    self.status_panel_control(
-                        StatusPanel::Reference,
-                        crate::numbers::text(
-                            &argand_core::frequency::FrequencyFormat::exact(
-                                self.frequency_unit(),
-                                reference,
-                            )
-                            .with_unit(reference),
-                        ),
-                        cx,
-                    ),
-                )
-                .into_any_element(),
+            gpui_kit::deferred(
+                div()
+                    .absolute()
+                    .left(corner.left() - panel.left())
+                    .top(corner.top() - panel.top())
+                    .w(corner.size.width)
+                    .h(corner.size.height)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(control),
+            )
+            .with_priority(2)
+            .into_any_element(),
         )
     }
 }

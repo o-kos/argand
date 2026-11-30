@@ -8,6 +8,7 @@ const BADGE_RADIUS: f32 = 3.;
 /// The width of the paper-coloured ring around a badge.
 const BADGE_RING: f32 = 1.;
 
+#[derive(Clone)]
 pub struct CursorGuides {
     pub extents: Extents,
     pub metrics: BadgeMetrics,
@@ -24,6 +25,7 @@ struct BadgeKey {
     extents: Extents,
     scale: f32,
     font: Font,
+    schemes: [Option<axis::TickScheme>; 2],
 }
 
 struct MeasuredBadges {
@@ -38,27 +40,63 @@ impl BadgeMetrics {
             return measured.widths;
         }
         // The numeric locale is immutable after startup; it needs no invalidation.
-        let widths = measure_badges(key.plot, key.extents, key.scale, labels);
+        let widths = measure_badges(key.plot, key.extents, key.schemes, labels);
         *cached = Some(MeasuredBadges { key, widths });
         widths
     }
 }
 
 impl CursorGuides {
+    fn readout(
+        &self,
+        frame: &Frame,
+        pointer: Point<Pixels>,
+        labels: &dyn LabelMeasure,
+    ) -> Option<Readout> {
+        Readout::ruler(
+            frame.plot,
+            self.extents,
+            [frame.time_scheme, frame.frequency_scheme],
+            pointer,
+            labels,
+        )
+    }
+
+    pub(crate) fn rotated_request(
+        &self,
+        frame: &Frame,
+        panel: Bounds<Pixels>,
+        labels: &Labels,
+        window: &Window,
+    ) -> Option<(String, Hsla)> {
+        if !window.modifiers().alt || !window.is_window_active() {
+            return None;
+        }
+        let readout = self.readout(frame, window.mouse_position() - panel.origin, labels)?;
+        Some((
+            if frame.orientation.vertical() {
+                readout.time
+            } else {
+                readout.frequency
+            },
+            self.paper,
+        ))
+    }
+
     pub fn paint(
         &self,
         frame: &Frame,
         panel: Bounds<Pixels>,
         labels: &Labels,
         window: &mut Window,
+        rotated: Option<&dyn RotatedLabels>,
         cx: &mut App,
     ) {
         if !window.modifiers().alt || !window.is_window_active() {
             return;
         }
         let pointer = window.mouse_position() - panel.origin;
-        let Some(readout) = Readout::at(frame.plot, pointer, self.extents, window.scale_factor())
-        else {
+        let Some(readout) = self.readout(frame, pointer, labels) else {
             return;
         };
         let widths = self.metrics.get(
@@ -67,6 +105,7 @@ impl CursorGuides {
                 extents: self.extents,
                 scale: window.scale_factor(),
                 font: labels.font.clone(),
+                schemes: [frame.time_scheme, frame.frequency_scheme],
             },
             labels,
         );
@@ -81,43 +120,65 @@ impl CursorGuides {
             panel.size,
             pointer,
             ordered_widths,
-            labels.digit_height(LABEL_SIZE),
+            labels,
             window.scale_factor(),
         );
-        let badges = if vertical {
-            [positions[1], positions[0]]
-        } else {
-            positions
-        };
+        let leaders = badge_leaders(frame.plot, pointer, positions, window.scale_factor());
         window.with_content_mask(Some(gpui_kit::ContentMask { bounds: panel }), |window| {
             // Rings first, so the guide lines run over them into the badge fill.
-            for rect in badges {
-                self.ring(rect, panel, window);
+            for rect in positions {
+                selection_badges::callout(
+                    rect,
+                    BADGE_RADIUS,
+                    None,
+                    panel.origin,
+                    [self.ink, self.paper],
+                    window,
+                );
             }
             let colors = [self.paper, self.ink];
             paint_lines(
                 panel.origin + pointer,
                 panel.origin,
-                positions,
+                (
+                    positions,
+                    leaders.map(|leader| leader.is_some()),
+                    frame.plot,
+                ),
                 colors,
                 window,
             );
-            for (text, rect) in [(&readout.time, badges[0]), (&readout.frequency, badges[1])] {
-                self.badge(text, rect, panel, labels, window, cx);
+            for (width, color) in [(3., self.paper), (1., self.ink)] {
+                for rect in leaders
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|points| leader_strokes(points, width))
+                {
+                    window.paint_quad(fill(
+                        Bounds::new(
+                            panel.origin + point(px(rect.x), px(rect.y)),
+                            size(px(rect.width), px(rect.height)),
+                        ),
+                        color,
+                    ));
+                }
+            }
+            let texts = if vertical {
+                [&readout.frequency, &readout.time]
+            } else {
+                [&readout.time, &readout.frequency]
+            };
+            for (index, (text, rect)) in texts.into_iter().zip(positions).enumerate() {
+                self.badge(
+                    text,
+                    rect,
+                    panel,
+                    (Text { labels, rotated }, index == 1),
+                    window,
+                    cx,
+                );
             }
         });
-    }
-
-    /// A one-pixel ring in the paper colour, so a badge keeps its edge over a picture of its own shade.
-    fn ring(&self, rect: Rect, panel: Bounds<Pixels>, window: &mut Window) {
-        let origin = panel.origin + point(px(rect.x - BADGE_RING), px(rect.y - BADGE_RING));
-        let size = size(
-            px(rect.width + 2. * BADGE_RING),
-            px(rect.height + 2. * BADGE_RING),
-        );
-        window.paint_quad(
-            fill(Bounds::new(origin, size), self.paper).corner_radii(px(BADGE_RADIUS + BADGE_RING)),
-        );
     }
 
     fn badge(
@@ -125,11 +186,10 @@ impl CursorGuides {
         text: &str,
         rect: Rect,
         panel: Bounds<Pixels>,
-        labels: &Labels,
+        (Text { labels, rotated }, vertical): (Text<'_>, bool),
         window: &mut Window,
         cx: &mut App,
     ) {
-        let shaped = labels.shape(text, self.paper);
         let origin = panel.origin + point(px(rect.x), px(rect.y));
         window.paint_quad(
             fill(
@@ -138,6 +198,18 @@ impl CursorGuides {
             )
             .corner_radii(px(BADGE_RADIUS)),
         );
+        if vertical {
+            if let Some(rotated) = rotated {
+                rotated.paint(
+                    text,
+                    self.paper,
+                    origin + point(px(rect.width / 2.), px(rect.height / 2.)),
+                    window,
+                );
+            }
+            return;
+        }
+        let shaped = labels.shape(text, self.paper);
         // Centred like the ruler labels, so an unclamped badge shares their text row.
         let top = labels.line_top(rect.height / 2., &shaped);
         let left = (px(rect.width) - shaped.width) / 2.;
@@ -152,24 +224,36 @@ impl CursorGuides {
     }
 }
 
-/// Full fractional endpoint labels bound digits, grouping separators and signs.
-/// The label measure uses the widest digit, independently of the pointer value.
-fn measure_badges(plot: Rect, extents: Extents, scale: f32, labels: &dyn LabelMeasure) -> [f32; 2] {
+/// Endpoint strings with the chosen tick precision bound pointer text. The
+/// measure normalizes digits, so pointer movement never changes badge geometry.
+fn measure_badges(
+    plot: Rect,
+    extents: Extents,
+    schemes: [Option<axis::TickScheme>; 2],
+    labels: &dyn LabelMeasure,
+) -> [f32; 2] {
     let mut widths = [0_f32; 2];
-    let format =
-        FrequencyFormat::resolution(extents.frequency_unit, extents.per_pixel(plot, scale).1);
-    let (low, high) = extents.displayed_hertz();
-    for (pointer, hertz) in [
-        (point(px(plot.x), px(plot.y)), low),
-        (point(px(plot.right()), px(plot.bottom())), high),
+    for pointer in [
+        point(px(plot.x), px(plot.y)),
+        point(px(plot.right()), px(plot.bottom())),
     ] {
-        if let Some(readout) = Readout::at(plot, pointer, extents, scale) {
-            let frequency = crate::numbers::text(&format!(
-                "{} {}",
-                format.padded(hertz),
-                extents.frequency_unit.symbol()
-            ));
-            for (width, text) in widths.iter_mut().zip([readout.time, frequency]) {
+        if let Some(mut readout) = Readout::ruler(plot, extents, schemes, pointer, labels) {
+            // Integer frequency endpoints omit trailing zeroes in visible ink.
+            // Reserve the selected scheme's full fractional width for interior values.
+            if let Some(scheme) = schemes[1] {
+                let (low, high) = extents.displayed_hertz();
+                let first = pointer.x == px(plot.x) && pointer.y == px(plot.y);
+                let value = if first == extents.orientation.vertical() {
+                    low
+                } else {
+                    high
+                };
+                readout.frequency = labels.localize(
+                    &FrequencyFormat::step(extents.frequency_unit, scheme.step).padded(value),
+                    AxisKind::Frequency,
+                );
+            }
+            for (width, text) in widths.iter_mut().zip([readout.time, readout.frequency]) {
                 *width = width.max(labels.width(&text, LABEL_SIZE).ceil() + 2. * BADGE_PAD);
             }
         }
@@ -181,7 +265,7 @@ fn measure_badges(plot: Rect, extents: Extents, scale: f32, labels: &dyn LabelMe
 fn paint_lines(
     pointer: Point<Pixels>,
     origin: Point<Pixels>,
-    badges: [Rect; 2],
+    (badges, displaced, plot): ([Rect; 2], [bool; 2], Rect),
     [paper, ink]: [Hsla; 2],
     window: &mut Window,
 ) {
@@ -189,8 +273,18 @@ fn paint_lines(
     let x = px((f32::from(pointer.x) * scale).floor() / scale);
     let y = px((f32::from(pointer.y) * scale).floor() / scale);
     // Overlap the rounded backgrounds so their corners cannot expose a gap.
-    let bottom = origin.y + px(badges[0].y + BADGE_RADIUS);
-    let right = origin.x + px(badges[1].x + BADGE_RADIUS);
+    let bottom = origin.y
+        + px(if displaced[0] {
+            plot.bottom() + 1.
+        } else {
+            badges[0].y + BADGE_RADIUS
+        });
+    let right = origin.x
+        + px(if displaced[1] {
+            plot.right() + 1.
+        } else {
+            badges[1].x + BADGE_RADIUS
+        });
     for (width, color) in [(3., paper), (1., ink)] {
         let offset = px((width - 1.) / 2.);
         for bounds in [
@@ -220,30 +314,85 @@ fn badge_rects(
     panel: Size<Pixels>,
     pointer: Point<Pixels>,
     widths: [f32; 2],
-    ink: f32,
+    labels: &dyn LabelMeasure,
     scale: f32,
 ) -> [Rect; 2] {
-    let height = ink + 2. * BADGE_PAD;
+    let height = labels.digit_height(LABEL_SIZE) + 2. * BADGE_PAD;
     let snap = |value: Pixels| (f32::from(value) * scale).floor() / scale;
-    let bottom = badge_bounds(
+    let mut bottom = badge_bounds(
         point(px(snap(pointer.x) + 0.5), px(frame.time_row - height / 2.)),
         panel,
         widths[0],
         height,
     );
-    // The right badge keeps the same margin to the panel edge as the bottom one.
-    let margin = (f32::from(panel.height) - bottom.bottom()).max(0.);
-    let right_edge = f32::from(panel.width) - margin;
-    let right = badge_bounds(
+    let mut right = badge_bounds(
         point(
-            px(right_edge - widths[1] / 2.),
-            px(snap(pointer.y) + 0.5 - height / 2.),
+            px(frame.plot.right() + frame.gutter / 2.),
+            px(snap(pointer.y) + 0.5 - widths[1] / 2.),
         ),
         panel,
-        widths[1],
         height,
+        widths[1],
     );
+    let bottom_caption = frame.caption_bounds(usize::from(frame.orientation.vertical()), labels);
+    let right_caption = frame.caption_bounds(usize::from(!frame.orientation.vertical()), labels);
+    let bottom_end = bottom_caption.x - LABEL_PAD - BADGE_RING;
+    let bottom_start = frame.plot.x + BADGE_RING;
+    bottom.width = bottom.width.min((bottom_end - bottom_start).max(0.));
+    bottom.x = bottom
+        .x
+        .clamp(bottom_start.min(bottom_end), bottom_end - bottom.width);
+    let right_start = frame.plot.y + BADGE_RING;
+    let right_end = right_caption.y - LABEL_PAD - BADGE_RING;
+    right.height = right.height.min((right_end - right_start).max(0.));
+    right.y = right
+        .y
+        .clamp(right_start.min(right_end), right_end - right.height);
     [bottom, right]
+}
+
+/// Connect displaced badges along the ruler baseline with bounded square strokes.
+/// The first point is the true guide coordinate, never the displaced badge centre.
+fn badge_leaders(
+    plot: Rect,
+    pointer: Point<Pixels>,
+    badges: [Rect; 2],
+    scale: f32,
+) -> [Option<[(f32, f32); 3]>; 2] {
+    let snap = |value: Pixels| (f32::from(value) * scale).floor() / scale;
+    let (x, y) = (snap(pointer.x), snap(pointer.y));
+    let bottom = badges[0];
+    let right = badges[1];
+    let horizontal = (x < bottom.x || x > bottom.right()).then(|| {
+        let centre = bottom.x + bottom.width / 2.;
+        [
+            (x, plot.bottom() + 1.),
+            (centre, plot.bottom() + 1.),
+            (centre, bottom.y + BADGE_RADIUS),
+        ]
+    });
+    let vertical = (y < right.y || y > right.bottom()).then(|| {
+        let centre = right.y + right.height / 2.;
+        [
+            (plot.right() + 1., y),
+            (plot.right() + 1., centre),
+            (right.x + BADGE_RADIUS, centre),
+        ]
+    });
+    [horizontal, vertical]
+}
+
+/// Actual painted bounds, including square end caps. No polygon miter can extend them.
+fn leader_strokes(points: [(f32, f32); 3], width: f32) -> [Rect; 2] {
+    [0, 1].map(|index| {
+        let (a, b) = (points[index], points[index + 1]);
+        Rect {
+            x: a.0.min(b.0) - width / 2.,
+            y: a.1.min(b.1) - width / 2.,
+            width: (b.0 - a.0).abs() + width,
+            height: (b.1 - a.1).abs() + width,
+        }
+    })
 }
 
 fn badge_bounds(anchor: Point<Pixels>, panel: Size<Pixels>, width: f32, height: f32) -> Rect {
@@ -263,6 +412,54 @@ pub(crate) struct Readout {
 }
 
 impl Readout {
+    fn ruler(
+        plot: Rect,
+        extents: Extents,
+        schemes: [Option<axis::TickScheme>; 2],
+        pointer: Point<Pixels>,
+        labels: &dyn LabelMeasure,
+    ) -> Option<Self> {
+        let x = f32::from(pointer.x);
+        let y = f32::from(pointer.y);
+        if x < plot.x || x > plot.right() || y < plot.y || y > plot.bottom() {
+            return None;
+        }
+        let (time_fraction, frequency_fraction) = extents.orientation.fractions(
+            f64::from(x - plot.x) / f64::from(plot.width),
+            f64::from(y - plot.y) / f64::from(plot.height),
+        );
+        let (min, max) = extents.time.bounds(extents.seconds);
+        let kind = extents.time.kind();
+        let time = if kind == AxisKind::Samples {
+            let view = extents.time.view;
+            // Add the relative offset in integer space, even beyond 2^53.
+            let sample = view
+                .start
+                .saturating_add((time_fraction.clamp(0., 1.) * view.len as f64).floor() as u64)
+                .min(extents.time.total.saturating_sub(1));
+            labels.localize(&axis::TickScheme::sample_label(sample.into()), kind)
+        } else {
+            let raw = schemes[0]?.label(kind, min + time_fraction * (max - min), min, max);
+            if extents.orientation.vertical() {
+                VerticalLabels(labels).localize(&raw, kind)
+            } else {
+                labels.localize(&raw, kind)
+            }
+        };
+        let (low, high) = extents.displayed_hertz();
+        let frequency = labels.localize(
+            &schemes[1]?.label(
+                AxisKind::Frequency,
+                high - frequency_fraction * (high - low),
+                low,
+                high,
+            ),
+            AxisKind::Frequency,
+        );
+        Some(Readout { time, frequency })
+    }
+
+    #[cfg(test)]
     fn at(plot: Rect, pointer: Point<Pixels>, extents: Extents, scale: f32) -> Option<Self> {
         let x = f32::from(pointer.x);
         let y = f32::from(pointer.y);

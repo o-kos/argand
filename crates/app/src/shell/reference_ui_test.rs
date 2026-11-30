@@ -1,5 +1,7 @@
 use super::*;
+use crate::shell::plot::navigation_ui::ToggleOrientation;
 use crate::shell::replace_ui::tests::{open_window, wait_until, write_wave};
+use gpui_kit::Focusable;
 use gpui_kit::{TestAppContext, test::TestWindowExt};
 
 fn frame(cx: &mut gpui_kit::VisualTestContext) {
@@ -55,13 +57,17 @@ fn status_reference_edits_and_saves_without_changing_samples(cx: &mut TestAppCon
     let before = std::fs::read(&path).unwrap()[44..].to_vec();
     cx.update(|window, cx| {
         assert!(window.try_find("reference-frequency-control").is_none());
-        let file = window.find("file-information").bounds();
         let reference = window.find("reference-frequency").bounds();
-        let analysis = window.find("analysis-settings").bounds();
-        assert!(file.right() <= reference.left());
-        assert!(reference.right() <= analysis.left());
-        assert_eq!(file.top(), reference.top());
-        assert_eq!(reference.top(), analysis.top());
+        let plot = shell
+            .read(cx)
+            .plot_view()
+            .unwrap()
+            .read(cx)
+            .panel_bounds
+            .unwrap();
+        assert!(reference.left() >= plot.left());
+        assert!(reference.right() <= plot.right());
+        assert!(reference.top() < window.find("analysis-settings").bounds().top());
         window.click("reference-frequency", cx);
     });
     frame(cx);
@@ -79,6 +85,9 @@ fn status_reference_edits_and_saves_without_changing_samples(cx: &mut TestAppCon
     shell.read_with(cx, |shell, _| {
         assert_eq!(shell.editing().unwrap().reference(), 1_010_001.);
         assert!(shell.editing().unwrap().is_dirty());
+    });
+    shell.read_with(cx, |shell, cx| {
+        assert!(!shell.reference.hint.read(cx).is_open())
     });
     assert!(editor.read_with(cx, |editor, _| !editor.refused));
     cx.simulate_keystrokes("escape");
@@ -153,12 +162,12 @@ fn closing_reference_commits_outside_draft_but_escape_discards_it(cx: &mut TestA
         input.set_value("123 Hz", window, cx)
     });
     cx.simulate_mouse_down(
-        gpui_kit::point(px(650.), px(250.)),
+        gpui_kit::point(px(40.), px(300.)),
         MouseButton::Left,
         Default::default(),
     );
     cx.simulate_mouse_up(
-        gpui_kit::point(px(650.), px(250.)),
+        gpui_kit::point(px(40.), px(300.)),
         MouseButton::Left,
         Default::default(),
     );
@@ -224,6 +233,332 @@ fn edit_menu_opens_reference_and_uses_guarded_command_availability(cx: &mut Test
         assert!(!shell.command_availability().is_enabled::<EditReference>());
         assert!(!shell.reference.hint.read(cx).is_open());
     });
+}
+
+#[gpui_kit::test]
+fn recording_panel_commits_start_and_modes_keep_history_and_analysis(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.set_reference(12000., window, cx)
+    });
+    cx.update(|window, cx| window.click("reference-frequency", cx));
+    frame(cx);
+    let panel = editor(&shell, cx);
+    let input = panel.read_with(cx, |editor, _| editor.start_input.clone());
+    input.update_in(cx, |input, window, cx| {
+        let value = DateTime::Single("2026-11-23T23:59:59".parse().ok());
+        input.set_date_time(value, window, cx);
+        cx.emit(DatePickerEvent::Change(input.date_time()));
+    });
+    cx.simulate_keystrokes("enter");
+    frame(cx);
+    let (version, generation) = shell.read_with(cx, |shell, _| {
+        assert_eq!(
+            shell
+                .editing()
+                .unwrap()
+                .recording_start()
+                .unwrap()
+                .format(3),
+            "2026-11-23T23:59:59.000Z"
+        );
+        (
+            shell.editing().unwrap().version(),
+            shell
+                .file
+                .as_ref()
+                .unwrap()
+                .state
+                .analyst
+                .generation_for_test(),
+        )
+    });
+    shell.read_with(cx, |shell, cx| {
+        assert!(!shell.reference.hint.read(cx).is_open())
+    });
+    cx.update(|window, cx| window.click("reference-frequency", cx));
+    frame(cx);
+    let input = editor(&shell, cx).read_with(cx, |editor, _| editor.start_input.clone());
+    cx.update(|window, cx| window.click("time-absolute", cx));
+    frame(cx);
+    cx.update(|window, cx| window.click("frequency-relative", cx));
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.absolute_start().is_some());
+        assert_eq!(shell.session.frequency_mode, FrequencyMode::Baseband);
+        assert_eq!(shell.editing().unwrap().version(), version);
+        assert_eq!(
+            shell
+                .file
+                .as_ref()
+                .unwrap()
+                .state
+                .analyst
+                .generation_for_test(),
+            generation
+        );
+    });
+    input.update_in(cx, |input, window, cx| {
+        input.set_date_time(DateTime::Single(None), window, cx);
+        cx.emit(DatePickerEvent::Change(input.date_time()));
+    });
+    cx.simulate_keystrokes("enter");
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.editing().unwrap().recording_start(), None);
+        assert_eq!(shell.session.time_origin, TimeOrigin::Absolute);
+        assert!(shell.absolute_start().is_none());
+    });
+}
+
+#[gpui_kit::test]
+fn untouched_start_draft_preserves_precise_trim_origin_on_blur_and_escape(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    shell.update_in(cx, |shell, window, cx| {
+        let start = argand_core::RecordingTime::parse("2026-11-23T12:34:56.123Z");
+        shell.set_recording_start(start, window, cx);
+        let editing = shell.editing_mut().unwrap();
+        editing.delete(argand_core::SampleSpan::between(0, 1).unwrap());
+        editing.mark_saved();
+        shell.selection = argand_core::SampleSpan::between(10, 20);
+    });
+    let snapshot = |shell: &Shell| {
+        let editing = shell.editing().unwrap();
+        (
+            editing.recording_start(),
+            editing.version(),
+            editing.is_dirty(),
+            shell.selection,
+            shell
+                .file
+                .as_ref()
+                .unwrap()
+                .state
+                .analyst
+                .generation_for_test(),
+        )
+    };
+    let before = shell.read_with(cx, |shell, _| snapshot(shell));
+    assert_ne!(before.0.unwrap(), before.0.unwrap().rounded(3));
+    for escape in [false, true] {
+        cx.update(|window, cx| window.click("reference-frequency", cx));
+        frame(cx);
+        let input = editor(&shell, cx).read_with(cx, |editor, _| editor.start_input.clone());
+        input.update_in(cx, |input, window, cx| {
+            window.focus(&input.focus_handle(cx), cx)
+        });
+        frame(cx);
+        if escape {
+            cx.simulate_keystrokes("escape");
+        } else {
+            cx.simulate_click(gpui_kit::point(px(40.), px(300.)), Default::default());
+        }
+        frame(cx);
+        assert_eq!(shell.read_with(cx, |shell, _| snapshot(shell)), before);
+    }
+}
+
+#[gpui_kit::test]
+fn corner_button_is_centered_in_bottom_right_ruler_intersection(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    for minimap_size in [
+        crate::panels::MinimapSize::default(),
+        crate::panels::MinimapSize::Px(16.),
+    ] {
+        shell.update(cx, |shell, cx| {
+            shell.config.panels.minimap_size = minimap_size;
+            cx.notify();
+        });
+        for width in [800., 640.] {
+            cx.simulate_resize(gpui_kit::size(px(width), px(600.)));
+            for _ in 0..2 {
+                frame(cx);
+                cx.update(|window, cx| {
+                    let plot = shell.read(cx).plot_view().unwrap().read(cx);
+                    let geometry = plot.geometry.unwrap();
+                    let corner = geometry.reference_corner();
+                    let button = window.find("reference-frequency").bounds();
+                    assert_eq!(corner.left(), geometry.spectrum.right());
+                    assert_eq!(corner.top(), geometry.spectrum.bottom());
+                    assert_eq!(button.size, size(px(24.), px(24.)));
+                    let delta = button.center() - corner.center();
+                    assert!(f32::from(delta.x).abs() <= 1.);
+                    assert!(f32::from(delta.y).abs() <= 1.);
+                    assert!(button.left() >= corner.left() && button.right() <= corner.right());
+                    assert!(button.top() >= corner.top() && button.bottom() <= corner.bottom());
+                    assert!(!button.intersects(&geometry.minimap));
+                    if minimap_size == crate::panels::MinimapSize::Px(16.) {
+                        let actual = geometry
+                            .orientation
+                            .axes(geometry.minimap.size.width, geometry.minimap.size.height)
+                            .1;
+                        assert_eq!(
+                            actual,
+                            px(15.),
+                            "configured overview thickness remains16px including separator"
+                        );
+                        assert!(corner.size.width >= px(25.));
+                    }
+                    window.dispatch_action(Box::new(ToggleOrientation), cx);
+                });
+            }
+        }
+    }
+}
+
+fn scale_menu_row(
+    cx: &mut gpui_kit::VisualTestContext,
+    index: u64,
+    depth: usize,
+) -> gpui_kit::Point<Pixels> {
+    cx.update(|window, _| {
+        window
+            .find_all(gpui_kit::ElementId::Integer(index))
+            .into_iter()
+            .find(|row| {
+                row.path()
+                    .iter()
+                    .filter(|id| **id == gpui_kit::ElementId::Name("submenu".into()))
+                    .count()
+                    == depth
+            })
+            .unwrap()
+            .bounds()
+            .center()
+    })
+}
+
+#[gpui_kit::test]
+fn scale_menu_keycaps_keep_explicit_choices_idempotent(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.set_reference(12000., window, cx);
+        shell.set_recording_start(
+            argand_core::RecordingTime::parse("2026-11-24T00:00:00.123Z"),
+            window,
+            cx,
+        );
+    });
+    let version = shell.read_with(cx, |shell, _| shell.editing().unwrap().version());
+    for (branch, choice) in [(7, 1), (7, 1), (8, 0), (8, 0)] {
+        cx.simulate_keystrokes("f10 down down down right");
+        frame(cx);
+        let at = scale_menu_row(cx, branch, 1);
+        cx.simulate_click(at, Default::default());
+        frame(cx);
+        cx.update(|window, _| {
+            let keycaps = window
+                .find_all("command-shortcut")
+                .into_iter()
+                .filter(|row| {
+                    row.path()
+                        .iter()
+                        .filter(|id| **id == gpui_kit::ElementId::Name("submenu".into()))
+                        .count()
+                        == 2
+                })
+                .count();
+            assert_eq!(
+                keycaps, 1,
+                "only the unchecked available target exposes the toggle key"
+            );
+        });
+        let at = scale_menu_row(cx, choice, 2);
+        cx.simulate_click(at, Default::default());
+        frame(cx);
+        shell.read_with(cx, |shell, _| {
+            assert_eq!(shell.editing().unwrap().version(), version);
+            if branch == 7 {
+                assert_eq!(shell.session.time_origin, TimeOrigin::Absolute);
+            } else {
+                assert_eq!(shell.session.frequency_mode, FrequencyMode::Baseband);
+            }
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn metadata_fields_share_underlined_rows_and_reference_steps_keep_the_existing_contract(
+    cx: &mut TestAppContext,
+) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    cx.update(|window, cx| window.click("reference-frequency", cx));
+    frame(cx);
+    let number = editor(&shell, cx).read_with(cx, |editor, _| editor.number.clone());
+    cx.update(|window, cx| {
+        let frequency = window.find(("numeric-field", number.entity_id())).bounds();
+        let start = window.find("recording-start-input").bounds();
+        assert!(
+            frequency.left() > start.left(),
+            "controls size to their content"
+        );
+        assert_eq!(frequency.right(), start.right());
+        // The shared focus underline adds one pixel to the focused number.
+        assert!((frequency.size.height - start.size.height).abs() <= px(1.));
+        window.click("reference-up", cx);
+    });
+    frame(cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.editing().unwrap().reference()),
+        1.
+    );
+    cx.simulate_keystrokes("up");
+    frame(cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.editing().unwrap().reference()),
+        2.
+    );
+}
+
+#[gpui_kit::test]
+fn creation_default_is_clean_and_saved_clear_does_not_resurrect(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, dir, cx) = opened(cx);
+    let path = dir.join("capture.wav");
+    let expected = std::fs::metadata(&path)
+        .unwrap()
+        .created()
+        .ok()
+        .and_then(argand_core::RecordingTime::from_timestamp);
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.editing().unwrap().recording_start(), expected);
+        assert!(!shell.editing().unwrap().is_dirty());
+        assert_eq!(shell.editing().unwrap().file().meta.recording_start, None);
+    });
+    shell.update_in(cx, |shell, window, cx| {
+        // Also exercise clear deterministically on filesystems without birthtime.
+        if shell.editing().unwrap().recording_start().is_none() {
+            shell.set_recording_start(
+                argand_core::RecordingTime::parse("2026-11-23T12:00:00Z"),
+                window,
+                cx,
+            );
+        }
+        shell.set_recording_start(None, window, cx);
+    });
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-s"
+    } else {
+        "ctrl-s"
+    });
+    wait_until(cx, &shell, "clear save", |shell| {
+        shell.saving.is_none() && !shell.editing().unwrap().is_dirty()
+    });
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.editing().unwrap().recording_start(), None)
+    });
+    assert_eq!(
+        argand_io::open(&path, &argand_io::OpenHints::default())
+            .unwrap()
+            .meta()
+            .recording_start,
+        None
+    );
 }
 
 #[gpui_kit::test]
@@ -342,4 +677,182 @@ fn frequency_edit_hold_keeps_all_units_and_releases_after_commit_revert_or_new_d
         assert!(shell.frequency_hold.is_none());
     });
     frame(cx);
+}
+
+#[gpui_kit::test]
+fn reference_hint_follows_committed_metadata_and_history_in_both_modes(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    for mode in [FrequencyMode::Baseband, FrequencyMode::Physical] {
+        shell.update_in(cx, |shell, window, cx| {
+            shell.set_reference(0., window, cx);
+            shell.session.frequency_mode = mode;
+            shell.open_reference(window, cx);
+        });
+        frame(cx);
+        let unit = shell.read_with(cx, |shell, _| shell.frequency_unit());
+        let panel = editor(&shell, cx);
+        panel.update_in(cx, |panel, window, cx| {
+            panel
+                .input
+                .update(cx, |input, cx| input.set_value("12000 Hz", window, cx));
+        });
+        frame(cx);
+        assert_eq!(shell.read_with(cx, |shell, _| shell.frequency_unit()), unit);
+        cx.simulate_keystrokes("enter");
+        frame(cx);
+        cx.simulate_keystrokes("escape");
+        frame(cx);
+        for (action, expected) in [(None, 12000.), (Some(false), 0.), (Some(true), 12000.)] {
+            if let Some(redo) = action {
+                cx.update(|window, cx| {
+                    let action: Box<dyn gpui_kit::Action> = if redo {
+                        Box::new(editing_ui::Redo)
+                    } else {
+                        Box::new(editing_ui::Undo)
+                    };
+                    window.dispatch_action(action, cx);
+                });
+                frame(cx);
+            }
+            shell.read_with(cx, |shell, cx| {
+                assert_eq!(
+                    shell
+                        .file
+                        .as_ref()
+                        .unwrap()
+                        .state
+                        .document
+                        .meta()
+                        .unwrap()
+                        .center_freq,
+                    0.
+                );
+                assert_eq!(
+                    shell.plot_snapshot(cx).unwrap().reference_frequency,
+                    expected
+                );
+                assert_eq!(shell.session.frequency_mode, mode);
+                let plot = shell.plot_view().unwrap().read(cx);
+                let hint = plot.geometry.unwrap().unit_hints[1].unwrap();
+                if mode == FrequencyMode::Physical && expected != 0. {
+                    assert_eq!(hint.text, "Reference frequency");
+                    assert_eq!(hint.reference, Some((expected, shell.frequency_unit())));
+                } else {
+                    assert_eq!(hint.text, "Frequency scale");
+                    assert!(hint.reference.is_none());
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn corner_modes_follow_screen_axes_in_every_state() {
+    for frequency in [false, true] {
+        for time in [false, true] {
+            let horizontal = CornerModes::new(frequency, time, false);
+            assert_eq!(horizontal.vertical, frequency);
+            assert_eq!(horizontal.horizontal, time);
+            let vertical = CornerModes::new(frequency, time, true);
+            assert_eq!(vertical.vertical, time);
+            assert_eq!(vertical.horizontal, frequency);
+        }
+    }
+    assert_eq!(
+        CornerModes::new(true, false, false).description(),
+        "Vertical: Absolute. Horizontal: Relative"
+    );
+}
+
+#[gpui_kit::test]
+fn zero_reference_disables_absolute_dispatch_and_restores_saved_frequency_preference(
+    cx: &mut TestAppContext,
+) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    for reference in [12000., 0., 24000.] {
+        shell.update_in(cx, |shell, window, cx| {
+            shell.set_reference(reference, window, cx)
+        });
+        frame(cx);
+        shell.read_with(cx, |shell, _| {
+            let available = shell.command_availability();
+            assert_eq!(
+                available.is_enabled::<plot::navigation_ui::PhysicalFrequency>(),
+                reference != 0.
+            );
+            assert_eq!(
+                available.is_enabled::<plot::navigation_ui::ToggleFrequencyMode>(),
+                reference != 0.
+            );
+            assert_eq!(
+                shell.effective_frequency_mode(),
+                if reference == 0. {
+                    FrequencyMode::Baseband
+                } else {
+                    FrequencyMode::Physical
+                }
+            );
+            assert_eq!(shell.session.frequency_mode, FrequencyMode::Physical);
+        });
+        if reference == 0. {
+            cx.update(|window, cx| {
+                window.dispatch_action(Box::new(plot::navigation_ui::ToggleFrequencyMode), cx)
+            });
+            cx.update(|window, cx| {
+                window.dispatch_action(Box::new(plot::navigation_ui::PhysicalFrequency), cx)
+            });
+            frame(cx);
+            shell.read_with(cx, |shell, _| {
+                assert_eq!(shell.effective_frequency_mode(), FrequencyMode::Baseband);
+                assert_eq!(shell.session.frequency_mode, FrequencyMode::Physical);
+            });
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn format_commands_follow_effective_absolute_time_without_changing_hidden_preference(
+    cx: &mut TestAppContext,
+) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.set_recording_start(
+            argand_core::RecordingTime::parse("2026-11-23T00:00:00Z"),
+            window,
+            cx,
+        );
+        shell.set_time_ruler(Mode::Seconds, cx);
+        shell.set_time_origin(TimeOrigin::Absolute, cx);
+    });
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        let commands = shell.command_availability();
+        assert!(!commands.is_enabled::<plot::navigation_ui::ClockRuler>());
+        assert!(!commands.is_enabled::<plot::navigation_ui::SecondsRuler>());
+        assert!(!commands.is_enabled::<plot::navigation_ui::SamplesRuler>());
+    });
+    cx.update(|window, cx| window.dispatch_action(Box::new(plot::navigation_ui::SamplesRuler), cx));
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.session.time_ruler, Mode::Seconds)
+    });
+    shell.update_in(cx, |shell, window, cx| {
+        shell.set_recording_start(None, window, cx)
+    });
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        let commands = shell.command_availability();
+        assert!(commands.is_enabled::<plot::navigation_ui::ClockRuler>());
+        assert!(commands.is_enabled::<plot::navigation_ui::SecondsRuler>());
+        assert!(commands.is_enabled::<plot::navigation_ui::SamplesRuler>());
+        assert_eq!(shell.session.time_origin, TimeOrigin::Absolute);
+    });
+    cx.update(|window, cx| window.dispatch_action(Box::new(plot::navigation_ui::SamplesRuler), cx));
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.session.time_ruler, Mode::Samples)
+    });
 }

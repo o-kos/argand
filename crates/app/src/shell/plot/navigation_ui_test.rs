@@ -176,7 +176,7 @@ fn frequency_ruler_and_shift_gestures_use_the_frequency_axis() {
     let ruler = point(px(120.), px(75.));
     assert_eq!(
         geometry.cursor(Some(ruler), false, None, true),
-        gpui_kit::CursorStyle::Crosshair
+        gpui_kit::CursorStyle::Arrow
     );
     let delta = point(px(0.), px(40.));
     assert!(
@@ -243,6 +243,8 @@ fn unit_captions_keep_arrow_cursor_and_do_not_start_dragging() {
             text: "Time in seconds",
             units: "s",
             per_pixel: 1.,
+            recording_start: None,
+            reference: None,
         });
         let position = bounds.origin + point(px(2.), px(2.));
         let viewport = Some((
@@ -328,11 +330,11 @@ fn vertical_rulers_and_minimap_use_time_down_and_frequency_right() {
     );
     assert_eq!(
         geometry.cursor(Some(point(px(175.), px(60.))), false, viewport, true),
-        gpui_kit::CursorStyle::Crosshair
+        gpui_kit::CursorStyle::Arrow
     );
     assert_eq!(
         geometry.cursor(Some(point(px(75.), px(220.))), false, viewport, true),
-        gpui_kit::CursorStyle::Crosshair
+        gpui_kit::CursorStyle::Arrow
     );
 }
 

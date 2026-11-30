@@ -348,17 +348,10 @@ impl Render for NumericEditor {
         let width =
             settings_ui::editor::number_width(presentation.read(cx).value().as_ref(), window, cx)
                 .min(available);
-        div()
+        let field = div()
             .flex()
             .items_center()
             .gap_1()
-            .key_context("NumericEditor")
-            .on_action(cx.listener(|editor, _: &Increase, window, cx| {
-                editor.step(StepAction::Increment, window, cx);
-            }))
-            .on_action(cx.listener(|editor, _: &Decrease, window, cx| {
-                editor.step(StepAction::Decrement, window, cx);
-            }))
             .child(self.button(self.config.down, IconName::Minus, StepAction::Decrement, cx))
             .child(settings_ui::editor::number_control(
                 &self.input,
@@ -369,6 +362,18 @@ impl Render for NumericEditor {
                 cx,
             ))
             .child(self.button(self.config.up, IconName::Plus, StepAction::Increment, cx))
+            .into_any_element();
+        div()
+            .id(("numeric-field", cx.entity_id()))
+            .map(gpui_kit::TestSupportExt::test_support)
+            .key_context("NumericEditor")
+            .on_action(cx.listener(|editor, _: &Increase, window, cx| {
+                editor.step(StepAction::Increment, window, cx);
+            }))
+            .on_action(cx.listener(|editor, _: &Decrease, window, cx| {
+                editor.step(StepAction::Decrement, window, cx);
+            }))
+            .child(field)
     }
 }
 

@@ -223,7 +223,7 @@ impl Shell {
                     commands,
                 ))
                 .item(action_row(
-                    "Reference frequency…",
+                    "Recording metadata…",
                     EditReference,
                     false,
                     focus.clone(),
@@ -265,6 +265,17 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Entity<PopupMenu> {
         let scale = self.time_scale_menu(focus.clone(), window, cx);
+        let physical = self.effective_frequency_mode()
+            == crate::navigation::time_ruler::FrequencyMode::Physical;
+        let commands = self.command_availability();
+        let frequency = PopupMenu::build(window, cx, |menu, _, _| {
+            super::plot::navigation_ui::frequency_scale_items(
+                menu.action_context(focus.clone()),
+                focus.clone(),
+                physical,
+                commands,
+            )
+        });
         let theme = self.theme_menu(focus.clone(), window, cx);
         let commands = self.command_availability();
         let show_grid = self.session.show_grid;
@@ -311,10 +322,11 @@ impl Shell {
                 ))
                 .item(PopupMenuItem::separator())
                 .item(if document {
-                    PopupMenuItem::submenu("Time scale format", scale)
+                    PopupMenuItem::submenu("Time scale", scale)
                 } else {
-                    PopupMenuItem::new("Time scale format").disabled(true)
+                    PopupMenuItem::new("Time scale").disabled(true)
                 })
+                .item(PopupMenuItem::submenu("Frequency scale", frequency))
                 .item(PopupMenuItem::submenu("Theme", theme))
                 .item(PopupMenuItem::separator())
                 .item(action_row(
@@ -371,30 +383,36 @@ impl Shell {
     ) -> Entity<PopupMenu> {
         let commands = self.command_availability();
         let ruler = self.session.time_ruler;
+        let absolute = self.absolute_start().is_some();
         PopupMenu::build(window, cx, move |menu, _, _| {
             use crate::navigation::time_ruler::Mode;
-            menu.action_context(focus.clone())
-                .item(action_row(
-                    "Hours, minutes, seconds (hms)",
-                    ClockRuler,
-                    ruler == Mode::Clock,
-                    focus.clone(),
-                    commands,
-                ))
-                .item(action_row(
-                    "Seconds",
-                    SecondsRuler,
-                    ruler == Mode::Seconds,
-                    focus.clone(),
-                    commands,
-                ))
-                .item(action_row(
-                    "Sample numbers",
-                    SamplesRuler,
-                    ruler == Mode::Samples,
-                    focus.clone(),
-                    commands,
-                ))
+            super::plot::navigation_ui::time_origin_items(
+                menu.action_context(focus.clone()),
+                focus.clone(),
+                absolute,
+                commands,
+            )
+            .item(action_row(
+                "Hours, minutes, seconds (hms)",
+                ClockRuler,
+                ruler == Mode::Clock,
+                focus.clone(),
+                commands,
+            ))
+            .item(action_row(
+                "Seconds",
+                SecondsRuler,
+                ruler == Mode::Seconds,
+                focus.clone(),
+                commands,
+            ))
+            .item(action_row(
+                "Sample numbers",
+                SamplesRuler,
+                ruler == Mode::Samples,
+                focus.clone(),
+                commands,
+            ))
         })
     }
 
@@ -1003,7 +1021,7 @@ fn edit_action_row<A: command::Command>(
     command_row(label, action, checked, focus, Some("Plot"), commands)
 }
 
-fn command_row<A: command::Command>(
+pub(in crate::shell) fn command_row<A: command::Command>(
     label: &str,
     action: A,
     checked: bool,
@@ -1011,15 +1029,38 @@ fn command_row<A: command::Command>(
     shortcut_context: Option<&'static str>,
     commands: command::Availability,
 ) -> PopupMenuItem {
+    let shortcut = Some(action.boxed_clone());
+    command_row_with_shortcut(
+        label,
+        action,
+        checked,
+        focus,
+        shortcut_context,
+        commands,
+        shortcut,
+    )
+}
+
+/// Display a separately chosen binding while dispatching the row's direct action.
+pub(in crate::shell) fn command_row_with_shortcut<A: command::Command>(
+    label: &str,
+    action: A,
+    checked: bool,
+    focus: FocusHandle,
+    shortcut_context: Option<&'static str>,
+    commands: command::Availability,
+    shortcut: Option<Box<dyn Action>>,
+) -> PopupMenuItem {
     let label = label.to_owned();
-    let shortcut = action.boxed_clone();
     commands.item(
         action,
         PopupMenuItem::element(move |window, cx| {
-            let key = match shortcut_context {
-                Some(context) => Kbd::binding_for_action(shortcut.as_ref(), Some(context), window),
-                None => Kbd::binding_for_action_in(shortcut.as_ref(), &focus, window),
-            };
+            let key = shortcut
+                .as_deref()
+                .and_then(|shortcut| match shortcut_context {
+                    Some(context) => Kbd::binding_for_action(shortcut, Some(context), window),
+                    None => Kbd::binding_for_action_in(shortcut, &focus, window),
+                });
             div()
                 .flex()
                 .w_full()
@@ -1034,7 +1075,14 @@ fn command_row<A: command::Command>(
                         .text_ellipsis_middle()
                         .child(label.clone()),
                 )
-                .when_some(key, |row, key| row.child(shortcuts::keycap(key, cx)))
+                .when_some(key, |row, key| {
+                    row.child(
+                        div()
+                            .id("command-shortcut")
+                            .map(gpui_kit::TestSupportExt::test_support)
+                            .child(shortcuts::keycap(key, cx)),
+                    )
+                })
         })
         .checked(checked),
     )

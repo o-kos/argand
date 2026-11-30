@@ -4,6 +4,7 @@ const RATE: f64 = 1_000.;
 
 fn scale(mode: Mode) -> Scale {
     Scale {
+        start: None,
         frequency_offset: 0.,
         mode,
         rate: RATE,
@@ -152,6 +153,7 @@ fn a_locale_with_a_comma_reads_its_own_numbers() {
 #[test]
 fn indexes_stand_in_where_seconds_cannot_tell_samples_apart() {
     let scale = Scale {
+        start: None,
         rate: 1e15,
         total: 1 << 54,
         ..scale(Mode::Clock)
@@ -204,6 +206,7 @@ fn band_texts_read_back_as_the_same_band() {
 fn indexes_beyond_f64_stay_exact_and_inside_the_capture() {
     let total = (1_u64 << 53) + 3;
     let scale = Scale {
+        start: None,
         total,
         ..scale(Mode::Samples)
     };
@@ -284,6 +287,7 @@ fn frequency_display_offset_roundtrips_edges_without_shifting_width_or_bins() {
 #[test]
 fn edges_and_width_share_the_common_unit_with_matching_input_and_steps() {
     let scale = Scale {
+        start: None,
         unit: "MHz",
         divisor: 1e6,
         decimals: 5,
@@ -328,6 +332,7 @@ fn edges_and_width_share_the_common_unit_with_matching_input_and_steps() {
 #[test]
 fn width_uses_common_unit_and_preserves_resolution() {
     let scale = Scale {
+        start: None,
         unit: "MHz",
         divisor: 1e6,
         decimals: 9,
@@ -356,6 +361,7 @@ fn width_uses_common_unit_and_preserves_resolution() {
 #[test]
 fn a_width_draft_keeps_its_unit_when_reading_it_crosses_a_unit_boundary() {
     let scale = Scale {
+        start: None,
         band: (-10e6, 10e6),
         ..scale(Mode::Seconds)
     };
@@ -373,5 +379,85 @@ fn a_width_draft_keeps_its_unit_when_reading_it_crosses_a_unit_boundary() {
             scale.band_step_in(&en(), read, Field::BandWidth, &step_text, 1),
             Some(band(0., expected_width))
         );
+    }
+}
+
+#[test]
+fn absolute_endpoints_use_localized_milliseconds_and_inverse_entry() {
+    let scale = Scale {
+        start: argand_core::RecordingTime::parse("2026-11-23T23:59:59.999Z"),
+        rate: 1_000_000.,
+        total: 10_000_000,
+        ..scale(Mode::Clock)
+    };
+    let selected = span(1001, 2003);
+    let texts = scale.time_texts(selected);
+    assert_eq!(texts[0], "2026-11-24 00:00:00.000Z");
+    assert_eq!(texts[1], "2026-11-24 00:00:00.001Z");
+    for (locale, fraction) in [("en-US", "."), ("ru-RU", ",")] {
+        let numbers = Numbers::new(locale);
+        let text = format!("2026-11-24 00:00:00{fraction}002Z");
+        assert_eq!(
+            scale.time_in(&numbers, selected, Field::TimeEnd, &text),
+            Some(span(1001, 3000))
+        );
+        let text = format!("2026-11-24 00:00:00{fraction}001Z");
+        assert_eq!(
+            scale.time_step_in(&numbers, selected, Field::TimeEnd, &text, 1),
+            Some(span(1001, 3003))
+        );
+    }
+}
+
+#[test]
+fn absolute_steps_use_milliseconds_and_relative_duration_units() {
+    for mode in [Mode::Clock, Mode::Seconds, Mode::Samples] {
+        let scale = Scale {
+            start: argand_core::RecordingTime::parse("2026-11-23T23:59:59.999Z"),
+            rate: 1_000_000.,
+            total: 10_000_000,
+            ..scale(mode)
+        };
+        let selected = span(1001, 10003);
+        for (field, text) in Field::TIME.into_iter().zip(scale.time_texts(selected)) {
+            let delta = if mode == Mode::Samples && field == Field::TimeLength {
+                1
+            } else {
+                1000
+            };
+            let expected = match field {
+                Field::TimeStart => span(1001 + delta, 10003),
+                _ => span(1001, 10003 + delta),
+            };
+            assert_eq!(
+                scale.time_step_in(&en(), selected, field, &text, 1),
+                Some(expected),
+                "{mode:?} {field:?} {text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn changed_canonical_utc_drafts_step_their_fraction_in_comma_locales() {
+    let scale = Scale {
+        start: argand_core::RecordingTime::parse("2026-11-23T23:59:59.999Z"),
+        rate: 1_000_000.,
+        total: 2_000_000,
+        ..scale(Mode::Clock)
+    };
+    let selected = span(1001, 10003);
+    for locale in ["ru-RU", "de-DE"] {
+        let numbers = Numbers::new(locale);
+        for text in ["2026-11-24 00:00:00.001Z", "2026-11-24 00:00:00,001Z"] {
+            let parsed = scale
+                .time_in(&numbers, selected, Field::TimeEnd, text)
+                .unwrap();
+            assert_eq!(parsed, span(1001, 2000));
+            assert_eq!(
+                scale.time_step_in(&numbers, parsed, Field::TimeEnd, text, 1),
+                Some(span(1001, 3000))
+            );
+        }
     }
 }

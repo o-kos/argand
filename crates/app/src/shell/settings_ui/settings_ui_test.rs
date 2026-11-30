@@ -62,12 +62,14 @@ fn failed_analysis_suspends_the_retained_range_action() {
         SignalMeta {
             sample_rate: 24_000.0,
             center_freq: 0.0,
+            recording_start: None,
             sample_type: SampleType::new(Domain::Iq, SampleFormat::I16),
             len_samples: 48_000,
             container: "raw",
             divisor: 32_768.0,
             source: PathBuf::from("test.iqw"),
-        },
+        }
+        .into(),
         FileInfo::default(),
     ));
     document.apply(Update::Ready {
@@ -112,4 +114,54 @@ fn corrected_range_action_restores_full_scale_only_when_current() {
         Some(DynamicRange::Default)
     );
     assert_eq!(next_range_action(None, corrected, range, false), None);
+}
+
+struct LevelLane(String);
+
+impl Render for LevelLane {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use gpui_kit::test::TestSupportExt;
+        div()
+            .flex()
+            .child(
+                cursor_level(self.0.clone(), window, cx)
+                    .test_support()
+                    .id("level-observed"),
+            )
+            .child(div().id("neighbor").child("Context").test_support())
+    }
+}
+
+#[gpui_kit::test]
+fn dbfs_lane_keeps_its_real_bounds_when_level_text_changes(cx: &mut gpui_kit::TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    use gpui_kit::test::TestWindowExt;
+    cx.update(gpui_kit::component::init);
+    let (view, cx) = cx.add_window_view(|_, _| LevelLane("—".into()));
+    let mut before = None;
+    for value in [
+        "—",
+        "0.0 dBFS",
+        "-9.9 dBFS",
+        "-123.4 dBFS",
+        "-999.9 dBFS",
+        "-1234567890.0 dBFS",
+    ] {
+        view.update(cx, |view, cx| {
+            view.0 = crate::numbers::text(value);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let bounds = cx.update(|window, cx| {
+            window.render_frame(cx);
+            (
+                window.find("level-observed").bounds(),
+                window.find("neighbor").bounds(),
+            )
+        });
+        if let Some(before) = before {
+            assert_eq!(bounds, before);
+        }
+        before = Some(bounds);
+    }
 }

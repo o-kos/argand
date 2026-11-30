@@ -17,6 +17,7 @@ use gpui_kit::EventEmitter;
 pub(in crate::shell) struct PlotSnapshot {
     /// Shell also refreshes navigation in the capture phase of a new press.
     pub extents: axes::Extents,
+    pub reference_frequency: f64,
     pub texture: Option<Arc<RenderImage>>,
     pub deep: Option<Arc<crate::shell::plot::plot_ui::DeepPreview>>,
     pub backdrop: Option<backdrop::Backdrop>,
@@ -30,6 +31,7 @@ pub(in crate::shell) struct PlotSnapshot {
     pub show_grid: bool,
     pub tooltips_allowed: bool,
     pub show_scale_ui: bool,
+    pub frequency_mode: crate::navigation::time_ruler::FrequencyMode,
     /// The mouse position counts only while this holds, since it goes stale once the pointer leaves.
     pub pointer_in_window: bool,
     /// The selection as fractions of the visible picture, where any of it shows.
@@ -104,6 +106,7 @@ pub(in crate::shell) enum FrequencyIntent {
 pub(in crate::shell) struct PlotView {
     pub(in crate::shell) focus: FocusHandle,
     pub(in crate::shell) snapshot: Option<PlotSnapshot>,
+    pub(in crate::shell) ruler_text_owner: Option<gpui_kit::WeakEntity<Shell>>,
     pub(in crate::shell) pointer: Option<gpui_kit::Point<Pixels>>,
     pub(in crate::shell) pan: Option<Pan>,
     pub(in crate::shell) frequency_pan: Option<PanAnchor<crate::navigation::frequency::View>>,
@@ -142,6 +145,7 @@ impl PlotView {
         Self {
             focus,
             snapshot: None,
+            ruler_text_owner: None,
             pointer: None,
             pan: None,
             frequency_pan: None,
@@ -434,6 +438,7 @@ impl Render for PlotView {
             .child(self.surface(&snapshot, cx))
             .children(self.spectrum_context_menu(&snapshot, cx))
             .children(self.time_context_menu(&snapshot, cx))
+            .children(self.frequency_context_menu(&snapshot, cx))
             .children(
                 self.panel_bounds
                     .and_then(|bounds| self.unit_hint(1, bounds.origin, cx)),

@@ -33,6 +33,11 @@ File opening starts after an intervening GUI frame; ruler boundaries appear befo
 
 A replaced spectrogram texture is retired after an intervening redraw, using two `on_next_frame` callbacks. The backend can destroy a released texture immediately while the preceding GPU frame still samples it -- observed on Blade, and assumed until wgpu retirement is verified; the intervening draw waits for that frame. Never replace this with an immediate `drop_image`, and always name the current window when releasing the image.
 
+Rotated ruler text uses the same platform text-system instance and the window's current shaped `LineLayout`, retaining fallback glyph IDs and positions. A CPU-only app adapter accepts bounded one-channel masks, composes source-over coverage, rotates pixels and anchors −90° and produces straight BGRA. Shell alone owns its window-local images. The complete next batch is admitted before creating any RenderImage: at most 256 unique lines, 1 MiB active image bytes and 4 MiB active plus stale plus pending retirement bytes. CPU glyph coverage and composed ink are separately capped at 262144 pixels per line; the accumulated candidate coverage is bounded by the active image budget. Unsupported formats or oversized batches are diagnosed and never published as partially matching batches.
+
+Reuse requires the exact current shaping layout identity, text, baseline, device scale, color and platform dilation. Cursor and static ruler lines share this budget with per-line color/dilation. Canvas prepaint synchronously asks Shell for the current frame request after Shell render releases its entity borrow. It returns exact matching immutable entries without notifications, so continuous pointer motion does not wait for a deferred publication. Under backpressure, a partial view may paint only exact matching static lines, never old cursor content. A replaced batch and all its captured partial views are invalidated before retirement, so captured plot snapshots cannot paint it again. Label-only retirement uses two callbacks on the originating window, includes pending bytes until release and refreshes for admission retry. It bypasses spectral snapshot clearing and analysis intents. Device placement is one image pixel per device pixel. The image path omits native text-shader contrast/gamma correction, and its placement phase differs from native glyph painting. The owner rejected the resulting readability. This remains an unresolved rendering limitation in the owner-deferred #273 investigation outside this change; no guessed gamma correction or independent font loader is used.
+
+
 Progressive Max reduction retains linear row amplitudes until time-column reduction; Mean retains its existing dB arithmetic. The refinement cache refreshes changed columns and their empty followers, invalidates colours when shading changes, and still publishes owned whole snapshots. FFT scratch belongs to each partial accumulator and is reused across its frames.
 
 ## FFT execution policy (#67)
@@ -78,6 +83,8 @@ bounds retain a one-device-pixel minimum visible width. The minimap has no grid.
 An outside click invokes the same one-division pan as Left/Right; Ctrl+click invokes
 five divisions. Inside clicks, including double-clicks, only arm dragging. An outside double-click
 centres at the pointer. Dragging uses full-capture coordinates. When the time view
-can pan, the viewport and time ruler use an open-hand cursor; active drags use a
-closed hand. The frequency ruler uses an open hand when its viewport can pan, and a closed hand during a drag. Wheel gestures belong to the spectrum and both rulers; the minimap does not take wheel navigation. Pointer
+can pan, the minimap viewport uses an open-hand cursor. Idle rulers retain Arrow,
+including held Space and selection-edge hover. Active pans use ClosedHand, fresh
+ruler selections use the screen-axis resize cursor, and grabbed boundaries retain
+their relevant resize cursor. Wheel gestures belong to the spectrum and both rulers; the minimap does not take wheel navigation. Pointer
 time over the minimap uses full-capture coordinates.

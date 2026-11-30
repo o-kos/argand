@@ -310,6 +310,11 @@ impl Document {
         self.file_info.stamp
     }
 
+    /// Creation timestamp captured from the stable opened source.
+    pub fn created(&self) -> Option<argand_core::RecordingTime> {
+        self.file_info.created
+    }
+
     /// How the file's reader maps read values back to stored ones, as `value * factor + offset`.
     pub fn sample_units(&self) -> Option<(f64, f64)> {
         self.file_info.sample_units
@@ -422,7 +427,7 @@ impl Document {
             Update::Opened(meta, info) => {
                 self.file_info = info;
                 self.requested_range = Some(argand_core::SampleRange::new(0, meta.len_samples));
-                self.meta = Some(meta);
+                self.meta = Some(*meta);
                 // Nothing has been asked for yet; the window builds the first
                 // request from the length this update just brought.
                 self.status = Status::Analyzing { done: 0, total: 0 };
@@ -492,6 +497,12 @@ impl Document {
                 (label.to_owned(), field.hint.value)
             })
             .collect::<Vec<_>>();
+        if let Some(start) = meta.recording_start {
+            rows.push((
+                "Recording start UTC".into(),
+                crate::numbers::current().utc(start, 3),
+            ));
+        }
         rows.push((
             "Total samples".into(),
             group_integer(&meta.len_samples.to_string()),

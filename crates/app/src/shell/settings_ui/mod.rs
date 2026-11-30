@@ -2,11 +2,54 @@
 
 use super::property_advice::color as advice_color;
 use super::*;
+use crate::navigation::time_ruler::FrequencyMode;
 use crate::settings::{DisplayedRange, RangeState};
 use argand_dsp::DynamicRange;
 use gpui_kit::AnyElement;
 use gpui_kit::component::Disableable;
+use gpui_kit::component::Icon;
+use gpui_kit::component::Selectable;
 pub(super) mod editor;
+
+/// A stable compact lane, independent of the current level or placeholder.
+fn cursor_level(
+    level: String,
+    window: &Window,
+    cx: &gpui_kit::App,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let style = gpui_kit::TextStyle {
+        font_family: cx.theme().font_family.clone(),
+        ..Default::default()
+    };
+    let text = window.text_system();
+    let width = (0..10)
+        .map(|digit| {
+            let sample = crate::numbers::text(&format!("-{digit}{digit}{digit}.{digit} dBFS"));
+            text.shape_line(
+                sample.clone().into(),
+                window.rem_size() * 0.75,
+                &[style.to_run(sample.len())],
+                None,
+            )
+            .width
+        })
+        .fold(px(0.), |a, b| a.max(b))
+        .ceil();
+    div()
+        .id("cursor-level")
+        .border_l_1()
+        .border_color(cx.theme().border)
+        .px_2()
+        .w(width + window.rem_size() + px(1.))
+        .flex_shrink_0()
+        .font_family(cx.theme().font_family.clone())
+        .text_xs()
+        .text_right()
+        .overflow_hidden()
+        .text_ellipsis()
+        .whitespace_nowrap()
+        .child(level)
+}
 
 fn low_signal_level_hint(db: f32) -> String {
     format!(
@@ -41,63 +84,17 @@ struct RangePresentation {
     next_action: Option<DynamicRange>,
 }
 
-/// The text colours a status control paints. The toolkit gives a custom
-/// variant one foreground for every pointer state, so the two colours a
-/// control passes through are its resting one and that single state colour.
-#[derive(Clone, Copy)]
-struct ControlForegrounds {
-    normal: gpui_kit::Hsla,
-    active: gpui_kit::Hsla,
-}
-
-impl ControlForegrounds {
-    fn between(normal: gpui_kit::Hsla, hovered: gpui_kit::Hsla) -> Self {
-        Self {
-            normal,
-            active: normal.mix(hovered, 0.5),
-        }
-    }
-
-    fn button_style(self, cx: &gpui_kit::App) -> ButtonCustomVariant {
-        ButtonCustomVariant::new(cx)
-            .foreground(self.active)
-            .hover(cx.theme().secondary_hover)
-            .active(cx.theme().secondary_active)
-    }
-
-    /// The text of a control, which follows the pointer through its group.
-    fn text(self, group: &'static str) -> gpui_kit::Div {
-        div()
-            .text_xs()
-            .text_color(self.normal)
-            .group_hover(group, |style| style.text_color(self.active))
-    }
-}
-
-/// Shared typography, pointer ink and geometry for status summary buttons.
-pub(super) fn status_control(
-    id: &'static str,
-    group: &'static str,
-    text: String,
-    lit: bool,
-    cx: &gpui_kit::App,
-) -> Button {
-    let foregrounds =
-        ControlForegrounds::between(cx.theme().muted_foreground, cx.theme().foreground);
+/// Standard compact status summary, sharing About's muted resting ink.
+fn status_control(id: &'static str, text: String, lit: bool, cx: &gpui_kit::App) -> Button {
     Button::new(id)
         .tab_stop(false)
-        .group(group)
-        .custom(foregrounds.button_style(cx))
-        .small()
+        .ghost()
+        .xsmall()
         .h_5()
         .px_2()
-        .when(lit, |button| button.bg(cx.theme().secondary_hover))
-        .child(
-            foregrounds
-                .text(group)
-                .when(lit, |text| text.text_color(foregrounds.active))
-                .child(text),
-        )
+        .text_color(cx.theme().muted_foreground)
+        .open(lit)
+        .label(text)
 }
 
 /// Property editors anchored in the status bar.
@@ -117,10 +114,6 @@ impl From<StatusPanel> for hints::Panel {
         }
     }
 }
-
-/// The hover group each status control publishes for its own text.
-const SUMMARY_HOVER: &str = "analysis-summary-hover";
-const RANGE_HOVER: &str = "analysis-range-hover";
 
 fn document_range_presentation(
     document: &Document,
@@ -281,42 +274,66 @@ impl Shell {
         text: String,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (id, group, popover, focus) = match panel {
+        let (id, popover, focus) = match panel {
             StatusPanel::File => (
                 "file-information",
-                "file-summary-hover",
                 "file-information-hint",
                 "file-summary-keeps-focus",
             ),
             StatusPanel::Reference => (
                 "reference-frequency",
-                "reference-summary-hover",
                 "reference-frequency-hint",
                 "reference-summary-keeps-focus",
             ),
             StatusPanel::Analysis => (
                 "analysis-settings",
-                SUMMARY_HOVER,
                 "analysis-hint",
                 "fft-summary-keeps-focus",
             ),
         };
         let hint = self.information_hint(panel.into());
         let lit = self.information_panel == Some(panel.into()) && hint.read(cx).is_open();
-        let mut button = status_control(id, group, text, lit, cx)
-            .tab_stop(panel == StatusPanel::Reference)
-            .when(panel == StatusPanel::Reference, |button| {
-                button.accessibility_label("Reference frequency")
-            })
-            .disabled(!self.status_panel_available(panel));
+        let available = self.status_panel_available(panel);
+        let mut button = if panel == StatusPanel::Reference {
+            let modes = self.corner_modes();
+            Button::new(id)
+                .ghost()
+                .xsmall()
+                .size(px(24.))
+                .p_0()
+                .when(available && !lit, |button| {
+                    button.text_color(cx.theme().muted_foreground)
+                })
+                .icon(Icon::new(gpui_kit::assets::IconName::SlidersHorizontal).size(px(16.)))
+                .accessibility_label(format!("Recording metadata. {}", modes.description()))
+                .open(lit)
+        } else {
+            status_control(id, text, lit, cx)
+        }
+        .tab_stop(panel == StatusPanel::Reference)
+        .disabled(!available);
         if self.external_tooltips_allowed(cx) {
+            let modes = (
+                self.effective_frequency_mode() == FrequencyMode::Physical,
+                self.absolute_start().is_some(),
+            );
             button
                 .interactivity()
-                .tooltip(move |_, cx| status_panel_tooltip(panel, cx));
+                .tooltip(move |_, cx| status_panel_tooltip(panel, modes, cx));
         }
         super::app_menu_ui::keeps_focus(
             focus,
-            hints::pinned(popover, &hint, button, gpui_kit::Anchor::BottomLeft, cx),
+            hints::pinned(
+                popover,
+                &hint,
+                button,
+                if panel == StatusPanel::Reference {
+                    gpui_kit::Anchor::BottomRight
+                } else {
+                    gpui_kit::Anchor::BottomLeft
+                },
+                cx,
+            ),
         )
         .into_any_element()
     }
@@ -478,6 +495,7 @@ impl Shell {
     pub(super) fn status_bar(
         &self,
         corners: Corners<Pixels>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let has_file = self.file.is_some();
@@ -513,7 +531,6 @@ impl Shell {
                         .when_some(file, |items, field| {
                             items.child(self.file_control(field.value, cx))
                         })
-                        .children(self.reference_control(cx))
                         .children(self.analysis_controls(cx)),
                 )
             })
@@ -533,16 +550,7 @@ impl Shell {
                         .child(text),
                 )
                 .when_some(level, |bar, level| {
-                    bar.child(
-                        div()
-                            .id("cursor-level")
-                            .border_l_1()
-                            .border_color(cx.theme().border)
-                            .px_2()
-                            .flex_shrink_0()
-                            .whitespace_nowrap()
-                            .child(level),
-                    )
+                    bar.child(cursor_level(level, window, cx))
                 })
             })
             .children(self.changed_item(cx))
@@ -578,33 +586,14 @@ impl Shell {
         };
         let actionable =
             presentation.is_some_and(|presentation| presentation.next_action.is_some());
-        let foregrounds = match range_state {
-            RangeState::Warned(_) => {
-                ControlForegrounds::between(advice_color(cx), advice_hover_color(cx))
-            }
-            RangeState::Corrected | RangeState::Full => {
-                ControlForegrounds::between(cx.theme().muted_foreground, cx.theme().foreground)
-            }
-        };
         let range_content = if actionable {
             super::app_menu_ui::keeps_focus(
                 "analysis-range-keeps-focus",
-                Button::new("analysis-range")
-                    .tab_stop(false)
-                    .group(RANGE_HOVER)
-                    .custom(foregrounds.button_style(cx))
-                    .small()
-                    .h_5()
-                    .px_2()
-                    .on_click(move |_, window, cx| {
+                status_control("analysis-range", range_label, false, cx).on_click(
+                    move |_, window, cx| {
                         window.dispatch_action(Box::new(UseRecommendedRange), cx);
-                    })
-                    .child(
-                        foregrounds
-                            .text(RANGE_HOVER)
-                            .whitespace_nowrap()
-                            .child(range_label),
-                    ),
+                    },
+                ),
             )
             .into_any_element()
         } else {
@@ -615,7 +604,11 @@ impl Shell {
                 .flex()
                 .items_center()
                 .text_xs()
-                .text_color(foregrounds.normal)
+                .text_color(if matches!(range_state, RangeState::Warned(_)) {
+                    advice_color(cx)
+                } else {
+                    cx.theme().muted_foreground
+                })
                 .whitespace_nowrap()
                 .child(range_label)
                 .into_any_element()
@@ -666,25 +659,27 @@ impl Shell {
     }
 }
 
-fn status_panel_tooltip(panel: StatusPanel, cx: &mut gpui_kit::App) -> gpui_kit::AnyView {
-    let (title, description, action): (_, _, Box<dyn Action>) = match panel {
+fn status_panel_tooltip(
+    panel: StatusPanel,
+    modes: (bool, bool),
+    cx: &mut gpui_kit::App,
+) -> gpui_kit::AnyView {
+    let (title, fallback, action): (_, _, Box<dyn Action>) = match panel {
         StatusPanel::File => (
             "File information",
             "View file properties and conversion options",
             Box::new(ConvertCapture),
         ),
-        StatusPanel::Reference => (
-            "Reference frequency",
-            "Adjust the capture reference frequency",
-            Box::new(EditReference),
-        ),
+        StatusPanel::Reference => {
+            return super::reference_ui::scale_tooltip(modes.0, modes.1, cx);
+        }
         StatusPanel::Analysis => (
             "Analysis settings",
             "Adjust FFT, window function and display range",
             Box::new(EditAnalysis),
         ),
     };
-    status_tooltip(title, description.into(), Some(action), cx)
+    status_tooltip(title, fallback.into(), Some(action), cx)
 }
 
 fn status_tooltip(
@@ -695,32 +690,22 @@ fn status_tooltip(
 ) -> gpui_kit::AnyView {
     hints::passive(cx, |_| {
         Tooltip::element(move |window, cx| {
+            let shortcut = action
+                .as_deref()
+                .and_then(|action| Kbd::binding_for_action(action, Some("Shell"), window));
             div()
                 .id("shortcut-tooltip")
                 .map(gpui_kit::TestSupportExt::test_support)
                 .max_w(px(420.).min(window.viewport_size().width - px(48.)))
                 .flex()
-                .items_center()
-                .gap_3()
+                .flex_col()
+                .gap_1()
+                .child(shortcuts::tooltip_header(title, shortcut, cx))
                 .child(
                     div()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(title)
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(description.clone()),
-                        ),
-                )
-                .when_some(
-                    action
-                        .as_deref()
-                        .and_then(|action| Kbd::binding_for_action(action, Some("Shell"), window)),
-                    |hint, shortcut| hint.child(shortcuts::keycap(shortcut, cx)),
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(description.clone()),
                 )
         })
     })
@@ -766,11 +751,6 @@ pub(super) fn analysis_editor(
     cx: &mut gpui_kit::App,
 ) -> gpui_kit::AnyView {
     cx.new(|cx| editor::Editor::new(owner, window, cx)).into()
-}
-
-fn advice_hover_color(cx: &gpui_kit::App) -> gpui_kit::Hsla {
-    let color = advice_color(cx);
-    gpui_kit::hsla(color.h, color.s, (color.l + 0.24).min(1.0), color.a)
 }
 
 #[cfg(test)]

@@ -68,11 +68,13 @@ fn snapshot() -> PlotSnapshot {
     };
     let ink = gpui_kit::rgb(0x808080);
     PlotSnapshot {
+        reference_frequency: 0.,
         extents: axes::Extents {
             frequency_unit: argand_core::frequency::FrequencyUnit::MHz,
             frequency_offset: 0.,
             orientation: crate::navigation::orientation::Mode::Horizontal,
             time: crate::navigation::time_ruler::Ruler {
+                start: None,
                 mode: crate::navigation::time_ruler::Mode::Seconds,
                 view,
                 total: 1_000_000,
@@ -104,6 +106,7 @@ fn snapshot() -> PlotSnapshot {
         show_grid: true,
         tooltips_allowed: true,
         show_scale_ui: false,
+        frequency_mode: Default::default(),
         pointer_in_window: true,
         selection: None,
         selected: argand_core::Selection::default(),
@@ -1689,6 +1692,7 @@ fn show_badges(cx: &mut TestAppContext, handle: WindowHandle<Harness>, start: u6
     let scale = crate::navigation::selection_entry::Scale {
         frequency_offset: 0.,
         mode: crate::navigation::time_ruler::Mode::Seconds,
+        start: None,
         rate: 1e6,
         total: 1_000_000,
         seconds_per_pixel: 1e-3,
@@ -2509,6 +2513,40 @@ fn minimap_modifiers_keep_navigation_before_selection_grabs(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn label_retirement_preserves_spectral_snapshot_and_waits_two_frames(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let handle = open(cx);
+    let plot = handle
+        .read_with(cx, |harness, _| harness.plot.clone().unwrap())
+        .unwrap();
+    let image = spectrogram::texture(
+        &argand_core::SpectrogramImage::new(2, 2),
+        crate::navigation::orientation::Mode::Horizontal,
+    )
+    .unwrap();
+    let released = std::rc::Rc::new(std::cell::Cell::new(false));
+    let done = released.clone();
+    cx.update_window(handle.into(), |_, window, cx| {
+        super::super::super::retire_images(vec![image], window, cx, move || done.set(true));
+        assert!(plot.read(cx).snapshot.is_some());
+        assert!(!released.get());
+    })
+    .unwrap();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx);
+        assert!(
+            !released.get(),
+            "the intervening frame still owns the texture"
+        );
+        window.render_frame(cx);
+        window.simulate_next_frame(cx);
+    })
+    .unwrap();
+    assert!(released.get());
+    assert!(plot.read_with(cx, |plot, _| plot.snapshot.is_some()));
+}
+
+#[gpui_kit::test]
 fn analysis_feedback_stays_inside_the_spectrum_and_leaves_plot_input(cx: &mut TestAppContext) {
     let _cleanup = crate::test_context::cleanup(cx);
     use crate::navigation::orientation::Mode;
@@ -2598,6 +2636,94 @@ fn analysis_feedback_stays_inside_the_spectrum_and_leaves_plot_input(cx: &mut Te
                     "feedback must leave selection input"
                 );
             }
+        }
+    }
+}
+
+fn ruler_cursor_state(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Harness>,
+) -> gpui_kit::CursorStyle {
+    handle
+        .update(cx, |harness, _, cx| {
+            let plot = harness.plot.as_ref().unwrap().read(cx);
+            let geometry = plot.geometry.unwrap();
+            geometry
+                .selection_cursor(
+                    plot.pointer,
+                    plot.panning(),
+                    plot.selecting.map(|s| s.cursor),
+                    plot.space,
+                )
+                .unwrap_or_else(|| geometry.cursor(plot.pointer, plot.panning(), None, true))
+        })
+        .unwrap()
+}
+
+#[gpui_kit::test]
+fn ruler_cursor_changes_only_during_actual_selection_and_pan_gestures(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    use crate::navigation::orientation::Mode;
+    use gpui_kit::CursorStyle;
+    let handle = open(cx);
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        handle
+            .update(cx, |harness, _, cx| {
+                harness.plot.as_ref().unwrap().update(cx, |plot, cx| {
+                    let snapshot = plot.snapshot.as_mut().unwrap();
+                    snapshot.extents.orientation = orientation;
+                    snapshot.frequency = crate::navigation::frequency::View {
+                        start: 0.25,
+                        span: 0.5,
+                    };
+                    plot.reorient(cx);
+                });
+            })
+            .unwrap();
+        frame(cx, handle);
+        frame(cx, handle);
+        for horizontal in [true, false] {
+            let geometry = handle
+                .update(cx, |harness, _, cx| {
+                    harness.plot.as_ref().unwrap().read(cx).geometry.unwrap()
+                })
+                .unwrap();
+            let time = horizontal != orientation.vertical();
+            let ruler = if time {
+                geometry.time_ruler
+            } else {
+                geometry.frequency_ruler
+            };
+            let from = ruler.center();
+            let to = from
+                + if horizontal {
+                    point(px(30.), px(0.))
+                } else {
+                    point(px(0.), px(30.))
+                };
+            let expected = if horizontal {
+                CursorStyle::ResizeLeftRight
+            } else {
+                CursorStyle::ResizeUpDown
+            };
+            let mut input = gpui_kit::VisualTestContext::from_window(handle.into(), cx);
+            input.simulate_mouse_move(from, None, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::Arrow);
+            input.simulate_mouse_down(from, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), expected);
+            input.simulate_mouse_move(to, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), expected);
+            input.simulate_mouse_up(to, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::Arrow);
+            assert!(!selections(cx, handle).is_empty());
+            space(cx, handle, true);
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::Arrow);
+            input.simulate_mouse_down(from, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::ClosedHand);
+            input.simulate_mouse_move(to, MouseButton::Left, Default::default());
+            input.simulate_mouse_up(to, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::Arrow);
+            space(cx, handle, false);
         }
     }
 }

@@ -33,6 +33,7 @@ use crate::settings::Settings;
 use argand_dsp::AnalysisRequest;
 
 mod about_ui;
+mod ruler_text;
 
 mod app_menu_ui;
 
@@ -106,6 +107,15 @@ pub(super) fn window_keys(cx: &mut gpui_kit::App) {
     cx.bind_keys([
         KeyBinding::new("f10", app_menu_ui::OpenApplicationMenu, Some("Shell")),
         command::binding("f11", ConvertCapture, None),
+        command::binding(
+            if cfg!(target_os = "macos") {
+                "cmd-alt-m"
+            } else {
+                "ctrl-alt-m"
+            },
+            EditReference,
+            Some("Shell"),
+        ),
         KeyBinding::new(
             if cfg!(target_os = "macos") {
                 "cmd-q"
@@ -170,6 +180,7 @@ pub(super) fn window_keys(cx: &mut gpui_kit::App) {
 /// Open the window and run until it closes.
 pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Option<Origin>) {
     let platform = gpui_kit::platform::current_platform(false);
+    let ruler_platform = platform.text_system();
     // Wayland Enter reapplies the cached style even when the pointer stays still.
     #[cfg(target_os = "linux")]
     platform.set_cursor_style(gpui_kit::CursorStyle::Arrow);
@@ -180,6 +191,7 @@ pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Optio
         .with_assets(crate::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            cx.set_global(ruler_text::Platform(ruler_platform));
             Root::register_plugin(cx, |_, _| FrameObserver);
             settings_ui::init(cx);
             hints::init(cx);
@@ -491,6 +503,7 @@ struct Shell {
     /// Held so that the one it replaces can be released: gpui keeps an
     /// uploaded image in the window's texture atlas until it is told to let go.
     texture: Option<Arc<RenderImage>>,
+    ruler_text: Option<ruler_text::Cache>,
     deep_preview: Option<Arc<crate::shell::plot::plot_ui::DeepPreview>>,
     backdrop: Option<backdrop::Backdrop>,
     backdrop_refresh: Option<backdrop::Refresh>,
@@ -546,9 +559,7 @@ impl Shell {
         let bounds = cx.observe_window_bounds(window, |shell, window, _| shell.remember(window));
         let activation = cx.observe_window_activation(window, Self::activation_changed);
         sync_theme(saved.theme.unwrap_or(config.theme), window, cx);
-        let appearance = cx.observe_window_appearance(window, |shell, window, cx| {
-            sync_theme(shell.theme(), window, cx);
-        });
+        let appearance = cx.observe_window_appearance(window, Self::appearance_changed);
         let keystrokes = gpui_kit::App::observe_keystrokes(cx, |_, window, cx| {
             Self::dismiss_window_ready_status(window, cx);
         });
@@ -616,6 +627,7 @@ impl Shell {
             time_scheme: None,
             tick_pan: None,
             texture: None,
+            ruler_text: ruler_text::Cache::from_app(cx),
             deep_preview: None,
             backdrop: None,
             backdrop_refresh: None,
@@ -637,6 +649,10 @@ impl Shell {
             _pinned: pinned,
             _selection_pinned: selection_pinned,
         }
+    }
+
+    fn appearance_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        sync_theme(self.theme(), window, cx);
     }
 
     fn new_analysis_hint(cx: &mut Context<Self>) -> Entity<hints::PinnedHint> {
@@ -1107,6 +1123,8 @@ impl Shell {
     fn attach_plot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.new(|cx| crate::shell::plot::plot_view::PlotView::new(window, cx));
         let intents = cx.subscribe_in(&view, window, Self::apply_plot_intent);
+        let owner = cx.entity().downgrade();
+        view.update(cx, |view, _| view.ruler_text_owner = Some(owner));
         if self.focus.is_focused(window) {
             let focus = view.read(cx).focus.clone();
             window.focus(&focus, cx);
@@ -1392,6 +1410,7 @@ impl Shell {
             frequency_unit: self.frequency_unit(),
             orientation: self.session.orientation,
             time: crate::navigation::time_ruler::Ruler {
+                start: self.absolute_start(),
                 mode: self.session.time_ruler,
                 view: self.view?,
                 total: meta.len_samples,
@@ -1827,7 +1846,15 @@ impl Shell {
 
         match self.showing() {
             Showing::Plot(_) => match self.plot_view() {
-                Some(plot) => plot.clone().into_any_element(),
+                Some(plot) => div()
+                    .flex()
+                    .flex_col()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(plot.clone())
+                    .children(self.reference_control(cx))
+                    .into_any_element(),
                 None => div().flex_1().min_h_0().into_any_element(),
             },
             // Physical labels need the metadata; their boundaries can appear immediately.
@@ -2176,7 +2203,7 @@ impl Render for Shell {
                 }))
                 .child(self.title_bar(corners, window, cx))
                 .child(self.content(window, cx))
-                .child(self.status_bar(corners, cx));
+                .child(self.status_bar(corners, window, cx));
         let content = self.view_commands(content, cx);
         let content = self.edit_commands(content, cx);
         let menu_backdrop = self
@@ -2224,17 +2251,10 @@ fn shortcut_tooltip(
                 shortcuts::zoom_keycap(action)
                     .or_else(|| Kbd::binding_for_action(action, Some(context), window))
             });
-            div()
+            shortcuts::tooltip_header(text.clone(), shortcut, cx)
                 .id("shortcut-tooltip")
                 .map(gpui_kit::TestSupportExt::test_support)
                 .max_w(width.min(window.viewport_size().width - px(48.)))
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(div().min_w_0().child(text.clone()))
-                .when_some(shortcut, |hint, shortcut| {
-                    hint.child(shortcuts::keycap(shortcut, cx))
-                })
         })
     })
 }
@@ -2290,28 +2310,17 @@ fn recent_hint(
                 .map(gpui_kit::TestSupportExt::test_support)
                 .max_w(width.min(window.viewport_size().width - px(48.)))
                 .flex()
-                .items_center()
-                .gap_3()
+                .flex_col()
+                .gap_1()
+                .child(shortcuts::tooltip_header(name.clone(), shortcut, cx))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(div().w_full().flex_shrink_0().child(name.clone()))
-                        .child(
-                            div()
-                                .w_full()
-                                .flex_shrink_0()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(directory.clone()),
-                        ),
+                        .w_full()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(directory.clone()),
                 )
-                .when_some(shortcut, |hint, shortcut| {
-                    hint.child(shortcuts::keycap(shortcut, cx))
-                })
         })
     })
 }
@@ -2410,17 +2419,32 @@ fn retire(
     if let Some(plot) = plot {
         plot.update(cx, |plot, _| plot.snapshot = None);
     }
-    for texture in images {
-        // Blade's atlas destroys an unreferenced texture immediately, while
-        // the last submitted frame can still be sampling it. Draw its
-        // replacement first: that draw waits for the preceding GPU frame.
-        window.on_next_frame(move |window, _| {
-            window.refresh();
-            window.on_next_frame(move |window, cx| {
-                cx.drop_image(texture, Some(window));
-            });
-        });
+    retire_images(images.collect(), window, cx, || {});
+}
+
+/// Originating-window release shared by spectral and label images. Label-only
+/// retirement calls this directly and cannot clear the analysis snapshot.
+fn retire_images(
+    images: Vec<Arc<RenderImage>>,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+    released: impl FnOnce() + 'static,
+) {
+    if images.is_empty() {
+        released();
+        return;
     }
+    window.on_next_frame(move |window, _| {
+        window.refresh();
+        window.on_next_frame(move |window, cx| {
+            for image in images {
+                cx.drop_image(image, Some(window));
+            }
+            released();
+            window.refresh();
+        });
+    });
+    let _ = cx;
 }
 
 /// A laid-out rectangle in the pixels the display actually has.

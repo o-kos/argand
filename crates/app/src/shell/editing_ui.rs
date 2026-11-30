@@ -126,6 +126,14 @@ impl Shell {
 
     /// Start keeping edits for the file that has just described itself.
     pub(super) fn start_editing(&mut self, cx: &mut Context<Self>) {
+        self.initialize_editing(true, cx);
+    }
+
+    pub(super) fn start_saved_editing(&mut self, cx: &mut Context<Self>) {
+        self.initialize_editing(false, cx);
+    }
+
+    fn initialize_editing(&mut self, use_creation: bool, cx: &mut Context<Self>) {
         let Some(file) = &mut self.file else { return };
         let Some(meta) = file.state.document.meta().cloned() else {
             return;
@@ -143,7 +151,13 @@ impl Shell {
         }
         let mut editing = match &file.unsaved {
             Some(unsaved) => Editing::unsaved(meta, hints, unsaved.backing.clone()),
-            None => Editing::new(meta, hints),
+            None => Editing::with_default_start(
+                meta,
+                hints,
+                use_creation
+                    .then(|| file.state.document.created())
+                    .flatten(),
+            ),
         };
         editing.describe_format(stamp, None);
         editing.describe_units(file.state.document.sample_units());
@@ -307,8 +321,28 @@ impl Shell {
         changed
     }
 
+    pub(super) fn set_recording_start(
+        &mut self,
+        start: Option<argand_core::RecordingTime>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let selection = argand_core::Selection {
+            time: self.selection,
+            band: self.band,
+        };
+        let changed = self
+            .editing_mut()
+            .is_some_and(|editing| editing.set_recording_start(start, selection));
+        if changed {
+            self.reference_changed(window, cx);
+        }
+        changed
+    }
+
     fn reference_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.frequency_scheme = None;
+        self.time_scheme = None;
         self.refresh_titles(window);
         cx.notify();
     }

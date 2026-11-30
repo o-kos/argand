@@ -74,6 +74,8 @@ pub enum AxisKind {
     Time,
     /// Clock labels with decimal subsecond steps for interactive time zoom.
     PreciseTime,
+    /// UTC calendar labels with tick values kept in seconds from this origin.
+    UtcTime(crate::RecordingTime),
     /// Elapsed seconds on a decimal ladder, with fractional tick precision.
     Seconds,
     /// Nonnegative integer sample indices on a decimal ladder.
@@ -82,6 +84,20 @@ pub enum AxisKind {
     Frequency,
     /// Whole decibels.
     Decibels,
+}
+
+fn utc_tick(start: crate::RecordingTime, value: f64, first: f64, precision: usize) -> String {
+    let Some(time) = start.shifted_seconds(value) else {
+        return "Out of range".into();
+    };
+    let stamp = time.format(precision);
+    let clock = stamp[11..].trim_end_matches('Z');
+    let first = start.shifted_seconds(first).map(|time| time.format(9));
+    if first.is_some_and(|first| first[..10] != stamp[..10]) {
+        format!("{} {clock}", &stamp[5..10])
+    } else {
+        clock.to_owned()
+    }
 }
 
 /// How labels sit on the axis, which decides what has to clear what.
@@ -198,6 +214,32 @@ impl TickScheme {
     pub fn frequency_unit(self) -> Option<FrequencyUnit> {
         self.frequency_unit
     }
+
+    /// Format an exact integer sample index without a floating-point conversion.
+    pub fn sample_label(value: i128) -> String {
+        format!("#{value}")
+    }
+
+    /// Format another value with this ruler's selected unit and precision.
+    /// `min` and `max` are the same visible bounds used to select the ticks.
+    pub fn label(self, kind: AxisKind, value: f64, min: f64, max: f64) -> String {
+        let step = self.step;
+        match kind {
+            AxisKind::PreciseTime => format_time(value, self.span, step),
+            AxisKind::UtcTime(start) => utc_tick(start, value, min, decimal_precision(step).min(9)),
+            AxisKind::Seconds => {
+                format!("{value:.precision$} s", precision = decimal_precision(step))
+            }
+            AxisKind::Samples => format!("#{value:.0}"),
+            AxisKind::Frequency => FrequencyFormat::step(
+                self.frequency_unit
+                    .unwrap_or_else(|| FrequencyUnit::magnitude(min, max)),
+                step,
+            )
+            .format(value),
+            _ => format_label(kind, value, min, max, step),
+        }
+    }
 }
 
 pub struct TickLayout {
@@ -303,7 +345,11 @@ pub fn tick_layout_in(
 /// `None` without an accepted frequency scheme, or where labels carry their own meaning.
 pub fn caption(kind: AxisKind, scheme: Option<TickScheme>) -> Option<&'static str> {
     match kind {
-        AxisKind::Time | AxisKind::PreciseTime | AxisKind::Seconds | AxisKind::Samples => None,
+        AxisKind::Time
+        | AxisKind::PreciseTime
+        | AxisKind::UtcTime(_)
+        | AxisKind::Seconds
+        | AxisKind::Samples => None,
         AxisKind::Frequency => scheme
             .and_then(|scheme| scheme.frequency_unit())
             .map(FrequencyUnit::symbol),
@@ -331,6 +377,7 @@ pub fn widest_labels(kind: AxisKind, min: f64, max: f64) -> Vec<String> {
         },
         AxisKind::Seconds => vec![format!("{sign}{peak:.9} s")],
         AxisKind::Samples => vec![format!("#{peak:.0}")],
+        AxisKind::UtcTime(_) => vec!["00:00:00.000000000".into()],
         AxisKind::PreciseTime => vec![format!("{sign}{}:00.000000000", (peak / 60.0) as u64)],
         // One unit for the whole axis, so the widest label is simply the
         // largest magnitude with every decimal that unit resolves to in use.
@@ -403,20 +450,11 @@ fn place(
     let mut placed = Vec::new();
     for k in first..=last {
         let value = k as f64 * step;
-        let label = match kind {
-            AxisKind::PreciseTime => format_time(value, scheme.span, step),
-            AxisKind::Seconds => {
-                format!("{value:.precision$} s", precision = decimal_precision(step))
-            }
-            AxisKind::Samples => format!("#{}", k as i128 * step as i128),
-            AxisKind::Frequency => FrequencyFormat::step(
-                scheme
-                    .frequency_unit
-                    .unwrap_or_else(|| FrequencyUnit::magnitude(axis.min, axis.max)),
-                step,
-            )
-            .format(value),
-            _ => format_label(kind, value, axis.min, axis.max, step),
+        let label = if kind == AxisKind::Samples {
+            // Preserve exact indexed tick multiplication past f64 integer precision.
+            TickScheme::sample_label(k as i128 * step as i128)
+        } else {
+            scheme.label(kind, value, axis.min, axis.max)
         };
         let label = labels.measure.localize(&label, kind);
         let extent = labels.extent(&label);
@@ -493,7 +531,7 @@ fn readable(placed: &[Placed], gap: f64) -> bool {
 fn ladder(kind: AxisKind, from: f64) -> Vec<f64> {
     match kind {
         AxisKind::Time => clock_ladder(from),
-        AxisKind::PreciseTime => decimal_ladder(from.max(1e-9))
+        AxisKind::PreciseTime | AxisKind::UtcTime(_) => decimal_ladder(from.max(1e-9))
             .into_iter()
             .take_while(|step| *step < 1.0)
             .chain(clock_ladder(from.max(1.0)))
@@ -569,6 +607,9 @@ fn clock_of(min: f64, max: f64) -> Clock {
 
 fn format_label(kind: AxisKind, value: f64, min: f64, max: f64, step: f64) -> String {
     match kind {
+        AxisKind::UtcTime(start) => start
+            .shifted_seconds(value)
+            .map_or_else(|| "Out of range".into(), |time| time.format(3)),
         AxisKind::Time | AxisKind::PreciseTime => format_clock(value, clock_of(min, max)),
         AxisKind::Frequency => {
             FrequencyFormat::step(FrequencyUnit::magnitude(min, max), step).format(value)

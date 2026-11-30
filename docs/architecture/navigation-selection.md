@@ -125,8 +125,7 @@ follow the interface theme, independent of the spectrogram palette. Badges (#141
 each badge so its edge stays visible over picture areas of its own shade. Rings are
 painted before the guide lines, which therefore meet the badge fill without a gap. The bottom badge is centred on the bottom
 ruler's text row, so its text shares the labels' row and clears the ruler line.
-The right badge is centred on the guide line and stands as far from the panel's
-right edge as the bottom badge stands from the bottom ruler's edge (#148). Clamping moves a badge only where the
+The right badge rotates−90° and is centered on the guide line and the right ruler's ink column, matching the bottom ruler's ink-row alignment. Clamping moves a badge only where the
 panel has no room; `cursor_guides::badge_rects` holds the geometry.
 
 ## Time ruler modes (#81)
@@ -142,9 +141,9 @@ converts its step to samples once. Changing mode clears the held scheme, preserv
 the view and performs no analysis request. The Alt time badge uses the same mode;
 its sample index is computed relative to the integer view start and clamped to an
 existing sample. Alt badge widths are measured from the current extent endpoints
-with the same widest-digit font policy and pixel precision as readouts; pointer
+with the same widest-digit font policy and selected tick-scheme precision; pointer
 motion only changes centered text and position. The shell retains a lazy measurement
-cache keyed by extents, plot geometry, display scale and font; it is accessed only
+cache keyed by extents, selected schemes, plot geometry, display scale and font; it is accessed only
 while Alt guides are visible. Numeric locale is immutable after startup.
 Guide lines overlap the rounded
 badge backgrounds, including across the gap below the spectral image.
@@ -162,12 +161,15 @@ tick measurement; CLI implementations keep the default identity hook. GUI HMS
 labels use colons between clock fields, and fractions use the locale decimal mark.
 Time units are painted once at the right; space for all three captions is reserved
 independently of the mode. In horizontal orientation switching the mode therefore
-cannot resize the spectral image. In vertical orientation the right gutter refits
-the new mode's time labels (#148).
+cannot resize the spectral image. In vertical orientation time formats change along-axis label occupancy, not the cross-axis gutter width (#266).
 Unit hints use measured caption rectangles from the axis frame. The time hint
 belongs to the ruler context-menu element so right-click handling is preserved;
-the frequency hint occupies only its visible caption beside the minimap, not the frequency ticks. Hints observe the shell and report the current view span per physical device pixel, in seconds/samples and an independently selected frequency unit (Hz through GHz)
-based on resolution magnitude, without redundant decimal zeros. Rulers show a crosshair for selection and an open hand while Space is held; the frequency ruler supports frequency panning and zooming.
+the frequency hint occupies only its visible caption beside the minimap, not the frequency ticks. Hints observe the shell and report the current view span per physical device pixel, in adaptive physical time units and an independently selected frequency unit (Hz through GHz)
+based on resolution magnitude, without redundant decimal zeros. Time resolutions at
+or above 1 ms round to whole milliseconds (up to three decimal places in seconds);
+smaller resolutions retain microsecond/nanosecond detail. Reference context reads
+the current editable metadata history, including undo/redo and zero, rather than
+the immutable capture metadata. Rulers keep an arrow while idle, including Space-held and selection-edge hover. Only an active new ruler selection shows the horizontal resize cursor on the bottom ruler or vertical resize cursor on the right ruler, until release, in either orientation. Active pans retain a closed hand and existing boundary gestures retain their resize cursors. Idle Space over the spectrogram retains its open hand. Spectrogram hover retains its crosshair and unit captions their arrow cursor. The frequency ruler supports frequency panning and zooming.
 Machine-readable persistence and CLI number formatting do not use this module.
 
 The time-ruler context menu retains its popup entity after closing (a toolkit
@@ -230,7 +232,7 @@ visible edge beyond the plot. A press that moves less than 3 logical pixels is a
 click and clears the selection; Escape on the focused plot clears it too
 (`ClearSelection`). Space is tracked by key down and up on the plot surface and
 forgotten on blur and in `end_gestures`; while it is held the spectrum shows an
-open hand, and a selection in progress keeps the crosshair. Shell keeps `selection`, clears it when a
+open hand. A new ruler selection keeps its screen-axis directional cursor while a spectrogram selection keeps the crosshair. Shell keeps `selection`, clears it when a
 file opens and never persists it; navigation and orientation changes keep it.
 The snapshot carries it as view fractions (`View::fractions_of`); the spectrum
 dims the picture outside it under the grid, black at 0.55 (`waveform::outside`, #219, the
@@ -258,8 +260,8 @@ Time puts its start and end below the selection and its length above it, or left
 it in vertical orientation; a band or a rectangle puts its high and low edges left of it and its
 width right of it, or above and below it with frequency running right. A selection that spans
 the other axis therefore has its badges at the plot's edges. `time_ruler::Mode::counters` gives the time values
-in the ruler's mode with the decimals one pixel of the visible time tells apart, as the Alt
-badges do, never more than one sample needs, the clock with the fields the capture's own
+in the ruler's mode with at most three fractional digits, as the Alt
+badges do, the clock with the fields the capture's own
 length needs; `Scale::band_texts` gives the band's as numbers in the frequency ruler's unit, which
 only the ruler names for its edges. The width uses the same document unit and
 includes it in its badge input and selection-panel field. Bare input and last-digit
@@ -343,7 +345,11 @@ badges: the start and end left of it, the length on a dimension line at its righ
 unit above, the low and high edges above it and the width on a dimension line below. Each field is the standard `Input` with `appearance(false)` in a frame
 the drawing paints (`axes::callout`), so the four edge fields point at their edges with the
 plot badges' tails, the frame in the input's own colours, the ring colour while it holds the
-keyboard and the danger colour while it is refused. An axis not selected shows the visible range
+keyboard and the danger colour while it is refused. Endpoint fields measure their complete
+text with the standard small Input font and padding. Horizontal endpoints extend outwards
+into the free lower corners, and vertical endpoints widen the left column, retaining
+the edge tails and fitting the 640px minimum window. Other fields keep their usual width.
+An axis not selected shows the visible range
 muted, and a value typed there selects it. It applies live through `Shell::select`: a field whose
 text changed is read on Enter or blur, and every other field is written again from the result,
 except one holding the keyboard that is already typed in, since a field's blur arrives after the
@@ -369,11 +375,11 @@ hands it back to the plot. A typed selection is an ordinary selection, never an 
 GUI time labels request `LabelMetrics::keep_edge_marks`: spacing is selected using
 readable labels as before, then edge-clipped labels become empty strings while
 their valid marks remain. Default CLI layout is unchanged. Both GUI ruler ticks
-extend six logical pixels. Right-hand ruler labels start nine pixels after the tick.
-Bottom-ruler labels in both orientations (#145, #148) start four clear pixels after
-their tick: time in horizontal orientation, frequency in vertical. Their ink sits at
-least six pixels under the ruler line and at least eight above the band's bottom edge
-(`BOTTOM_LABEL_FOOT`), which keeps them optically clear of the status bar. An Alt
+extend six logical pixels. Both ruler bands share a measured cross-axis thickness
+and center their ink in that band. Bottom-ruler numeric labels center their actual
+shaped advance on the one-pixel tick center. Conservative centered collision
+bounds suppress edge/caption collisions without moving the tick. The band reserves the label line height and the
+24px outlined scale control, with device-pixel rounding. An Alt
 badge wraps the ink with 3 pixels, so it clears the ruler line by at least 3. `session.show_grid`
 (version 8, default true for older files) controls only grid strokes; View > Show
 grid saves the choice and notifies the UI without requesting analysis.
@@ -398,10 +404,9 @@ Its shortcut hint resolves the registered binding; plot bindings match only whil
 the plot surface itself has focus, so they cannot toggle behind a popup or input. Arrow bindings use Horizontal/Vertical
 key contexts so panning follows the screen; named time/frequency zoom shortcuts
 retain their axes. In vertical mode time labels occupy the right gutter, frequency
-labels the bottom row, with time units at the top of the right gutter and frequency
-units at bottom-right. The time ruler fits numeric ink between the top time-unit and bottom frequency-unit
-captions with four logical pixels of clearance, including the painted half-pixel
-center offset, without moving the spectrum top or removing grid marks. Unit hitboxes retain an
+labels the bottom row, with the rotated time unit at the bottom of the right gutter and upright frequency
+units at bottom-right. Numeric ink uses its full rotated width along the right axis,
+including clearance from context and the painted half-pixel center offset, without moving the spectrum top or removing grid marks. Unit hitboxes retain an
 arrow cursor and exclude pan/zoom gestures; the time unit retains its context menu. The grid and time-format settings apply
 to both layouts.
 
@@ -430,4 +435,79 @@ Ctrl+Shift+Up/Down are not zoom bindings; arrow pan bindings stay unchanged.
 
 The waveform is 3 rem (48 logical pixels with the default font) by default, with a 1-logical-pixel theme-border separator spanning only the waveform plot. The time and frequency ruler baselines use the same colour as their ticks; the spectrum starts directly below the waveform separator without a top inset. The minimap is not resizable (#132): `[panels].minimap_size` in `argand.toml` fixes its height, or its width in vertical orientation, as `"<number> rem"` (1 to 20, following the interface font) or `"<number> px"` (16 to 320 logical pixels), default `"3 rem"`. The value must be a quoted string in TOML. An unusable value is logged and replaced by the default alone. A `waveform_fraction` left in an older session is ignored and dropped on the next save. `panels.rs` parses the size and computes it on device pixels, while `waveform.rs` draws one merged real or I/Q envelope without grid lines, a zero-axis line or labels, using the exact horizontal geometry measured for the spectrogram. `WaveformEnvelope::pixel_spans` shares channel merging, pixel rounding and continuity with `aspec`; The minimap amplitude scale comes from its full-capture peak, independently of spectral dynamic range. Its envelope survives spectrum replacement. The old `[panels].waveform_fraction` configuration remains readable for compatibility but does not size the panel. Progressive waveform integration is implemented by #29; synchronized time navigation is implemented by #30.
 
-The window measures its axis labels through `argand_core::axis::LabelMeasure`, implemented over GPUI's text system. That is the second implementation of the trait, `aspec`'s ab_glyph one being the first, and it is why the trait exists. The GUI sizes the right ruler's gutter from the labels it actually places plus every unit caption (#148). `PlotView` holds the widest gutter measured (`axes::Held::gutter`), so zooming in, panning and zooming the other axis never narrow it. `PlotView::view_intent` releases the hold when the axis shown on the right zooms out or is fitted, so the ruler refits its new labels (it can still widen when a format or unit grows). A new file, an orientation change and a time-format change with time on the right also release it. The GUI starts time labels after their ticks; shared axis layout accounts for that anchor while retaining centered labels by default for CLI rendering. Numeric label centering uses the shaped line's baseline metrics. The axis layout keeps a 4-logical-pixel outer margin at the sides and bottom and meets the minimap separator at the top. The frequency unit occupies the right gutter beside the minimap, with the bottom of its text aligned to the top of the frequency ruler; only time labels reserve a full text row outside the plot height.
+The configured overview thickness is preserved even at the supported 16 px minimum.
+The 24px outlined scale control is centered in the bottom-right intersection of the
+ruler bands in both orientations. Its cell is independent of the overview and
+spectral image, so no extra overview rail or waveform overlap is needed.
+
+The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright numeric text centered on its ticks. The shared
+placement path uses center anchors for numeric labels, with the upright adapter
+subtracting half the actual shaped advance and the rotated adapter retaining its
+existing centered image mapping. Captions keep their separate left-edge anchors. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). The right ruler shows only its rotated unit, aligned above the bottom-right
+intersection with the existing outer clearance. One caption bound drives text,
+unit hints and tick/badge collision limits. Its UTC ticks omit date prefixes, with the full recording-start timestamp in the existing passive UTC hint alongside resolution. The bottom UTC ruler keeps its date before UTC with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
+
+## Recording-relative and absolute presentation (#265)
+
+View / Time scale format and the time-ruler context menu share Relative and Absolute
+UTC commands and the retained hms/seconds/samples choices. Only the unchecked enabled target choice shows the existing Ctrl+Shift+T origin toggle binding.
+View / Frequency scale and the frequency-ruler context menu share Baseband and
+Physical RF commands; only the unchecked enabled target choice shows the existing Ctrl+Shift+F toggle binding. Checked choices have no shortcut, and unavailable time toggling advertises none. Existing Cmd mapping applies
+on macOS. These commands also share the radio controls in Recording metadata and
+scales, in either orientation. Application-wide preferences are kept in session
+version 13, independent of per-document metadata and history. An absent start leaves
+effective Relative presentation and explains why Absolute UTC is unavailable, while
+retaining the absolute preference for a later capture with a known origin. The hms,
+seconds and samples format commands share menu/dispatch availability: disabled
+under effective Absolute UTC, retaining the remembered relative format, and enabled
+under Relative or the missing-start fallback, matching the metadata panel.
+
+Internal navigation, sample selections and analysis frequencies do not move when a
+presentation mode changes. Baseband subtracts the effective reference only at the
+presentation seam; its inverse is applied to entered frequency edges. Physical RF
+retains real one-sided and complex two-sided frequency spans. At zero reference both
+modes coincide numerically. Missing/zero reference forces effective Relative and
+disables Absolute RF and toggle commands in menus, panel and dispatch. The stored
+frequency preference is retained and becomes effective again when reference is
+nonzero. Metadata editing remains available. The frequency-unit hint shows its muted reference
+context and Reference frequency title only in Physical mode with a nonzero
+effective reference. Otherwise its title is Frequency scale without context.
+Resolution remains in both modes. Display changes invalidate tick measurement and repaint;
+changed plot dimensions may rebin the retained analysis without restarting FFT work.
+
+Absolute time adds a physical sample offset to an integer UTC origin. Ruler ticks
+use concise time-of-day text, a date context immediately before the bottom-right UTC caption on a horizontal ruler
+and month/day prefixes on horizontal ticks across a date transition. Vertical
+UTC ticks have no dates, and the existing passive UTC hint supplies the full recording-start timestamp on a separate line while retaining resolution. Tick text omits the redundant `Z` suffix because
+the ruler caption identifies UTC. Cursor badges share tick formatting. Status and selection endpoints use full UTC
+calendar timestamps with at most millisecond display precision, a space between
+date and time, and the numeric locale's fraction separator. GUI time ticks stay
+on a grid no finer than one millisecond, so submillisecond zoom does not repeat
+rounded labels. Selection steps follow the displayed digit, while unchanged
+Enter/blur preserves exact sample coordinates. Canonical RFC3339 metadata storage
+and exact sample-mode counts are unchanged. Selection durations remain relative. Timestamp entry subtracts integer
+origins before converting relative seconds to sample indices. Where seconds cannot
+address adjacent samples safely, existing exact sample-number fallback remains.
+
+Alt cursor badges use the selected `TickScheme` formatter and precision, including
+the common frequency unit without repeating its suffix in each badge. Metadata
+status and selection editors keep their own presentation contracts. The right
+badge rotates −90° and uses the same along/cross ink centering as the bottom
+badge. Widths are measured lazily from extent endpoints with full fractional
+frequency padding and the widest-digit measure, keyed by schemes, font, scale and
+view. Pointer motion changes text and position without resizing the badge. Sample
+offsets are added in integer space even beyond2^53. Badge rings reserve measured
+caption intervals. Displaced badges connect to the true guide coordinate along
+the ruler baseline using bounded square-capped paper/ink strokes. They do not
+move the guide or use acute polygon miters.
+
+
+Caption hints retain canonical physical seconds/hertz per device pixel, independent
+of sample-count mode and the document's frequency unit. The standard passive UTC
+Tooltip shows `Recording start (UTC)` and the metadata origin, with localized
+millisecond fractions and no T/Z. The frequency Tooltip shows `Reference frequency`
+and the actual metadata reference, including zero, grouped in the document unit.
+This context does not claim that a relative axis is absolute. Resolution adapts
+ns/µs/ms/s and Hz/kHz/MHz/GHz independently, with at most three trimmed fractional
+digits. Tiny positive values retain scientific notation instead of false zero.
+Hints observe the same current geometry and metadata snapshot as their captions.

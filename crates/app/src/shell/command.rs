@@ -30,7 +30,13 @@ commands! {
     ToggleGrid => |s| s.document,
     ToggleScaleUi => |s| s.document, ToggleOrientation => |s| s.document,
     FitCapture => |s| s.document, FitFrequency => |s| s.document,
-    ClockRuler => |s| true, SecondsRuler => |s| true, SamplesRuler => |s| true,
+    RelativeTime => |s| s.document, AbsoluteTime => |s| s.timestamp,
+    BasebandFrequency => |s| s.document,
+    PhysicalFrequency => |s| s.document && s.frequency_reference,
+    ToggleTimeOrigin => |s| s.timestamp,
+    ToggleFrequencyMode => |s| s.document && s.frequency_reference,
+    ClockRuler => |s| !s.absolute_time, SecondsRuler => |s| !s.absolute_time,
+    SamplesRuler => |s| !s.absolute_time,
     SystemTheme => |s| true, LightTheme => |s| true, DarkTheme => |s| true,
     about_ui::ShowAbout => |s| true,
 }
@@ -46,6 +52,9 @@ impl Command for chrome::CloseWindow {
 pub(super) struct Availability {
     pub idle: bool,
     pub document: bool,
+    timestamp: bool,
+    absolute_time: bool,
+    frequency_reference: bool,
     file: bool,
     reference: bool,
     save: bool,
@@ -81,6 +90,12 @@ impl Shell {
         Availability {
             idle: !self.conversion_active(),
             document: self.view.is_some(),
+            timestamp: self
+                .editing()
+                .and_then(|editing| editing.recording_start())
+                .is_some(),
+            absolute_time: self.absolute_start().is_some(),
+            frequency_reference: self.has_frequency_reference(),
             file: self.file.is_some(),
             reference: self.is_reference_editable(),
             save: self.can_save_edits(),

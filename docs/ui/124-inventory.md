@@ -329,10 +329,34 @@ item, the FFT summary, the start-page chooser and the recent rows were already s
 `Button`s and stay. The custom variant paints no border, so `toolbar_style` supplies the
 surfaces (`shell/app_menu_ui.rs:773`).
 
-The Reference frequency status item (#185) reuses the same standard status Button,
-Tooltip and pinned-panel composition. Its editor reuses NumericEditor. The status trigger and Edit menu command share
-the common information-panel lifecycle and external-tooltip policy. Saving uses
-the existing Save command. It introduces no widget or ruler overlay.
+Status-bar File/Analysis summaries and actionable Range use standard Ghost
+Buttons, compact extra-small typography and the established status geometry.
+Their separate custom foreground/background state scheme is removed. Warning
+Range retains its explicit warning sign and tooltip; nonactionable Range remains
+informational with semantic warning color. Save/suppression/level/conversion
+cancel and Reopen controls already use standard Ghost Buttons. The scale corner
+uses the standard Button icon slot with muted resting text and stock state
+foregrounds, without its former custom content foreground wrapper.
+
+The Reference frequency status item (#185) is replaced in #265 by a standard
+Ghost corner Button centered in the actual PlotGeometry bottom-right ruler
+intersection. It retains the existing
+pinned-panel composition and common information-panel lifecycle. Its owner-approved
+borderless 24px target contains the standard toolkit SlidersHorizontal settings icon.
+The standard Button still owns interaction, focus, hover and disabled state.
+The rich tooltip retains effective Freq/Time mode rows. The accessible label
+names the effective modes in screen order. Time ruler captions already show
+UTC for effective absolute mode or the selected hms/s/# relative format in
+both orientations, with unchanged frequency captions. The shared Recording metadata panel reuses
+NumericEditor for locale-grouped reference values, using the standard InputGroup
+frame around the retained Input, stepper Buttons and Hz unit. The standard UTC DatePicker has the same outlined frame and edits date/time
+at Second precision with built-in clear. Aligned Frequency and Time sections label their Scale and
+relative Format Radio groups explicitly. There are no panel action buttons.
+Numeric Enter/blur commit and Escape discards uncommitted numeric drafts. DatePicker
+user changes commit immediately, while unchanged dismissal preserves precise origins.
+The corner trigger is deferred above the common backdrop so switching and repeated
+toggle retain the same working contract as other information-panel entry points.
+This is existing GPUI composition, not a new input or button implementation.
 
 **No locked-toolkit limitation is claimed for the status items.** They are standard
 `Button`s with a custom variant, and the audit found no custom press, hover or focus
@@ -413,15 +437,20 @@ transitions and OS interaction remain outside this automated evidence.
 ### R9 Metadata, analysis and shortcut hints, and keycaps
 
 **Retained, and already standard.** Passive hints are the stock `Tooltip`; the pinned hint
-is the stock `Popover`; keycaps are `Kbd` with a shared text refinement and a measured
-width (`shell/shortcuts.rs`). `shell/hints.rs` centralizes the surface contracts, not the controls.
+is the stock `Popover`. Menu keycaps are `Kbd` with a shared text refinement and a
+measured width (`shell/shortcuts.rs`). Tooltip shortcuts use the same standard keycap refinement
+in the shared `shortcuts::tooltip_header` composition at the right of the first
+title row, with actual shortcut/title text baselines aligned and descriptions or
+rich content below. `shell/hints.rs` centralizes the surface contracts, not the controls.
 
 Every passive hint registration in the production tree is I19 for the hints over content
 and I35 to I38 for the hints attached to a control: the application button, the
 orientation segment, the grid toggle, a zoom half, a start-page recent row and the
-chooser. Five of the six go through `shortcut_tooltip`, so they carry the same framed
-keycap as the status bar, and the application button's is the one `NoTooltip` stands in
-for.
+chooser. Shared shortcut, recent-file, status and recording-scale Tooltip content
+uses the same title/shortcut header. Standard metadata, unit and About tooltips
+have no shortcut and retain their content. Menu keycaps and the separate
+interactive property-advice balloon retain their existing styling. The application
+button's hint is the one `NoTooltip` stands in for.
 
 Verified limitations, both already met in code:
 

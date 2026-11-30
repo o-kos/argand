@@ -87,6 +87,8 @@ pub enum IoError {
 /// A source with the stamp of the file it reads, taken from the handle it reads through.
 #[non_exhaustive]
 pub struct Opened {
+    /// Birthtime of the same stable file whose header and samples were opened.
+    pub created: Option<std::time::SystemTime>,
     pub source: Box<dyn SampleSource>,
     pub stamp: Option<write::SourceStamp>,
     /// The file's own reference, before opening overrides. None for headerless input.
@@ -167,9 +169,14 @@ fn open_impl(
     hints: &OpenHints,
     known: Option<&SignalMeta>,
 ) -> Result<Opened, IoError> {
-    let (head, head_stamp) = probe_head(path)?;
+    let Probe {
+        head,
+        stamp: head_stamp,
+        created,
+    } = probe_head(path)?;
     let mut opened = open_kind(path, hints, known, &head)?;
     opened.stamp = opened.stamp.filter(|stamp| Some(*stamp) == head_stamp);
+    opened.created = opened.stamp.and(created);
     Ok(opened)
 }
 
@@ -190,7 +197,15 @@ fn open_kind(
                 // A valid wav in a layout the flat reader will not touch --
                 // reduced-valid-bit PCM24, for example. The decoder may still manage it.
                 tracing::debug!("wav layout not natively supported, trying the decoder");
-                let mut opened = open_decoded(path, "wav", &wave_metadata(head, hints), known)?;
+                let mut opened = open_decoded(
+                    path,
+                    "wav",
+                    &wave_metadata(head, hints),
+                    known,
+                    riff::scan(head)
+                        .ok()
+                        .and_then(|chunks| chunks.metadata.recording_start),
+                )?;
                 opened.declared_reference_freq = riff::scan(head)
                     .ok()
                     .and_then(|chunks| chunks.metadata.reference_freq());
@@ -206,7 +221,7 @@ fn open_kind(
     }
 
     if riff::is_flac(head) {
-        return open_decoded(path, "flac", hints, known);
+        return open_decoded(path, "flac", hints, known, None);
     }
 
     Err(IoError::UnknownContainer {
@@ -227,8 +242,14 @@ fn wave_metadata(head: &[u8], hints: &OpenHints) -> OpenHints {
     }
 }
 
+struct Probe {
+    head: Vec<u8>,
+    stamp: Option<write::SourceStamp>,
+    created: Option<std::time::SystemTime>,
+}
+
 /// Read enough of the file to identify it and parse a header, with the stamp of what was read.
-fn probe_head(path: &Path) -> Result<(Vec<u8>, Option<write::SourceStamp>), IoError> {
+fn probe_head(path: &Path) -> Result<Probe, IoError> {
     use std::io::Read;
 
     let mut file = File::open(path).map_err(|source| IoError::Open {
@@ -236,6 +257,7 @@ fn probe_head(path: &Path) -> Result<(Vec<u8>, Option<write::SourceStamp>), IoEr
         source,
     })?;
     let stamp = write::SourceStamp::of_file(&file).ok();
+    let created = file.metadata().ok().and_then(|meta| meta.created().ok());
     // Generous enough for a RIFF chunk list with metadata in front of `data`.
     let mut head = vec![0u8; 64 << 10];
     let mut filled = 0;
@@ -258,7 +280,11 @@ fn probe_head(path: &Path) -> Result<(Vec<u8>, Option<write::SourceStamp>), IoEr
             path: path.to_owned(),
         });
     }
-    Ok((head, stamp))
+    Ok(Probe {
+        head,
+        stamp,
+        created,
+    })
 }
 
 fn open_wave(path: &Path, layout: WavLayout, hints: &OpenHints) -> Result<Opened, IoError> {
@@ -266,6 +292,7 @@ fn open_wave(path: &Path, layout: WavLayout, hints: &OpenHints) -> Result<Opened
     let meta = SignalMeta {
         sample_rate: hints.sample_rate.unwrap_or(layout.sample_rate),
         center_freq: hints.center_freq.or(layout.reference_freq).unwrap_or(0.0),
+        recording_start: layout.recording_start,
         sample_type,
         len_samples: 0, // recomputed from the mapped length
         container: layout.container,
@@ -287,6 +314,7 @@ fn open_wave(path: &Path, layout: WavLayout, hints: &OpenHints) -> Result<Opened
     .map(|s| {
         let stamp = s.stamp();
         Opened {
+            created: None,
             source: Box::new(s),
             stamp,
             declared_reference_freq: layout.reference_freq,
@@ -311,6 +339,7 @@ fn open_raw(path: &Path, spec: RawSpec, hints: &OpenHints) -> Result<Opened, IoE
     let meta = SignalMeta {
         sample_rate,
         center_freq: hints.center_freq.unwrap_or(0.0),
+        recording_start: None,
         sample_type,
         len_samples: 0,
         container: "raw",
@@ -333,6 +362,7 @@ fn open_raw(path: &Path, spec: RawSpec, hints: &OpenHints) -> Result<Opened, IoE
     .map(|s| {
         let stamp = s.stamp();
         Opened {
+            created: None,
             source: Box::new(s),
             stamp,
             declared_reference_freq: None,
@@ -349,6 +379,7 @@ fn open_decoded(
     container: &'static str,
     hints: &OpenHints,
     known: Option<&SignalMeta>,
+    recording_start: Option<argand_core::RecordingTime>,
 ) -> Result<Opened, IoError> {
     let wrap = |source| IoError::Source {
         path: path.to_owned(),
@@ -360,6 +391,7 @@ fn open_decoded(
             .map(|source| {
                 let stamp = source.stamp();
                 Opened {
+                    created: None,
                     declared_reference_freq: source.declared_reference_freq(),
                     source: Box::new(source),
                     stamp,
@@ -368,7 +400,7 @@ fn open_decoded(
             .map_err(wrap);
     }
 
-    let source = DecodedSource::open(
+    let mut source = DecodedSource::open(
         path,
         container,
         hints.center_freq,
@@ -378,6 +410,9 @@ fn open_decoded(
         0.0,
     )
     .map_err(wrap)?;
+    if container == "wav" {
+        source.set_recording_start(recording_start);
+    }
     let normalize = hints
         .normalize
         .unwrap_or_else(|| Normalize::default_for(source.meta().sample_type.format));
@@ -390,6 +425,7 @@ fn open_decoded(
         .map(|source| {
             let stamp = source.stamp();
             Opened {
+                created: None,
                 declared_reference_freq: source.declared_reference_freq(),
                 source: Box::new(source),
                 stamp,

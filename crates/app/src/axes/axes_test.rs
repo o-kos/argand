@@ -122,14 +122,17 @@ fn assert_time_labels_fit(frame: &Frame) {
         .filter(|tick| !tick.label.is_empty())
         .collect();
     for tick in &visible {
-        let start = frame.plot.x + tick.offset as f32 + BOTTOM_LABEL_START;
+        let start = frame.plot.x + tick.offset as f32 + 0.5
+            - DejaVuSans.width(&tick.label, LABEL_SIZE) / 2.;
         let end = start + DejaVuSans.width(&tick.label, LABEL_SIZE);
-        assert!(start > frame.plot.x + tick.offset as f32);
+        assert!(start >= frame.plot.x);
         assert!(end <= frame.plot.right(), "{tick:?}");
     }
     for pair in visible.windows(2) {
-        let clear =
-            (pair[1].offset - pair[0].offset) as f32 - DejaVuSans.width(&pair[0].label, LABEL_SIZE);
+        let clear = (pair[1].offset - pair[0].offset) as f32
+            - (DejaVuSans.width(&pair[0].label, LABEL_SIZE)
+                + DejaVuSans.width(&pair[1].label, LABEL_SIZE))
+                / 2.;
         assert!(clear >= DejaVuSans.width("00", LABEL_SIZE));
     }
 }
@@ -162,7 +165,7 @@ fn fractional_dpi_keeps_complete_frequency_labels_inside_the_panel() {
             .expect("the panel holds a plot");
         assert!(!frame.frequency.is_empty());
         for tick in &frame.frequency {
-            let end = frame.plot.right() + LABEL_PAD + WideDigits.width(&tick.label, LABEL_SIZE);
+            let end = frame.plot.right() + LABEL_PAD + LINE_HEIGHT;
             assert!(
                 end <= width,
                 "{} ends at {end} beyond {width}px at {scale}x",
@@ -173,7 +176,7 @@ fn fractional_dpi_keeps_complete_frequency_labels_inside_the_panel() {
 }
 
 #[test]
-fn unit_resolution_uses_device_pixels_current_view_and_caption_units() {
+fn unit_resolution_uses_canonical_seconds_hertz_and_device_pixels() {
     use crate::navigation::time_ruler::Mode;
     let mut extents = HFDL;
     extents.seconds = (10., 12.);
@@ -187,30 +190,25 @@ fn unit_resolution_uses_device_pixels_current_view_and_caption_units() {
         extents.time.mode = mode;
         let frame = Frame::measure(panel(800., 600.), 2., extents, &DejaVuSans, None).unwrap();
         let [time, frequency] = frame.unit_hints(&DejaVuSans).map(Option::unwrap);
-        let span = if mode == Mode::Samples { 48_000. } else { 2. };
+        let span = 2.;
         assert!((time.per_pixel * f64::from((frame.plot.width * 2.).round()) - span).abs() < 1e-8);
         assert!(
-            (frequency.per_pixel * f64::from((frame.plot.height * 2.).round()) - 24.).abs() < 1e-8
+            (frequency.per_pixel * f64::from((frame.plot.height * 2.).round()) - 24_000.).abs()
+                < 1e-8
         );
-        assert_eq!(frequency.units, "kHz");
+        assert_eq!(frequency.units, "Hz");
+        assert_eq!(time.units, "s");
+        assert_eq!(frequency.bounds.bottom(), frame.plot.bottom() - OUTER_PAD);
         assert_eq!(
-            time.units,
-            if mode == Mode::Samples {
-                "samples"
-            } else {
-                "s"
-            }
-        );
-        assert_eq!(
-            frequency.bounds.y + frequency.bounds.height / 2.,
-            frame.caption_row
+            frequency.bounds.height,
+            frame.contexts()[1].width(&DejaVuSans)
         );
         assert_eq!(frame.plot.y, 0.);
         let tiny = UnitHint {
             per_pixel: 1e-12,
             ..time
         };
-        assert!(tiny.resolution().contains("1.000e-12"));
+        assert!(tiny.resolution().contains("0.001 ns/pixel"));
     }
 }
 
@@ -227,6 +225,7 @@ fn vertical_rulers_fit_labels_and_report_resolution_on_the_corresponding_axis() 
                 frequency_unit: argand_core::frequency::FrequencyUnit::MHz,
                 orientation: Mode::Vertical,
                 time: crate::navigation::time_ruler::Ruler {
+                    start: None,
                     mode,
                     view: crate::navigation::View {
                         start: 0,
@@ -240,36 +239,35 @@ fn vertical_rulers_fit_labels_and_report_resolution_on_the_corresponding_axis() 
                 Frame::measure(panel(800., 600.), scale, extents, &DejaVuSans, None).unwrap();
             assert_eq!(frame.plot.x, 0.);
             assert_eq!(frame.plot.y, 0., "vertical spectrum meets the panel top");
-            for tick in frame.time.iter().filter(|tick| !tick.label.is_empty()) {
-                assert!(
-                    frame.plot.right() + LABEL_PAD + DejaVuSans.width(&tick.label, LABEL_SIZE)
-                        <= 796.
-                );
+            for placement in frame.text_placements(&DejaVuSans) {
+                if placement.rotated {
+                    assert!(placement.x - LINE_HEIGHT / 2. >= frame.plot.right());
+                    assert!(placement.x + LINE_HEIGHT / 2. <= 800.);
+                }
             }
             for tick in frame.frequency.iter().filter(|tick| !tick.label.is_empty()) {
-                let start = tick.offset as f32 + BOTTOM_LABEL_START;
+                let start =
+                    tick.offset as f32 + 0.5 - DejaVuSans.width(&tick.label, LABEL_SIZE) / 2.;
                 assert!(start + DejaVuSans.width(&tick.label, LABEL_SIZE) <= frame.plot.width);
             }
             let hints = frame.unit_hints(&DejaVuSans);
             assert_eq!(
                 hints[0].unwrap().per_pixel,
-                (extents.time.bounds(extents.seconds).1 - extents.time.bounds(extents.seconds).0)
+                (extents.seconds.1 - extents.seconds.0)
                     / (frame.plot.height * scale).round() as f64
             );
             assert_eq!(
                 hints[1].unwrap().per_pixel,
-                (extents.hertz.1 - extents.hertz.0)
-                    / (frame.plot.width * scale).round() as f64
-                    / 1e6
+                (extents.hertz.1 - extents.hertz.0) / (frame.plot.width * scale).round() as f64
             );
             let time_unit = hints[0].unwrap().bounds;
             let frequency_unit = hints[1].unwrap().bounds;
-            assert_eq!(time_unit.y, 0.);
-            assert!(time_unit.x > frame.plot.right() + TICK_LEN);
-            assert!(frequency_unit.x > frame.plot.right());
+            assert_eq!(time_unit.bottom(), frame.plot.bottom() - OUTER_PAD);
+            assert!(time_unit.x >= frame.plot.right());
+            assert!(frequency_unit.x + frequency_unit.width <= frame.plot.right());
             let unit_ink = frequency_unit.y + frequency_unit.height / 2.
                 - DejaVuSans.digit_height(LABEL_SIZE) / 2.;
-            assert!(unit_ink >= frame.plot.bottom() + 1. + BOTTOM_LABEL_DROP - 1e-4);
+            assert!(unit_ink > frame.plot.bottom() + TICK_LEN);
             assert!(frequency_unit.x + frequency_unit.width <= 800.);
             assert_vertical_time_clearance(&frame);
         }
@@ -277,47 +275,357 @@ fn vertical_rulers_fit_labels_and_report_resolution_on_the_corresponding_axis() 
 }
 
 #[test]
-fn frequency_resolution_keeps_the_common_unit_and_auxiliary_precision() {
+fn resolution_adapts_physical_units_independently_and_localizes() {
     let hint = measure(panel(800., 600.), HFDL).unit_hints(&DejaVuSans)[1].unwrap();
     for (units, value, expected) in [
-        ("Hz", 1000., "1,000 Hz"),
-        ("kHz", 0.000496, "0.000496 kHz"),
-        ("MHz", 0.000000496, "0.000000496 MHz"),
-        ("GHz", 0.000000000496, "4.96e-10 GHz"),
+        ("Hz", 34.234, "34.234 Hz"),
+        ("Hz", 1234., "1.234 kHz"),
+        ("Hz", 2e6, "2 MHz"),
+        ("Hz", 3e9, "3 GHz"),
         ("Hz", 0., "0 Hz"),
+        ("s", 0.123, "123 ms"),
+        ("s", 0.002646, "3 ms"),
+        ("s", 0.123456, "123 ms"),
+        ("s", 34.23456, "34.235 s"),
+        ("s", 0.0009999, "999.9 µs"),
+        ("s", 34.234, "34.234 s"),
+        ("s", 0.000034234, "34.234 µs"),
+        ("s", 0.000000123, "123 ns"),
     ] {
+        let hint = UnitHint {
+            per_pixel: value,
+            units,
+            ..hint
+        };
         assert_eq!(
-            UnitHint {
-                per_pixel: value,
-                units,
-                ..hint
-            }
-            .resolution(),
-            format!("Resolution: {expected}/px")
+            hint.resolution_with(&crate::numbers::Numbers::new("en-US")),
+            format!("Resolution: {expected}/pixel")
+        );
+        assert_eq!(
+            hint.resolution_with(&crate::numbers::Numbers::new("ru-RU")),
+            format!("Resolution: {}/pixel", expected.replace('.', ","))
         );
     }
-    let localized = crate::numbers::Numbers::new("ru-RU").text(
-        &UnitHint {
-            per_pixel: 0.000496,
-            units: "kHz",
+    assert!(
+        UnitHint {
+            per_pixel: 1e-15,
+            units: "s",
             ..hint
         }
-        .resolution(),
+        .resolution()
+        .contains("e-")
     );
-    assert_eq!(localized, "Resolution: 0,000496 kHz/px");
+    for unit in [FrequencyUnit::Hz, FrequencyUnit::KHz, FrequencyUnit::MHz] {
+        let extents = Extents {
+            frequency_unit: unit,
+            ..HFDL
+        };
+        let frame = measure(panel(800., 600.), extents);
+        let hint = frame.unit_hints(&DejaVuSans)[1].unwrap();
+        assert!(
+            (hint.per_pixel * frame.plot.height as f64 - (HFDL.hertz.1 - HFDL.hertz.0)).abs()
+                < 1e-8
+        );
+    }
+}
+
+#[test]
+fn caption_context_keeps_recording_origin_and_actual_reference_when_view_changes() {
+    use crate::navigation::orientation::Mode;
+    let start = argand_core::RecordingTime::parse("2026-11-23T23:59:59.900Z").unwrap();
+    let numbers = crate::numbers::Numbers::new("ru-RU");
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        for seconds in [(0., 2.), (100., 100.01)] {
+            let extents = Extents {
+                orientation,
+                seconds,
+                time: crate::navigation::time_ruler::Ruler {
+                    start: Some(start),
+                    ..HFDL.time
+                },
+                ..HFDL
+            };
+            let frame = measure(panel(640., 400.), extents);
+            let hints = frame.unit_hints(&DejaVuSans);
+            let time = hints[0].unwrap();
+            assert_eq!(time.text, "Recording start, UTC");
+            assert_eq!(
+                time.context_with(&numbers).unwrap(),
+                "2026-11-23 23:59:59,900"
+            );
+            let frequency = hints[1].unwrap();
+            assert_eq!(frequency.text, "Reference frequency");
+            for reference in [0., 12_579_001.] {
+                let frequency = UnitHint {
+                    reference: Some((reference, FrequencyUnit::KHz)),
+                    ..frequency
+                };
+                let expected = numbers.text(
+                    &FrequencyFormat::value(FrequencyUnit::KHz, reference).with_unit(reference),
+                );
+                assert_eq!(frequency.context_with(&numbers).unwrap(), expected);
+                assert_eq!(
+                    frequency.resolution_with(&numbers),
+                    hints[1].unwrap().resolution_with(&numbers)
+                );
+            }
+        }
+    }
 }
 
 fn assert_vertical_time_clearance(frame: &Frame) {
-    let half_ink = DejaVuSans.digit_height(LABEL_SIZE) / 2.;
-    let top = frame.time_caption_row + half_ink;
-    let bottom = frame.caption_row - half_ink;
-    let mut previous_end = f32::NEG_INFINITY;
+    let caption = frame.caption_bounds(0, &DejaVuSans);
+    let mut previous_end = None;
     for tick in frame.time.iter().filter(|tick| !tick.label.is_empty()) {
+        let half_ink = DejaVuSans.width(&tick.label, LABEL_SIZE) / 2.;
         let center = tick.offset as f32 + 0.5;
-        assert!(center - half_ink >= top + OUTER_PAD);
-        assert!(center + half_ink <= bottom - OUTER_PAD);
-        assert!(center - half_ink - previous_end >= DejaVuSans.width("00", LABEL_SIZE));
-        previous_end = center + half_ink;
+        assert!(center - half_ink >= OUTER_PAD - 0.5);
+        assert!(center + half_ink <= caption.y - LABEL_PAD + 0.5);
+        if let Some(previous) = previous_end {
+            assert!(center - half_ink - previous >= DejaVuSans.width("00", LABEL_SIZE));
+        }
+        previous_end = Some(center + half_ink);
+    }
+}
+
+#[test]
+fn utc_rulers_keep_concise_ticks_date_context_and_readable_gutters() {
+    let start = argand_core::RecordingTime::parse("2026-11-23T23:59:59.900Z").unwrap();
+    for orientation in [
+        crate::navigation::orientation::Mode::Horizontal,
+        crate::navigation::orientation::Mode::Vertical,
+    ] {
+        let extents = Extents {
+            orientation,
+            time: crate::navigation::time_ruler::Ruler {
+                start: Some(start),
+                view: crate::navigation::View {
+                    start: 0,
+                    len: 2000,
+                },
+                total: 2000,
+                mode: crate::navigation::time_ruler::Mode::Samples,
+            },
+            seconds: (0., 2.),
+            ..HFDL
+        };
+        let frame = measure(panel(800., 600.), extents);
+        assert_eq!(
+            frame.time_date.as_deref(),
+            (!orientation.vertical()).then_some("2026-11-23")
+        );
+        assert_eq!(frame.time_caption, "UTC");
+        assert!(frame.gutter < 220.);
+        assert!(frame.time.iter().all(|tick| !tick.label.contains("2026-")));
+        assert!(frame.time.iter().all(|tick| !tick.label.contains('Z')));
+        assert_eq!(
+            frame.time.iter().any(|tick| tick.label.contains("11-24")),
+            !orientation.vertical()
+        );
+        assert_eq!(
+            frame.unit_hints(&DejaVuSans)[0]
+                .unwrap()
+                .context()
+                .as_deref(),
+            Some("2026-11-23 23:59:59.900")
+        );
+    }
+}
+
+#[test]
+fn gui_time_ticks_stop_at_milliseconds_in_both_orientations() {
+    for orientation in [
+        crate::navigation::orientation::Mode::Horizontal,
+        crate::navigation::orientation::Mode::Vertical,
+    ] {
+        for mode in [
+            crate::navigation::time_ruler::Mode::Clock,
+            crate::navigation::time_ruler::Mode::Seconds,
+        ] {
+            for start in [
+                None,
+                argand_core::RecordingTime::parse("2026-11-23T23:59:59.999Z"),
+            ] {
+                let extents = Extents {
+                    orientation,
+                    seconds: (0., 0.002),
+                    time: crate::navigation::time_ruler::Ruler {
+                        mode,
+                        start,
+                        ..HFDL.time
+                    },
+                    ..HFDL
+                };
+                let frame = measure(panel(1200., 800.), extents);
+                assert_millisecond_ticks(&frame);
+            }
+        }
+    }
+}
+
+fn assert_millisecond_ticks(frame: &Frame) {
+    let mut labels = std::collections::HashSet::new();
+    for tick in &frame.time {
+        assert!((tick.value * 1000. - (tick.value * 1000.).round()).abs() < 1e-8);
+        if tick.label.is_empty() {
+            continue;
+        }
+        assert!(
+            labels.insert(tick.label.clone()),
+            "duplicate {}",
+            tick.label
+        );
+        let fraction = tick
+            .label
+            .split_once('.')
+            .map_or("", |(_, tail)| tail.trim_end_matches(" s"));
+        assert!(fraction.len() <= 3, "{}", tick.label);
+    }
+}
+
+#[test]
+fn horizontal_utc_date_reserves_label_ink_at_the_right_and_restores_left_ticks() {
+    for stamp in ["2026-11-23T12:00:00.000Z", "2026-11-23T23:59:59.900Z"] {
+        for width in [180., 640., 1280.] {
+            let frame = measure(
+                panel(width, 600.),
+                Extents {
+                    time: crate::navigation::time_ruler::Ruler {
+                        start: Some(argand_core::RecordingTime::parse(stamp).unwrap()),
+                        view: crate::navigation::View {
+                            start: 0,
+                            len: 2000,
+                        },
+                        total: 2000,
+                        mode: crate::navigation::time_ruler::Mode::Clock,
+                    },
+                    seconds: (0., 2.),
+                    ..HFDL
+                },
+            );
+            let date = frame.time_date.as_ref().unwrap();
+            let date_left = frame.plot.right() - OUTER_PAD - frame.contexts()[0].width(&DejaVuSans);
+            assert_eq!(date, "2026-11-23");
+            assert_eq!(frame.time.first().unwrap().offset, 0);
+            for tick in frame.time.iter().filter(|tick| !tick.label.is_empty()) {
+                let end = frame.plot.x
+                    + tick.offset as f32
+                    + 0.5
+                    + DejaVuSans.width(&tick.label, LABEL_SIZE) / 2.;
+                assert!(end + LABEL_PAD <= date_left, "{tick:?}");
+            }
+            if width >= 640. {
+                assert!(
+                    frame.time[0].label.is_empty(),
+                    "edge mark remains without a clipped label"
+                );
+                assert!(frame.time.iter().any(|tick| tick.label.is_empty()));
+            }
+        }
+    }
+}
+
+#[test]
+fn rotated_context_and_labels_share_along_axis_space_without_widening_the_gutter() {
+    let start = argand_core::RecordingTime::parse("2026-11-23T23:59:59.900Z").unwrap();
+    for scale in [1., 1.25, 1.5, 2.] {
+        let extents = Extents {
+            orientation: crate::navigation::orientation::Mode::Vertical,
+            seconds: (0., 2.),
+            time: crate::navigation::time_ruler::Ruler {
+                start: Some(start),
+                mode: crate::navigation::time_ruler::Mode::Clock,
+                view: crate::navigation::View {
+                    start: 0,
+                    len: 2_000_000,
+                },
+                total: 2_000_000,
+            },
+            ..HFDL
+        };
+        let frame = Frame::measure(panel(590., 260.), scale, extents, &DejaVuSans, None).unwrap();
+        assert_vertical_time_clearance(&frame);
+        assert!(
+            frame.time.iter().any(|tick| !tick.label.is_empty()),
+            "minimum panel still labels UTC"
+        );
+        let placements = frame.text_placements(&DejaVuSans);
+        assert!(!placements.iter().any(|p| p.text.contains("2026-")));
+        let unit = placements.iter().find(|p| p.text == "UTC").unwrap();
+        assert!(unit.rotated);
+        assert!(unit.x + LINE_HEIGHT / 2. <= 590.);
+        let relative = Frame::measure(
+            panel(590., 260.),
+            scale,
+            Extents {
+                time: crate::navigation::time_ruler::Ruler {
+                    start: None,
+                    ..extents.time
+                },
+                ..extents
+            },
+            &DejaVuSans,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            frame.gutter, relative.gutter,
+            "date is along-axis context, not a horizontal gutter floor"
+        );
+    }
+}
+
+#[test]
+fn ruler_bands_ink_centers_and_caption_regions_are_orientation_symmetric() {
+    let start = argand_core::RecordingTime::parse("2026-11-23T23:59:59.900Z").unwrap();
+    for scale in [1., 1.25, 1.5, 2.] {
+        for orientation in [
+            crate::navigation::orientation::Mode::Horizontal,
+            crate::navigation::orientation::Mode::Vertical,
+        ] {
+            let frame = Frame::measure(
+                panel(640., 350.),
+                scale,
+                Extents {
+                    orientation,
+                    seconds: (0., 2.),
+                    time: crate::navigation::time_ruler::Ruler {
+                        start: Some(start),
+                        ..HFDL.time
+                    },
+                    ..HFDL
+                },
+                &DejaVuSans,
+                None,
+            )
+            .unwrap();
+            assert!(
+                ((640. - frame.plot.right()) - (350. - frame.plot.bottom())).abs() <= 1. / scale
+            );
+            for placed in frame.text_placements(&DejaVuSans) {
+                if placed.rotated {
+                    assert!((placed.x - frame.plot.right() - frame.gutter / 2.).abs() < 1e-4);
+                } else {
+                    assert!((placed.y - frame.time_row).abs() < 1e-4);
+                }
+            }
+            for hint in frame.unit_hints(&DejaVuSans).into_iter().flatten() {
+                assert!(
+                    hint.bounds.x >= frame.plot.right() || hint.bounds.y >= frame.plot.bottom()
+                );
+                assert!(hint.bounds.right() <= 640. && hint.bounds.bottom() <= 350.);
+            }
+            if !orientation.vertical() {
+                let placements = frame.text_placements(&DejaVuSans);
+                let date = placements.iter().find(|p| p.text == "2026-11-23").unwrap();
+                let unit = placements.iter().find(|p| p.text == "UTC").unwrap();
+                assert!(
+                    (unit.x - date.x - DejaVuSans.width(date.text, LABEL_SIZE) - LABEL_PAD).abs()
+                        < 1e-4
+                );
+                assert!(unit.x + DejaVuSans.width(unit.text, LABEL_SIZE) <= frame.plot.right());
+            }
+        }
     }
 }
 
@@ -353,6 +661,120 @@ fn common_frequency_unit_stabilizes_after_first_layout_near_precision_thresholds
                 }
                 previous = Some(unit);
                 extents.frequency_unit = unit;
+            }
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn bottom_tick_paint_origins_center_actual_shaped_lines(cx: &mut gpui_kit::TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let cx = cx.add_empty_window();
+    cx.update(|window, _cx| {
+        let labels = Labels::new(window);
+        for orientation in [
+            crate::navigation::orientation::Mode::Horizontal,
+            crate::navigation::orientation::Mode::Vertical,
+        ] {
+            let mut frame = measure(
+                panel(1280., 700.),
+                Extents {
+                    orientation,
+                    ..HFDL
+                },
+            );
+            let ticks = if orientation.vertical() {
+                &mut frame.frequency
+            } else {
+                &mut frame.time
+            };
+            *ticks = ["0", "-125.50", "123456", "11-24 00:00:00,100"]
+                .into_iter()
+                .enumerate()
+                .map(|(index, label)| Tick {
+                    value: index as f64,
+                    offset: 150 + index as i64 * 250,
+                    label: label.into(),
+                })
+                .collect();
+            for placed in frame
+                .text_placements(&labels)
+                .into_iter()
+                .filter(|p| p.centered && !p.rotated)
+            {
+                let shaped = labels.shape(placed.text, gpui_kit::rgb(0).into());
+                assert!(shaped.width > px(0.));
+                let origin = placed.paint_origin(&labels, &shaped);
+                assert_eq!(origin.x + shaped.width / 2., px(placed.x));
+                assert_eq!(
+                    placed.x,
+                    frame.plot.x
+                        + 150.
+                        + ["0", "-125.50", "123456", "11-24 00:00:00,100"]
+                            .iter()
+                            .position(|label| *label == placed.text)
+                            .unwrap() as f32
+                            * 250.
+                        + 0.5
+                );
+            }
+            for placed in frame
+                .text_placements(&labels)
+                .into_iter()
+                .filter(|p| !p.centered && !p.rotated)
+            {
+                let shaped = labels.shape(placed.text, gpui_kit::rgb(0).into());
+                assert_eq!(placed.paint_origin(&labels, &shaped).x, px(placed.x));
+            }
+        }
+    });
+}
+
+#[test]
+fn right_unit_paint_hint_and_tick_clearance_share_the_bottom_interval() {
+    use crate::navigation::orientation::Mode;
+    use argand_core::frequency::FrequencyUnit;
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for unit in [
+                FrequencyUnit::Hz,
+                FrequencyUnit::KHz,
+                FrequencyUnit::MHz,
+                FrequencyUnit::GHz,
+            ] {
+                let frame = Frame::measure(
+                    panel(640., 350.),
+                    scale,
+                    Extents {
+                        orientation,
+                        frequency_unit: unit,
+                        time: crate::navigation::time_ruler::Ruler {
+                            start: Some(
+                                argand_core::RecordingTime::parse("2026-11-23T23:59:59.900Z")
+                                    .unwrap(),
+                            ),
+                            ..HFDL.time
+                        },
+                        ..HFDL
+                    },
+                    &DejaVuSans,
+                    None,
+                )
+                .unwrap();
+                let index = usize::from(!orientation.vertical());
+                let hint = frame.unit_hints(&DejaVuSans)[index].unwrap().bounds;
+                assert_eq!(hint.bottom() + OUTER_PAD, frame.plot.bottom());
+                assert!(hint.x >= frame.plot.right());
+                assert!(frame.contexts()[index].date.is_none());
+                let placed = frame.text_placements(&DejaVuSans);
+                let unit = placed.iter().find(|p| p.rotated && !p.centered).unwrap();
+                assert_eq!(unit.y, hint.y + hint.height / 2.);
+                assert_eq!(unit.x, hint.x + hint.width / 2.);
+                for tick in placed.iter().filter(|p| p.rotated && p.centered) {
+                    let half = DejaVuSans.width(tick.text, LABEL_SIZE) / 2.;
+                    assert!(tick.y - half >= OUTER_PAD - 0.5);
+                    assert!(tick.y + half + LABEL_PAD <= hint.y + 0.5);
+                }
             }
         }
     }

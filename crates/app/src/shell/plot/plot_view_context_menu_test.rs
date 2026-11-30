@@ -47,6 +47,39 @@ mod context_menu_tests {
             .unwrap()
     }
 
+    #[gpui_kit::test]
+    fn ruler_context_regions_leave_the_reference_corner_free(cx: &mut TestAppContext) {
+        let _cleanup = crate::test_context::cleanup(cx);
+        let handle = open(cx);
+        for orientation in [crate::navigation::orientation::Mode::Horizontal, crate::navigation::orientation::Mode::Vertical] {
+            handle.update(cx, |harness, _, cx| {
+                harness.plot.as_ref().unwrap().update(cx, |plot, cx| {
+                    plot.snapshot.as_mut().unwrap().extents.orientation = orientation;
+                    plot.gutter_floor = 0.;
+                    cx.notify();
+                });
+            }).unwrap();
+            frame(cx, handle);
+            frame(cx, handle);
+            let at = handle.update(cx, |harness, _, cx| {
+                let geometry = harness.plot.as_ref().unwrap().read(cx).geometry.unwrap();
+                let at = geometry.reference_corner().center();
+                assert!(!geometry.time_ruler.contains(&at));
+                assert!(!geometry.frequency_ruler.contains(&at));
+                at
+            }).unwrap();
+            cx.update_window(handle.into(), |_, window, cx| {
+                window.pointer_down(at, MouseButton::Right, cx);
+                window.pointer_up(at, MouseButton::Right, cx);
+            }).unwrap();
+            frame(cx, handle);
+            handle.update(cx, |harness, _, cx| {
+                assert!(harness.plot.as_ref().unwrap().read(cx).open_menu.is_none(), "{orientation:?}");
+            }).unwrap();
+        }
+        remove_menu_window(cx, handle);
+    }
+
     fn remove_menu_window(cx: &mut TestAppContext, handle: WindowHandle<Harness>) {
         cx.update_window(handle.into(), |_, window, _| window.remove_window())
             .unwrap();

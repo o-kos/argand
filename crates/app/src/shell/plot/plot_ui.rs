@@ -51,6 +51,10 @@ impl Shell {
         let (held, first_picture) = self.first_paint_state();
         Some(PlotSnapshot {
             extents,
+            reference_frequency: self.editing().map_or(
+                self.file.as_ref()?.state.document.meta()?.center_freq,
+                |editing| editing.reference(),
+            ),
             texture: self.texture.clone(),
             deep: self.deep_preview.clone(),
             backdrop: self.backdrop.clone(),
@@ -64,6 +68,7 @@ impl Shell {
             show_grid: self.session.show_grid,
             tooltips_allowed: self.external_tooltips_allowed(cx),
             show_scale_ui: self.session.show_scale_ui,
+            frequency_mode: self.effective_frequency_mode(),
             pointer_in_window: self.pointer_in_window,
             selection: self.selected(),
             selected: argand_core::Selection {
@@ -90,7 +95,8 @@ impl Shell {
         let plot = self.plot_view()?.read(cx);
         let bounds = plot.panel_bounds?;
         let gutter = plot.gutter_floor;
-        let height = panels::waveform_height(
+        let labels = axes::Labels::new(window);
+        let overview = panels::waveform_height(
             f32::from(
                 self.session
                     .orientation
@@ -101,6 +107,7 @@ impl Shell {
             self.config.panels.minimap_size,
             window.scale_factor(),
         );
+        let height = overview;
         let (dx, dy) = self.session.orientation.axes(px(0.), px(height));
         let panel = size(bounds.size.width - dx, bounds.size.height - dy);
         // Only the time scheme is measured afresh, so the plot keeps its painted width.
@@ -109,14 +116,8 @@ impl Shell {
             frequency: self.frequency_scheme,
             gutter,
         };
-        axes::Frame::measure_view(
-            panel,
-            window.scale_factor(),
-            self.extents()?,
-            &axes::Labels::new(window),
-            held,
-        )?
-        .time_scheme
+        axes::Frame::measure_view(panel, window.scale_factor(), self.extents()?, &labels, held)?
+            .time_scheme
     }
 
     fn minimap_panel(&self, cx: &gpui_kit::App) -> waveform::Panel {
@@ -151,13 +152,96 @@ impl Shell {
     }
 }
 
+fn ruler_labels<'a>(
+    labels: &'a axes::Labels,
+    raster: Option<&'a crate::shell::ruler_text::Prepared>,
+) -> axes::Text<'a> {
+    axes::Text {
+        labels,
+        rotated: raster.map(|text| text as &dyn axes::RotatedLabels),
+    }
+}
+
+fn prepare_ruler_text(
+    owner: &Option<gpui_kit::WeakEntity<Shell>>,
+    frame: &axes::Frame,
+    labels: &axes::Labels,
+    color: gpui_kit::Hsla,
+    cursor: Option<(String, gpui_kit::Hsla)>,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+) -> Option<std::rc::Rc<crate::shell::ruler_text::Prepared>> {
+    let dilation = cx
+        .try_global::<crate::shell::ruler_text::Platform>()
+        .map_or(0, |platform| platform.0.glyph_dilation_for_color(color));
+    let mut request =
+        axes::raster::Request::new(frame, labels, window.scale_factor(), color, dilation);
+    if let Some((text, color)) = cursor {
+        let dilation = cx
+            .try_global::<crate::shell::ruler_text::Platform>()
+            .map_or(0, |platform| platform.0.glyph_dilation_for_color(color));
+        request.push(&text, labels, color, dilation);
+    }
+    owner
+        .as_ref()?
+        .update(cx, |shell, cx| {
+            shell.prepare_ruler_text(request, window, cx)
+        })
+        .ok()
+        .flatten()
+}
+
+impl PlotSnapshot {
+    fn paint_picture(
+        &self,
+        frame: &axes::Frame,
+        bounds: Bounds<Pixels>,
+        overview: f32,
+        window: &mut Window,
+    ) {
+        let height = overview;
+        let (dx, dy) = frame.orientation.axes(px(0.), px(height));
+        if let Some(backdrop) = &self.backdrop {
+            backdrop.paint(
+                frame,
+                bounds.origin,
+                height,
+                self.extents.picture(),
+                self.held,
+                window,
+            );
+        }
+        self.minimap.paint(frame, bounds.origin, overview, window);
+        // The picture first, then the marks over it: a grid line is
+        // there to be read against the spectrogram, not under it.
+        if let Some(texture) = &self.texture
+            && let Some(held) = self.held
+        {
+            let plot = plot_bounds(frame, bounds.origin + point(dx, dy));
+            if let Some(deep) = &self.deep {
+                deep.paint(plot, self.extents.picture(), frame.orientation, window);
+            } else {
+                paint_held(
+                    texture.clone(),
+                    plot,
+                    held,
+                    self.extents.picture(),
+                    frame.orientation,
+                    window,
+                );
+            }
+            mark_first_paint(&self.first_picture);
+        }
+    }
+}
+
 impl PlotView {
     /// The spectrogram panel: the picture, and the axes around it.
     ///
     /// One canvas does the measuring and the drawing, because the two are the
-    /// same question. How wide the frequency labels are decides how much of
-    /// the panel is left for the picture, and that leftover is exactly what the
-    /// transform is asked to fill -- so the size reported back from here is the
+    /// same question. The measured ruler bands decide how much of the panel
+    /// remains for the picture, and that remainder is what the transform fills.
+    /// The size reported back from here is the
     /// plot's and not the panel's. Only the window has a font to measure the
     /// labels with, which is why this cannot be settled anywhere earlier.
     ///
@@ -172,10 +256,16 @@ impl PlotView {
         let orientation = extents.orientation;
         let overlays = self.overlays(&snapshot, cx);
         let rem = f32::from(cx.theme().font_size);
-        let known_bounds = self.panel_bounds;
-        let known = self.measured;
+        let (known_bounds, known) = (self.panel_bounds, self.measured);
         let known_geometry = self.geometry;
         let badges = self.badge_layout(snapshot.badges.take(), cx);
+        let minimap_size = snapshot.minimap_size;
+        let reference_frequency = snapshot.reference_frequency;
+        let show_reference = snapshot.frequency_mode
+            == crate::navigation::time_ruler::FrequencyMode::Physical
+            && reference_frequency != 0.;
+        let show_scale_ui = snapshot.show_scale_ui;
+        let text_owner = self.ruler_text_owner.clone();
         let held = axes::Held {
             time: snapshot.time_scheme,
             frequency: snapshot.frequency_scheme,
@@ -184,28 +274,40 @@ impl PlotView {
         let view = cx.entity().downgrade();
         let marks = self.marks(snapshot.selection, extents, snapshot.show_grid, cx);
 
+        let cursor_guides = marks.guides.clone();
         canvas(
             move |bounds, window, cx| {
                 let scale = window.scale_factor();
                 let labels = axes::Labels::new(window);
-                let height = panels::waveform_height(
+                let overview = panels::waveform_height(
                     f32::from(orientation.axes(bounds.size.width, bounds.size.height).1),
                     rem,
-                    snapshot.minimap_size,
+                    minimap_size,
                     scale,
                 );
-                let (dx, dy) = orientation.axes(px(0.), px(height));
+                let (dx, dy) = orientation.axes(px(0.), px(overview));
                 let spectrum_size = size(bounds.size.width - dx, bounds.size.height - dy);
                 let frame =
                     axes::Frame::measure_view(spectrum_size, scale, extents, &labels, held)?;
-                let measured = oriented_device_size(frame.plot, scale, orientation);
-                let geometry = plot_geometry(
-                    bounds,
+                let panel = Bounds::new(bounds.origin + point(dx, dy), spectrum_size);
+                let cursor = cursor_guides
+                    .as_ref()
+                    .and_then(|guides| guides.rotated_request(&frame, panel, &labels, window));
+                let raster = prepare_ruler_text(
+                    &text_owner,
                     &frame,
                     &labels,
-                    height,
-                    scale,
-                    snapshot.show_scale_ui,
+                    marks.colors.label,
+                    cursor,
+                    window,
+                    cx,
+                );
+                let measured = oriented_device_size(frame.plot, scale, orientation);
+                let mut geometry =
+                    plot_geometry(bounds, &frame, &labels, overview, scale, show_scale_ui);
+                set_frequency_hint(
+                    &mut geometry,
+                    show_reference.then_some((reference_frequency, extents.frequency_unit)),
                 );
                 if known != Some(measured)
                     || known_bounds != Some(bounds)
@@ -226,39 +328,25 @@ impl PlotView {
                     window,
                     cx,
                 );
-                Some((frame, labels, height, placed, overlays))
+                Some((frame, labels, overview, placed, overlays, raster))
             },
             move |bounds, prepainted, window, cx| {
-                let Some((frame, labels, height, placed, overlays)) = prepainted else {
+                let Some((frame, labels, overview, placed, overlays, raster)) = prepainted else {
                     return;
                 };
                 super::pan_trace::paint(extents, snapshot.frequency, snapshot.held);
-                let (dx, dy) = orientation.axes(px(0.), px(height));
+                let (dx, dy) = orientation.axes(px(0.), px(overview));
                 let spectrum_origin = bounds.origin + point(dx, dy);
-                if let Some(backdrop) = &snapshot.backdrop {
-                    backdrop.paint(
-                        &frame,
-                        bounds.origin,
-                        height,
-                        extents.picture(),
-                        snapshot.held,
-                        window,
-                    );
-                }
-                snapshot
-                    .minimap
-                    .paint(&frame, bounds.origin, height, window);
-                // The picture first, then the marks over it: a grid line is
-                // there to be read against the spectrogram, not under it.
-                paint_picture(&snapshot, plot_bounds(&frame, spectrum_origin), window);
+                snapshot.paint_picture(&frame, bounds, overview, window);
                 let panel = Bounds::new(
                     spectrum_origin,
                     size(bounds.size.width - dx, bounds.size.height - dy),
                 );
+                let text = ruler_labels(&labels, raster.as_deref());
                 let mut overlays = overlays;
-                marks.paint_base(&frame, panel, &labels, window, cx);
+                marks.paint_base(&frame, panel, text, window, cx);
                 overlays.paint_notices(window, cx);
-                marks.paint_readouts(&frame, panel, &labels, &placed, window, cx);
+                marks.paint_readouts(&frame, panel, text, &placed, window, cx);
                 overlays.paint(window, cx);
             },
         )
@@ -505,30 +593,6 @@ impl PlotView {
         });
         cx.notify();
     }
-}
-
-fn paint_picture(snapshot: &PlotSnapshot, plot: Bounds<Pixels>, window: &mut Window) {
-    let (Some(texture), Some(held)) = (&snapshot.texture, snapshot.held) else {
-        return;
-    };
-    if let Some(deep) = &snapshot.deep {
-        deep.paint(
-            plot,
-            snapshot.extents.picture(),
-            snapshot.extents.orientation,
-            window,
-        );
-    } else {
-        paint_held(
-            texture.clone(),
-            plot,
-            held,
-            snapshot.extents.picture(),
-            snapshot.extents.orientation,
-            window,
-        );
-    }
-    mark_first_paint(&snapshot.first_picture);
 }
 
 /// The picture's own rectangle inside the spectrum panel.
@@ -810,26 +874,33 @@ impl Marks {
         &self,
         frame: &axes::Frame,
         panel: Bounds<Pixels>,
-        labels: &axes::Labels,
+        text: axes::Text<'_>,
         window: &mut Window,
         cx: &mut gpui_kit::App,
     ) {
         paint_selection(frame, panel.origin, self.selection, window, cx);
-        axes::paint(frame, panel.origin, labels, self.colors, window, cx);
+        axes::paint(frame, panel.origin, text, self.colors, window, cx);
     }
 
     fn paint_readouts(
         &self,
         frame: &axes::Frame,
         panel: Bounds<Pixels>,
-        labels: &axes::Labels,
+        text: axes::Text<'_>,
         badges: &axes::PlacedBadges,
         window: &mut Window,
         cx: &mut gpui_kit::App,
     ) {
-        badges.paint(frame, panel.origin, labels, self.badge_colors, window, cx);
+        badges.paint(
+            frame,
+            panel.origin,
+            text.labels,
+            self.badge_colors,
+            window,
+            cx,
+        );
         if let Some(guides) = &self.guides {
-            guides.paint(frame, panel, labels, window, cx);
+            guides.paint(frame, panel, text.labels, window, text.rotated, cx);
         }
     }
 }
@@ -1086,6 +1157,18 @@ fn half_button(
     half
 }
 
+fn set_frequency_hint(
+    geometry: &mut PlotGeometry,
+    reference: Option<(f64, argand_core::frequency::FrequencyUnit)>,
+) {
+    if let Some(hint) = &mut geometry.unit_hints[1] {
+        hint.reference = reference;
+        if reference.is_none() {
+            hint.text = "Frequency scale";
+        }
+    }
+}
+
 fn unit_tooltip(
     owner: WeakEntity<PlotView>,
     index: usize,
@@ -1108,12 +1191,18 @@ fn unit_tooltip(
                 .gap_1()
                 .max_w(px(320.).min(window.viewport_size().width - px(48.)))
                 .when_some(hint, |content, hint| {
-                    content.child(hint.text).child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(hint.resolution()),
-                    )
+                    content
+                        .child(hint.text)
+                        .when_some(hint.context(), |content, value| {
+                            content
+                                .child(div().text_color(cx.theme().muted_foreground).child(value))
+                        })
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(hint.resolution()),
+                        )
                 })
         })
     })
@@ -1123,12 +1212,12 @@ fn plot_geometry(
     bounds: Bounds<Pixels>,
     frame: &axes::Frame,
     labels: &axes::Labels,
-    height: f32,
+    overview: f32,
     scale: f32,
     scale_ui_visible: bool,
 ) -> crate::shell::plot::navigation_ui::PlotGeometry {
     let orientation = frame.orientation;
-    let (dx, dy) = orientation.axes(px(0.), px(height));
+    let (dx, dy) = orientation.axes(px(0.), px(overview));
     let spectrum = Bounds {
         origin: bounds.origin + point(dx + px(frame.plot.x), dy + px(frame.plot.y)),
         size: size(px(frame.plot.width), px(frame.plot.height)),
@@ -1149,12 +1238,12 @@ fn plot_geometry(
     let minimap = if orientation.vertical() {
         Bounds::new(
             point(bounds.left(), spectrum.top()),
-            size(px((height - 1.).max(0.)), spectrum.size.height),
+            size(px((overview - 1.).max(0.)), spectrum.size.height),
         )
     } else {
         Bounds::new(
             point(spectrum.left(), bounds.top()),
-            size(spectrum.size.width, px((height - 1.).max(0.))),
+            size(spectrum.size.width, px((overview - 1.).max(0.))),
         )
     };
     crate::shell::plot::navigation_ui::PlotGeometry {

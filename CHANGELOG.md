@@ -13,8 +13,10 @@ promise applies to.
 
 ### Added
 
-- Edit reference frequency in whole Hz from its status-bar value between the file
-  and FFT summaries or Edit → Reference frequency…. Changes support Undo/Redo and
+- Editable recording-start UTC metadata in WAVE and FLAC, with persistent relative/absolute time and baseband/RF scales controlled from the rulers and a shared metadata panel.
+
+- Edit reference frequency in whole Hz from the shared recording metadata panel
+  or Edit → Recording metadata and scales…. Changes support Undo/Redo and
   enable Convert until saved or undone. The existing Save command writes metadata
   to the file. File information shows only the reference declared in the source.
   Reference edits do not update Recent before Save. Saving a changed RAW reference
@@ -22,6 +24,42 @@ promise applies to.
 
 ### Changed
 
+- Add the Recording metadata panel heading with muted smaller section labels, indented group rows with compact right-aligned controls, and apply-and-close on valid numeric Enter.
+
+- Simplify the Recording metadata tooltip and add Ctrl+Alt+M (Cmd+Option+M on macOS) to open its panel.
+
+- Use effective Relative frequency and disable Absolute RF switching when reference frequency is zero, retaining the saved scale preference.
+
+- Disable relative time-format commands while Absolute UTC is effective, retaining the selected relative format.
+
+- Use muted text for reference-frequency and recording-start values in ruler hints, showing reference only for absolute frequency with a nonzero reference.
+
+- Show scale-toggle shortcuts only beside the available Relative or Absolute choice they will switch to.
+
+- Keep ordinary arrows over idle rulers and show directional cursors only during selection drags.
+
+- Use a borderless standard sliders button for recording metadata and scale settings in the ruler corner.
+
+- Keep tooltip shortcut keycaps beside the title with aligned text baselines and descriptions below.
+
+- Clarify the scale-button hint with frequency and time mode symbols and an edit instruction.
+
+- Use standard status-bar buttons and place vertical ruler units at the bottom, keeping their hints and collision space aligned.
+
+- Match the scale-settings icon to status text at rest and standard control ink on hover.
+
+- Center horizontal time and frequency tick labels on their marks, with matching edge and caption collision bounds.
+
+- Ruler hints round time resolution to whole milliseconds above 1 ms and follow committed reference edits and undo/redo. Recording metadata fields share the existing underlined property-editor style.
+- Ruler hints show the full UTC recording start or actual reference frequency, with adaptive physical resolution per pixel. Keep the scale control in the bottom-right ruler intersection in both orientations and reserve a stable dBFS status field.
+
+- Rotate vertical ruler labels, cursor readouts and units −90° while retaining upright selection badges and editors. Vertical UTC recording-start context is shown in the existing unit hint, with the date retained on the horizontal ruler. Cursor readouts share the selected tick formatter and precision. Share tick formatting and collision layout with horizontal rulers. Use equal ruler bands, keep captions inside them with a separate date/unit gap, and reserve the scale-control corner independently of small overview sizes. Rotated-text rendering quality is deferred to #273 (#266).
+
+- Human time labels and selection fields use at most millisecond precision, localized fractions and a space between UTC date and time. Exact sample coordinates and metadata storage are preserved (#265).
+
+- Absolute time ruler marks omit the redundant `Z` suffix while retaining UTC date context.
+
+- Recording scales use aligned outlined controls, labelled scale groups and a standard UTC date/time picker. Missing embedded start defaults to supported filesystem creation time. Main and ruler menus share consistent mode names and shortcut labels (#265).
 - Show analysis progress and completion in the spectrogram’s bottom-right corner, using status-bar text color and automatically hiding completion after three seconds.
 
 - Unify spectrogram and ruler navigation and selection gestures, including Shift-drag or Ctrl-drag band selection, Ctrl+Shift-drag rectangles and Alt-click boundary adjustment.
@@ -37,6 +75,9 @@ promise applies to.
 
 ### Fixed
 
+- Show complete UTC endpoints in the selection panel in both orientations, including
+  minimum-width windows. Place the horizontal ruler date directly before UTC at
+  the bottom right, reserving space against tick labels (#265).
 - Refresh File information size after saving while preserving open conversion drafts.
 
 - Recent filenames use available start-page width before truncating, and scrolling cancels stale recent-file tooltips.

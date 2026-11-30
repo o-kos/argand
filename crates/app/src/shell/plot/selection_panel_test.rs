@@ -7,6 +7,14 @@ use std::path::PathBuf;
 
 /// A shell under the toolkit's root, which the popover layer needs, with a described capture.
 fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui_kit::VisualTestContext) {
+    open_at_rate(cx, 1_000., false)
+}
+
+fn open_at_rate(
+    cx: &mut TestAppContext,
+    rate: f64,
+    absolute: bool,
+) -> (Entity<Shell>, &mut gpui_kit::VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         settings_ui::init(cx);
@@ -35,14 +43,18 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui_kit::VisualTestCon
         };
         file.state.document.apply(Update::Opened(
             SignalMeta {
-                sample_rate: 1_000.0,
+                sample_rate: rate,
                 center_freq: 0.0,
+                recording_start: absolute.then(|| {
+                    argand_core::RecordingTime::parse("2026-11-23T23:59:59.999Z").unwrap()
+                }),
                 sample_type: SampleType::new(Domain::Iq, SampleFormat::I16),
                 len_samples: 10_000,
                 container: "raw",
                 divisor: 32_768.0,
                 source: path,
-            },
+            }
+            .into(),
             FileInfo::default(),
         ));
         shell.start_editing(cx);
@@ -411,6 +423,78 @@ fn another_document_opened_under_the_panel_closes_it(cx: &mut TestAppContext) {
         Selection::default(),
         "nothing carried over"
     );
+}
+
+#[gpui_kit::test]
+fn unchanged_millisecond_drafts_keep_high_rate_samples_on_blur_and_enter(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, cx) = open_at_rate(cx, 1_000_000., true);
+    for absolute in [false, true] {
+        shell.update_in(cx, |shell, _, _| {
+            shell.selection = span(1001, 8003);
+            shell.session.time_ruler = crate::navigation::time_ruler::Mode::Clock;
+            shell.session.time_origin = if absolute {
+                crate::navigation::time_ruler::Origin::Absolute
+            } else {
+                crate::navigation::time_ruler::Origin::Relative
+            };
+        });
+        toggle(cx, &shell);
+        assert!(!texts(cx, &shell)[0].starts_with('#'));
+        keys(cx, "tab tab enter");
+        assert_eq!(selected(cx, &shell).time, span(1001, 8003));
+        assert!(!panel_open(cx, &shell));
+    }
+}
+
+#[gpui_kit::test]
+fn complete_utc_endpoints_fit_the_minimum_panel_in_both_orientations(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, cx) = open_at_rate(cx, 1_000_000., true);
+    shell.update_in(cx, |shell, _, _| {
+        shell.session.time_ruler = crate::navigation::time_ruler::Mode::Clock;
+        shell.session.time_origin = crate::navigation::time_ruler::Origin::Absolute;
+    });
+    cx.simulate_resize(gpui_kit::size(px(640.), px(600.)));
+    toggle(cx, &shell);
+    cx.update(|window, cx| {
+        let view = shell.read(cx).selection_hint.read(cx).view().unwrap();
+        let panel = view.downcast::<SelectionPanel>().unwrap();
+        let panel = panel.read(cx);
+        let endpoint = panel.endpoint_width(window, cx);
+        assert!(
+            endpoint > FIELD.0,
+            "the test must exercise full UTC timestamps"
+        );
+        for vertical in [false, true] {
+            let drawing = Drawing::new(vertical, endpoint);
+            // Panel padding/border plus the popover's two viewport margins.
+            assert!(drawing.size.0 + 26. + 16. <= 640., "{drawing:?}");
+            for slot in 0..6 {
+                let (x, y) = drawing.places[slot];
+                let width = drawing.widths[slot];
+                assert!(x >= 0. && x + width <= drawing.size.0);
+                assert!(y >= FIELD.1 / 2. && y + FIELD.1 / 2. <= drawing.size.1);
+                if let Some(tail) = drawing.tails[slot] {
+                    let start = if tail.across { x } else { y - FIELD.1 / 2. };
+                    let end = start + if tail.across { width } else { FIELD.1 };
+                    let base = tail.edge + tail.towards * TAIL_BASE;
+                    assert!(tail.edge >= start + RING && tail.edge <= end - RING);
+                    assert!(base >= start + RING && base <= end - RING);
+                }
+                for other in slot + 1..6 {
+                    let (ox, oy) = drawing.places[other];
+                    assert!(
+                        x + width <= ox
+                            || ox + drawing.widths[other] <= x
+                            || y + FIELD.1 <= oy
+                            || oy + FIELD.1 <= y,
+                        "{drawing:?}"
+                    );
+                }
+            }
+        }
+    });
 }
 
 #[gpui_kit::test]
