@@ -33,7 +33,8 @@ fn describe(shell: &Entity<Shell>, cx: &mut VisualTestContext, path: &str) {
             .state
             .document
             .apply(crate::analysis::Update::Opened(
-                SignalMeta {
+                Box::new(SignalMeta {
+                    recording_start: None,
                     sample_rate: 8000.,
                     center_freq: 0.,
                     sample_type: SampleType::new(Domain::Iq, SampleFormat::I16),
@@ -41,7 +42,7 @@ fn describe(shell: &Entity<Shell>, cx: &mut VisualTestContext, path: &str) {
                     container: "wav",
                     divisor: 32768.,
                     source: path.into(),
-                },
+                }),
                 crate::analysis::FileInfo::default(),
             ));
         shell.view = Some(crate::navigation::View::full(8000));

@@ -15,6 +15,26 @@ authorized. Existing ignored mock artifacts and build outputs are preserved.
 The owner has approved storage, presentation controls, timeline semantics and UTC
 interpretation of bare auxi. Product implementation is authorized.
 
+## Current acceptance and integration status
+
+On November 30, 2026 the owner accepted the accumulated visual result demonstrated
+by the production source/binary binding in `target/issue265-utc-hint-title-source.json`.
+Current approved UI uses the standard borderless Ghost SlidersHorizontal button,
+plain Freq/Time tooltip rows with a shared title/keycap header, and idle Arrow
+ruler cursors with directional cursors only during active ruler gestures. The
+compact Recording metadata panel has a peer-sized title, quiet section labels,
+indented rows, right-aligned controls and valid numeric Enter apply-and-close.
+The standard DatePicker retains topmost-first dropdown Enter behavior.
+
+Earlier geometric R/A/symbol corner, outline, idle directional/OpenHand ruler and
+rich-tooltip-symbol decisions below are superseded historical stages. Earlier
+pending owner-acceptance entries describe their then-current state, not an open
+request for the now-accepted pre-integration visual result. Integration with main,
+renewed tests and coordinator-led independent review are complete. Publication and
+the current-revision remote CI merge gate are explicitly authorized.
+The affected merge/gate fixes were assessed through regression coverage, clean
+review and the bounded current-release native smoke.
+
 ## Roles and risk
 
 - Class: A. Changes cross public core metadata, readers/writers, immutable history,
@@ -157,7 +177,7 @@ UI-acceptance skills before changing their respective paths.
 | Persistent and consistent modes | Isolated session normal restart, unavailable Absolute, files with zero/missing reference, checked menu and radio state, corner frequency/time label | Pass | Normal restart verified Absolute/Baseband and retained Seconds |
 | Metadata history and file safety | No-op/Undo/Redo/Discard, whole and selection saves, RAW Save As, stale save completion, source protection and cancellation regression cases | Automated pass | Existing publication regressions pass |
 | Processing and timeline semantics | Agreed prefix/tail/interior/paste/extraction/conversion scenarios and undo/save/reopen | Automated pass | Precise private-conversion origin regression passes |
-| Production UI behavior and appearance | Current release binary in isolated Xvfb, both corner placements, pointer and keyboard, radios, grouped frequency input, timestamp edit/empty clear, Enter/blur/Escape, menus/shortcuts, busy and unavailable states | Local scenarios pass | Owner manual acceptance pending, Xvfb does not prove native Wayland/other OS behavior |
+| Production UI behavior and appearance | Current release binary in isolated Xvfb, both corner placements, pointer and keyboard, radios, grouped frequency input, timestamp edit/empty clear, Enter/blur/Escape, menus/shortcuts, busy and unavailable states | Local scenarios pass | Owner accepted the accumulated UI on November 30, 2026; Xvfb does not prove native Wayland/other OS behavior |
 | Current revision independently reviewed | Neutral exact handoff, fresh read-only reviewer, dispositions and clean final round or explicit remaining findings | Two rounds complete, final code clean | Review does not replace owner UI acceptance |
 
 ## Implementation steps
@@ -172,9 +192,9 @@ UI-acceptance skills before changing their respective paths.
 - [x] Implement approved corner button/common panel and synchronized menu/shortcut paths.
 - [x] Update metadata, navigation, UI and session architecture documentation and changelog.
 - [x] Complete targeted tests, full local gate, local production scenarios and independent review.
-- [ ] Obtain owner manual UI acceptance while the PR remains Draft.
-- [ ] Move plan to `docs/plans/completed/`, rebuild current release and request Ready/full CI
-  only after all agreed implementation and acceptance work is complete.
+- [x] Obtain owner manual UI acceptance while the PR remains Draft (November 30, 2026).
+- [x] Complete the implementation/acceptance gate and move the plan to `docs/plans/completed/`.
+  Rebuild the publication revision and request Ready/full CI before the authorized merge.
 
 ## Validation
 
@@ -191,7 +211,9 @@ pushes; initial plan publication follows the coordinator's scoped workflow decis
 - [x] Isolated production Xvfb acceptance report with exact revision/local-diff identity,
   binary/build command, scenarios, observations and remaining limitations.
 - [x] Independent review of the corrected exact code snapshot. Coordinator assessment remains part of final handoff.
-- [ ] Current Ready PR full CI succeeds explicitly on Linux, Windows and macOS.
+Current Ready PR full CI must succeed explicitly on Linux, Windows and macOS
+before the already-authorized merge. This is a remote merge gate, not an
+unimplemented product task.
 
 ## Owner UI feedback follow-up
 
@@ -231,7 +253,7 @@ without changing the other property editors.
 
 The independent correction passed formatting, Clippy, all 971 tests and the release
 build, followed by bounded production Xvfb checks in both orientations, at 640px
-and in dark/light themes. [Follow-up evidence](../ui/265-recording-scales/followup-acceptance.md)
+and in dark/light themes. [Follow-up evidence](../../ui/265-recording-scales/followup-acceptance.md)
 records exact identity, actual input/outcomes and remaining decisions. Do not commit
 or push this correction before coordinator assessment.
 
@@ -250,7 +272,7 @@ tests across the application, CLI, core, DSP, editing and I/O suites, plus doc t
 The release build passed after that gate. Bounded production pointer/keyboard
 scenarios passed in isolated Xvfb, including both orientations, menus/shortcuts,
 metadata Enter/blur/Escape/clear/save/reopen, normal session restart,640px and light
-theme. See [the acceptance report](../ui/265-recording-scales/acceptance.md) for exact
+theme. See [the acceptance report](../../ui/265-recording-scales/acceptance.md) for exact
 build identity, steps, captures and limits. Owner manual acceptance remains pending,
 so this plan remains active and the PR remains Draft.
 
@@ -261,7 +283,7 @@ keeps the parent open for calendar clicks outside its original bounds and closes
 its popup before the parent on Escape. Built-in clear survives current-document
 save rebinding. Unchanged dismissal retains `.321` and precise internal offsets.
 Both orientations, locale grouping and 640px light layout were checked. See
-[the follow-up report](../ui/265-recording-scales/followup-acceptance.md). Owner
+[the follow-up report](../../ui/265-recording-scales/followup-acceptance.md). Owner
 manual acceptance remains pending.
 
 ## Follow-up: concise absolute ruler marks
@@ -301,8 +323,8 @@ reviewer assignments above apply. No new widget or toolkit change is required.
   unchanged high-rate drafts, canonical UTC stepping and the other orientation.
 - [x] Correct selection-panel UTC endpoint clipping in the current Issue using
   measured standard Input/frame widths and both-orientation minimum-window evidence.
-- [ ] Obtain owner manual acceptance. Passing presentation and no-op checks do not
-  waive owner acceptance or native-platform limits.
+- [x] Owner acceptance obtained on November 30, 2026 for the accumulated final UI.
+  Native Wayland/Windows/macOS runtime limits remain explicit.
 
 ## Follow-up: readable UTC endpoints and bottom date placement
 
@@ -321,13 +343,13 @@ existing shared painted frames, measuring actual text instead of guessing widths
   982 tests plus doctests pass, followed by the final production release build.
 - [x] Exercise current production in isolated Xvfb at 1280x800 and 640x400 in both
   orientations, including actual endpoint edits, unchanged drafts and 1ms steps.
-  See [current acceptance evidence](../ui/265-recording-scales/readable-endpoints-acceptance.md).
+  See [current acceptance evidence](../../ui/265-recording-scales/readable-endpoints-acceptance.md).
 - [x] Obtain exact-snapshot independent review and coordinator assessment: clean
   first round, no findings or declined findings.
 
 ## Related evaluation: vertical ruler labels
 
-The owner requested [Issue #266 evaluation](266-vertical-ruler-labels.md) in this
+The owner requested [Issue #266 evaluation](../266-vertical-ruler-labels.md) in this
 branch/PR scope because rotated text, UTC/date context and ruler gutters depend
 on one another. This is a local comparison prototype pending an explicit owner
 choice, with no product rendering change or setting yet. Publication remains
@@ -357,7 +379,7 @@ custom interaction widget, SDK or dependency change is required.
 - [x] Pass fmt, all-target Clippy, all 1021 workspace tests and final release build.
 - [x] Exercise the current production binary in isolated Xvfb in both
   orientations and all four mode combinations, with hover, focus and panel use.
-  See [local production evidence](../ui/265-recording-scales/corner-button-acceptance.md).
+  See [local production evidence](../../ui/265-recording-scales/corner-button-acceptance.md).
 - [x] Obtain independent review and coordinator assessment of the exact snapshot.
   Fresh read-only `gpt-6.1-sol` high R1 returned no substantive findings or
   declined findings. The coordinator verified source/binary identity and
@@ -391,12 +413,13 @@ No new widget, dependency, toolchain or SDK change is required.
 - [x] Compare actual production rest/hover ink with status and About in isolated
   Xvfb, light and dark themes, plus panel opening and keyboard focus.
   Center/outer-border hover and pointer-leave restoration pass in both themes.
-  See [production evidence](../ui/265-recording-scales/corner-ink-acceptance.md).
+  See [production evidence](../../ui/265-recording-scales/corner-ink-acceptance.md).
 - [x] Obtain independent exact-snapshot review and coordinator assessment.
   Fresh read-only `gpt-6.1-sol` high R2 is clean. R1 evidence findings P2/P3
   were accepted and resolved, with none declined. The coordinator assessed
   the final source, native comparisons and exact source/binary identity.
-- [ ] Obtain owner manual acceptance. Native Wayland/Windows/macOS remain unverified.
+- [x] Owner acceptance obtained on November 30, 2026 for the accumulated final UI.
+  Native Wayland/Windows/macOS runtime limits remain explicit.
   No remote publication is authorized.
 
 ## Follow-up: standard status buttons and bottom vertical units
@@ -433,9 +456,10 @@ hint/context-menu semantics. No new widget or toolkit/dependency change is neede
 - [x] Exercise current production in isolated Xvfb: both orientations, themes and
   narrow windows, status hover/open, bottom-unit tooltip/context menu and badges.
   Weak-signal Range pointer/shortcut transitions also pass. See
-  [production evidence](../ui/265-recording-scales/standard-status-bottom-units.md).
-- [ ] Obtain independent review and coordinator assessment of the exact state.
-- [ ] Obtain owner manual acceptance. Native Wayland/Windows/macOS remain unverified.
+  [production evidence](../../ui/265-recording-scales/standard-status-bottom-units.md).
+- [x] Independent review and coordinator assessment completed for the integrated final state.
+- [x] Owner acceptance obtained on November 30, 2026 for the accumulated final UI.
+  Native Wayland/Windows/macOS runtime limits remain explicit.
   No remote publication is authorized.
 
 ## Follow-up: scale tooltip content
@@ -787,17 +811,49 @@ integration. This phase is class A. Coordinator and executor remain
 `gpt-6.1-sol` high review after the integration snapshot and local gate.
 
 - [x] Preserve the pre-integration dirty patch, index and legitimate untracked evidence.
-- [ ] Commit the accepted accumulated UI changes locally, preserving normal hooks.
-- [ ] Fetch origin and merge origin/main into the current feature branch without rebase or push.
-- [ ] Revalidate the installed compiler/pin and approved immutable SDK graph after merge.
-- [ ] Run formatting, all-target Clippy and workspace tests, correcting branch-local failures.
-- [ ] Complete coordinator-led independent review and affected verification.
-- [ ] Build the final release after checks and review fixes, recording its exact source identity.
+- [x] Commit the accepted accumulated UI changes locally, preserving normal hooks.
+- [x] Fetch origin and merge origin/main into the current feature branch without rebase or push.
+- [x] Revalidate the installed compiler/pin and approved immutable SDK graph after merge.
+- [x] Run formatting, all-target Clippy and workspace tests, correcting branch-local failures.
+- [x] Complete coordinator-led independent review and affected verification.
+- [x] Build the current review release after checks, recording exact source identity. Rebuild if later review fixes affect source.
 
 Earlier build-only validation records are historical evidence under the owner's
 then-current restriction. They do not establish this phase's required local gate
 or review. Earlier visual acceptance applies to the demonstrated pre-integration
 source; assess any later merge/fix changes before carrying it forward.
+
+The renewed local gate passes with the unchanged installed Rust 1.98.1 and
+immutable SDK: `cargo fmt --all -- --check`, `cargo clippy --all-targets --locked`,
+`cargo test --locked` (1030 passed), then `cargo build --release --locked`.
+Logs and exact source/binary binding are in `target/issue265-integration/`.
+Initial failures exposed stale accepted-UX assertions, a missing observational
+rich-tooltip ID, maintainability limits and the incoming ready-test fixture's
+SignalMeta contract. Corrections preserve the accepted UI and strengthen actual
+ruler press/drag/release/pan, zero-reference dispatch/restoration, effective UTC
+format availability and numeric Enter coverage. Focused reference tests (16) and
+the ruler gesture regression pass before the full workspace gate.
+
+R1's accepted documentation finding corrected the stale idle-ruler OpenHand
+paragraph, retaining minimap OpenHand and active pan ClosedHand. Coordinator-led
+R2 returned clean on the exact merged source and uncommitted gate fixes. No findings
+were declined. The coordinator independently verified the snapshot, source/binary
+identity, test totals and bounded native smoke.
+A bounded production smoke on the gate-built release verifies the upstream
+bottom-right analysis feedback clear of the bottom rulers, the unchanged compact
+metadata panel opened through Ctrl+Alt+M, and Escape dismissal. Captures are in
+`target/issue265-integration-ui/`. This confirms the affected merge/refactor paths,
+not every earlier UI scenario or native Wayland/Windows/macOS. All task-owned
+application/display processes were stopped, with owner settings/processes untouched.
+
+## Publication authorization
+
+The owner explicitly authorized committing and pushing the reviewed changes,
+updating the existing Pull Request, requesting full CI, squash-merging after all
+required current-head checks pass, switching to local main and deleting the
+accepted feature branch with identity-bound cleanup. No tag or release is
+authorized. Product code is unchanged after the clean final review; completion
+edits only record that result and relocate this plan.
 
 ## Post-completion
 

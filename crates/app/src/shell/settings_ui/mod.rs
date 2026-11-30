@@ -305,10 +305,7 @@ impl Shell {
                     button.text_color(cx.theme().muted_foreground)
                 })
                 .icon(Icon::new(gpui_kit::assets::IconName::SlidersHorizontal).size(px(16.)))
-                .accessibility_label(format!(
-                    "Recording metadata. {}",
-                    modes.description()
-                ))
+                .accessibility_label(format!("Recording metadata. {}", modes.description()))
                 .open(lit)
         } else {
             status_control(id, text, lit, cx)

@@ -83,6 +83,8 @@ bounds retain a one-device-pixel minimum visible width. The minimap has no grid.
 An outside click invokes the same one-division pan as Left/Right; Ctrl+click invokes
 five divisions. Inside clicks, including double-clicks, only arm dragging. An outside double-click
 centres at the pointer. Dragging uses full-capture coordinates. When the time view
-can pan, the viewport and time ruler use an open-hand cursor; active drags use a
-closed hand. The frequency ruler uses an open hand when its viewport can pan, and a closed hand during a drag. Wheel gestures belong to the spectrum and both rulers; the minimap does not take wheel navigation. Pointer
+can pan, the minimap viewport uses an open-hand cursor. Idle rulers retain Arrow,
+including held Space and selection-edge hover. Active pans use ClosedHand, fresh
+ruler selections use the screen-axis resize cursor, and grabbed boundaries retain
+their relevant resize cursor. Wheel gestures belong to the spectrum and both rulers; the minimap does not take wheel navigation. Pointer
 time over the minimap uses full-capture coordinates.

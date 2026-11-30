@@ -1,8 +1,8 @@
 //! Shared shortcut presentation, preserving toolkit notation and typography.
 
 use gpui_kit::component::{ActiveTheme, kbd::Kbd};
-use gpui_kit::{Action, App, Div, IntoElement, Keystroke, ParentElement, Styled, div, relative};
 use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{Action, App, Div, IntoElement, Keystroke, ParentElement, Styled, div, relative};
 
 /// Uniform keycap names for the symbol zoom keys.
 ///
@@ -30,11 +30,7 @@ fn zoom_key_stroke(action: &dyn Action) -> Option<Keystroke> {
 }
 
 /// Keep the keycap beside the title's first line, including wrapped titles.
-pub(super) fn tooltip_header(
-    title: impl IntoElement,
-    shortcut: Option<Kbd>,
-    cx: &App,
-) -> Div {
+pub(super) fn tooltip_header(title: impl IntoElement, shortcut: Option<Kbd>, cx: &App) -> Div {
     div()
         .flex()
         .items_start()

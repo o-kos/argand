@@ -86,6 +86,9 @@ fn status_reference_edits_and_saves_without_changing_samples(cx: &mut TestAppCon
         assert_eq!(shell.editing().unwrap().reference(), 1_010_001.);
         assert!(shell.editing().unwrap().is_dirty());
     });
+    shell.read_with(cx, |shell, cx| {
+        assert!(!shell.reference.hint.read(cx).is_open())
+    });
     assert!(editor.read_with(cx, |editor, _| !editor.refused));
     cx.simulate_keystrokes("escape");
     frame(cx);
@@ -236,10 +239,13 @@ fn edit_menu_opens_reference_and_uses_guarded_command_availability(cx: &mut Test
 fn recording_panel_commits_start_and_modes_keep_history_and_analysis(cx: &mut TestAppContext) {
     let _cleanup = crate::test_context::cleanup(cx);
     let (shell, _dir, cx) = opened(cx);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.set_reference(12000., window, cx)
+    });
     cx.update(|window, cx| window.click("reference-frequency", cx));
     frame(cx);
-    let editor = editor(&shell, cx);
-    let input = editor.read_with(cx, |editor, _| editor.start_input.clone());
+    let panel = editor(&shell, cx);
+    let input = panel.read_with(cx, |editor, _| editor.start_input.clone());
     input.update_in(cx, |input, window, cx| {
         let value = DateTime::Single("2026-11-23T23:59:59".parse().ok());
         input.set_date_time(value, window, cx);
@@ -268,6 +274,12 @@ fn recording_panel_commits_start_and_modes_keep_history_and_analysis(cx: &mut Te
                 .generation_for_test(),
         )
     });
+    shell.read_with(cx, |shell, cx| {
+        assert!(!shell.reference.hint.read(cx).is_open())
+    });
+    cx.update(|window, cx| window.click("reference-frequency", cx));
+    frame(cx);
+    let input = editor(&shell, cx).read_with(cx, |editor, _| editor.start_input.clone());
     cx.update(|window, cx| window.click("time-absolute", cx));
     frame(cx);
     cx.update(|window, cx| window.click("frequency-relative", cx));
@@ -424,6 +436,7 @@ fn scale_menu_keycaps_keep_explicit_choices_idempotent(cx: &mut TestAppContext) 
     let _cleanup = crate::test_context::cleanup(cx);
     let (shell, _dir, cx) = opened(cx);
     shell.update_in(cx, |shell, window, cx| {
+        shell.set_reference(12000., window, cx);
         shell.set_recording_start(
             argand_core::RecordingTime::parse("2026-11-24T00:00:00.123Z"),
             window,
@@ -450,8 +463,8 @@ fn scale_menu_keycaps_keep_explicit_choices_idempotent(cx: &mut TestAppContext) 
                 })
                 .count();
             assert_eq!(
-                keycaps, 2,
-                "both explicit choices expose the canonical toggle key"
+                keycaps, 1,
+                "only the unchecked available target exposes the toggle key"
             );
         });
         let at = scale_menu_row(cx, choice, 2);
@@ -480,7 +493,10 @@ fn metadata_fields_share_underlined_rows_and_reference_steps_keep_the_existing_c
     cx.update(|window, cx| {
         let frequency = window.find(("numeric-field", number.entity_id())).bounds();
         let start = window.find("recording-start-input").bounds();
-        assert_eq!(frequency.left(), start.left());
+        assert!(
+            frequency.left() > start.left(),
+            "controls size to their content"
+        );
         assert_eq!(frequency.right(), start.right());
         // The shared focus underline adds one pixel to the focused number.
         assert!((frequency.size.height - start.size.height).abs() <= px(1.));
@@ -719,8 +735,13 @@ fn reference_hint_follows_committed_metadata_and_history_in_both_modes(cx: &mut 
                 assert_eq!(shell.session.frequency_mode, mode);
                 let plot = shell.plot_view().unwrap().read(cx);
                 let hint = plot.geometry.unwrap().unit_hints[1].unwrap();
-                assert_eq!(hint.reference.unwrap().0, expected);
-                assert_eq!(hint.reference.unwrap().1, shell.frequency_unit());
+                if mode == FrequencyMode::Physical && expected != 0. {
+                    assert_eq!(hint.text, "Reference frequency");
+                    assert_eq!(hint.reference, Some((expected, shell.frequency_unit())));
+                } else {
+                    assert_eq!(hint.text, "Frequency scale");
+                    assert!(hint.reference.is_none());
+                }
             });
         }
     }
@@ -742,4 +763,96 @@ fn corner_modes_follow_screen_axes_in_every_state() {
         CornerModes::new(true, false, false).description(),
         "Vertical: Absolute. Horizontal: Relative"
     );
+}
+
+#[gpui_kit::test]
+fn zero_reference_disables_absolute_dispatch_and_restores_saved_frequency_preference(
+    cx: &mut TestAppContext,
+) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    for reference in [12000., 0., 24000.] {
+        shell.update_in(cx, |shell, window, cx| {
+            shell.set_reference(reference, window, cx)
+        });
+        frame(cx);
+        shell.read_with(cx, |shell, _| {
+            let available = shell.command_availability();
+            assert_eq!(
+                available.is_enabled::<plot::navigation_ui::PhysicalFrequency>(),
+                reference != 0.
+            );
+            assert_eq!(
+                available.is_enabled::<plot::navigation_ui::ToggleFrequencyMode>(),
+                reference != 0.
+            );
+            assert_eq!(
+                shell.effective_frequency_mode(),
+                if reference == 0. {
+                    FrequencyMode::Baseband
+                } else {
+                    FrequencyMode::Physical
+                }
+            );
+            assert_eq!(shell.session.frequency_mode, FrequencyMode::Physical);
+        });
+        if reference == 0. {
+            cx.update(|window, cx| {
+                window.dispatch_action(Box::new(plot::navigation_ui::ToggleFrequencyMode), cx)
+            });
+            cx.update(|window, cx| {
+                window.dispatch_action(Box::new(plot::navigation_ui::PhysicalFrequency), cx)
+            });
+            frame(cx);
+            shell.read_with(cx, |shell, _| {
+                assert_eq!(shell.effective_frequency_mode(), FrequencyMode::Baseband);
+                assert_eq!(shell.session.frequency_mode, FrequencyMode::Physical);
+            });
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn format_commands_follow_effective_absolute_time_without_changing_hidden_preference(
+    cx: &mut TestAppContext,
+) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.set_recording_start(
+            argand_core::RecordingTime::parse("2026-11-23T00:00:00Z"),
+            window,
+            cx,
+        );
+        shell.set_time_ruler(Mode::Seconds, cx);
+        shell.set_time_origin(TimeOrigin::Absolute, cx);
+    });
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        let commands = shell.command_availability();
+        assert!(!commands.is_enabled::<plot::navigation_ui::ClockRuler>());
+        assert!(!commands.is_enabled::<plot::navigation_ui::SecondsRuler>());
+        assert!(!commands.is_enabled::<plot::navigation_ui::SamplesRuler>());
+    });
+    cx.update(|window, cx| window.dispatch_action(Box::new(plot::navigation_ui::SamplesRuler), cx));
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.session.time_ruler, Mode::Seconds)
+    });
+    shell.update_in(cx, |shell, window, cx| {
+        shell.set_recording_start(None, window, cx)
+    });
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        let commands = shell.command_availability();
+        assert!(commands.is_enabled::<plot::navigation_ui::ClockRuler>());
+        assert!(commands.is_enabled::<plot::navigation_ui::SecondsRuler>());
+        assert!(commands.is_enabled::<plot::navigation_ui::SamplesRuler>());
+        assert_eq!(shell.session.time_origin, TimeOrigin::Absolute);
+    });
+    cx.update(|window, cx| window.dispatch_action(Box::new(plot::navigation_ui::SamplesRuler), cx));
+    frame(cx);
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.session.time_ruler, Mode::Samples)
+    });
 }

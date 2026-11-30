@@ -96,6 +96,26 @@ struct Editor {
     _subscriptions: Vec<Subscription>,
 }
 
+fn recording_start_picker(
+    opened_start: Option<argand_core::RecordingTime>,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+) -> Entity<DatePickerState> {
+    cx.new(|cx| {
+        let mut state = DatePickerState::new(window, cx)
+            .time_precision(TimePrecision::Second)
+            .hour_cycle(HourCycle::H23)
+            .date_format("%Y-%m-%d %H:%M:%S");
+        // The standard picker presents seconds, while the document keeps its
+        // exact origin until an actual user Change event occurs.
+        let value = DateTime::Single(
+            opened_start.and_then(|start| start.format(9).trim_end_matches('Z').parse().ok()),
+        );
+        state.set_date_time(value, window, cx);
+        state
+    })
+}
+
 fn panel(owner: WeakEntity<Shell>, window: &mut Window, cx: &mut gpui_kit::App) -> AnyView {
     let (document, opened, opened_start, unit) = owner
         .upgrade()
@@ -139,19 +159,7 @@ fn panel(owner: WeakEntity<Shell>, window: &mut Window, cx: &mut gpui_kit::App) 
                 cx.notify();
             },
         );
-        let start_input = cx.new(|cx| {
-            let mut state = DatePickerState::new(window, cx)
-                .time_precision(TimePrecision::Second)
-                .hour_cycle(HourCycle::H23)
-                .date_format("%Y-%m-%d %H:%M:%S");
-            // The standard picker presents seconds, while the document keeps its
-            // exact origin until an actual user Change event occurs.
-            let value = DateTime::Single(
-                opened_start.and_then(|start| start.format(9).trim_end_matches('Z').parse().ok()),
-            );
-            state.set_date_time(value, window, cx);
-            state
-        });
+        let start_input = recording_start_picker(opened_start, window, cx);
         let start_changed = cx.subscribe_in(
             &start_input,
             window,
@@ -267,7 +275,12 @@ impl Editor {
                     cx,
                 ))
                 .child(self.radio(
-                    ("frequency-absolute", "Absolute RF", physical, !absolute_available),
+                    (
+                        "frequency-absolute",
+                        "Absolute RF",
+                        physical,
+                        !absolute_available,
+                    ),
                     Choice::Frequency(FrequencyMode::Physical),
                     cx,
                 )),
@@ -354,7 +367,10 @@ impl Editor {
         let owner = self.owner.clone();
         window.defer(cx, move |_, cx| {
             let _ = owner.update(cx, |shell, cx| {
-                shell.reference.hint.update(cx, |hint, cx| hint.close(false, cx));
+                shell
+                    .reference
+                    .hint
+                    .update(cx, |hint, cx| hint.close(false, cx));
             });
         });
     }
@@ -393,7 +409,12 @@ fn metadata_text_width(text: &str, window: &Window, cx: &gpui_kit::App) -> Pixel
     };
     window
         .text_system()
-        .shape_line(text.to_owned().into(), window.rem_size() * 0.875, &[style.to_run(text.len())], None)
+        .shape_line(
+            text.to_owned().into(),
+            window.rem_size() * 0.875,
+            &[style.to_run(text.len())],
+            None,
+        )
         .width
         .ceil()
 }
@@ -403,8 +424,7 @@ fn metadata_width(window: &Window, cx: &gpui_kit::App) -> Pixels {
     // Three standard radios with their label gaps, plus the two group gaps.
     let formats = metadata_text_width("hmsSecondsSamples", window, cx) + rem * 6.;
     let timestamp = metadata_text_width("0000-00-00 00:00:00", window, cx) + rem * 2.;
-    (rem * 8. + formats.max(timestamp))
-        .min((window.viewport_size().width - rem * 3.).max(px(0.)))
+    (rem * 8. + formats.max(timestamp)).min((window.viewport_size().width - rem * 3.).max(px(0.)))
 }
 
 fn section_title(text: &'static str, cx: &gpui_kit::App) -> impl IntoElement {
@@ -486,6 +506,29 @@ impl Editor {
                     .w_full()
                     .disabled(!editable),
             )
+    }
+}
+
+impl Editor {
+    fn reference_error(&self, editable: bool, cx: &gpui_kit::App) -> impl IntoElement {
+        div().text_color(cx.theme().danger).child(if !editable {
+            "Reference editing is unavailable".to_owned()
+        } else {
+            format!(
+                "Enter a frequency from 0 to {}",
+                crate::numbers::text(
+                    &argand_core::frequency::FrequencyFormat::exact(
+                        self.owner
+                            .upgrade()
+                            .map_or(argand_core::frequency::FrequencyUnit::Hz, |owner| {
+                                owner.read(cx).frequency_unit()
+                            }),
+                        f64::from(u32::MAX)
+                    )
+                    .with_unit(f64::from(u32::MAX))
+                )
+            )
+        })
     }
 }
 
@@ -584,24 +627,7 @@ impl Render for Editor {
                 )
             })
             .when(valid.is_none() || self.refused, |panel| {
-                panel.child(div().text_color(cx.theme().danger).child(if !editable {
-                    "Reference editing is unavailable".to_owned()
-                } else {
-                    format!(
-                        "Enter a frequency from 0 to {}",
-                        crate::numbers::text(
-                            &argand_core::frequency::FrequencyFormat::exact(
-                                self.owner
-                                    .upgrade()
-                                    .map_or(argand_core::frequency::FrequencyUnit::Hz, |owner| {
-                                        owner.read(cx).frequency_unit()
-                                    }),
-                                f64::from(u32::MAX)
-                            )
-                            .with_unit(f64::from(u32::MAX))
-                        )
-                    )
-                }))
+                panel.child(self.reference_error(editable, cx))
             })
     }
 }
@@ -638,8 +664,6 @@ impl CornerModes {
             name(self.horizontal)
         )
     }
-
-
 }
 
 pub(super) fn scale_tooltip(
@@ -650,20 +674,20 @@ pub(super) fn scale_tooltip(
     hints::passive(cx, |_| {
         Tooltip::element(move |window, cx| {
             div()
+                .id("shortcut-tooltip")
+                .map(gpui_kit::TestSupportExt::test_support)
                 .flex()
                 .flex_col()
                 .gap_2()
                 .px_1()
                 .py_1p5()
-                .child(
-                    shortcuts::tooltip_header(
-                        div()
-                            .font_weight(gpui_kit::FontWeight::MEDIUM)
-                            .child("Recording metadata"),
-                        Kbd::binding_for_action(&EditReference, Some("Shell"), window),
-                        cx,
-                    ),
-                )
+                .child(shortcuts::tooltip_header(
+                    div()
+                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                        .child("Recording metadata"),
+                    Kbd::binding_for_action(&EditReference, Some("Shell"), window),
+                    cx,
+                ))
                 .child(
                     div().flex().flex_col().gap_1().children(
                         [

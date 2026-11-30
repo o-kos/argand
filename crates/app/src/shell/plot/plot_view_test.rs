@@ -2639,3 +2639,91 @@ fn analysis_feedback_stays_inside_the_spectrum_and_leaves_plot_input(cx: &mut Te
         }
     }
 }
+
+fn ruler_cursor_state(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Harness>,
+) -> gpui_kit::CursorStyle {
+    handle
+        .update(cx, |harness, _, cx| {
+            let plot = harness.plot.as_ref().unwrap().read(cx);
+            let geometry = plot.geometry.unwrap();
+            geometry
+                .selection_cursor(
+                    plot.pointer,
+                    plot.panning(),
+                    plot.selecting.map(|s| s.cursor),
+                    plot.space,
+                )
+                .unwrap_or_else(|| geometry.cursor(plot.pointer, plot.panning(), None, true))
+        })
+        .unwrap()
+}
+
+#[gpui_kit::test]
+fn ruler_cursor_changes_only_during_actual_selection_and_pan_gestures(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    use crate::navigation::orientation::Mode;
+    use gpui_kit::CursorStyle;
+    let handle = open(cx);
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        handle
+            .update(cx, |harness, _, cx| {
+                harness.plot.as_ref().unwrap().update(cx, |plot, cx| {
+                    let snapshot = plot.snapshot.as_mut().unwrap();
+                    snapshot.extents.orientation = orientation;
+                    snapshot.frequency = crate::navigation::frequency::View {
+                        start: 0.25,
+                        span: 0.5,
+                    };
+                    plot.reorient(cx);
+                });
+            })
+            .unwrap();
+        frame(cx, handle);
+        frame(cx, handle);
+        for horizontal in [true, false] {
+            let geometry = handle
+                .update(cx, |harness, _, cx| {
+                    harness.plot.as_ref().unwrap().read(cx).geometry.unwrap()
+                })
+                .unwrap();
+            let time = horizontal != orientation.vertical();
+            let ruler = if time {
+                geometry.time_ruler
+            } else {
+                geometry.frequency_ruler
+            };
+            let from = ruler.center();
+            let to = from
+                + if horizontal {
+                    point(px(30.), px(0.))
+                } else {
+                    point(px(0.), px(30.))
+                };
+            let expected = if horizontal {
+                CursorStyle::ResizeLeftRight
+            } else {
+                CursorStyle::ResizeUpDown
+            };
+            let mut input = gpui_kit::VisualTestContext::from_window(handle.into(), cx);
+            input.simulate_mouse_move(from, None, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::Arrow);
+            input.simulate_mouse_down(from, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), expected);
+            input.simulate_mouse_move(to, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), expected);
+            input.simulate_mouse_up(to, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::Arrow);
+            assert!(!selections(cx, handle).is_empty());
+            space(cx, handle, true);
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::Arrow);
+            input.simulate_mouse_down(from, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::ClosedHand);
+            input.simulate_mouse_move(to, MouseButton::Left, Default::default());
+            input.simulate_mouse_up(to, MouseButton::Left, Default::default());
+            assert_eq!(ruler_cursor_state(cx, handle), CursorStyle::Arrow);
+            space(cx, handle, false);
+        }
+    }
+}

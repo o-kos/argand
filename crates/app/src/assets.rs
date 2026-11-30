@@ -7,7 +7,14 @@ use std::borrow::Cow;
 // The Lucide toolbar artwork the default component bundle omits.
 icon_assets!(
     SegmentIcons,
-    [PanelTop, MoveHorizontal, MoveVertical, SquareDashed, Tag, SlidersHorizontal]
+    [
+        PanelTop,
+        MoveHorizontal,
+        MoveVertical,
+        SquareDashed,
+        Tag,
+        SlidersHorizontal
+    ]
 );
 
 pub struct Assets;

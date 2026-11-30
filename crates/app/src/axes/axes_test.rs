@@ -348,7 +348,7 @@ fn caption_context_keeps_recording_origin_and_actual_reference_when_view_changes
             let frame = measure(panel(640., 400.), extents);
             let hints = frame.unit_hints(&DejaVuSans);
             let time = hints[0].unwrap();
-            assert_eq!(time.text, "Recording start (UTC)");
+            assert_eq!(time.text, "Recording start, UTC");
             assert_eq!(
                 time.context_with(&numbers).unwrap(),
                 "2026-11-23 23:59:59,900"

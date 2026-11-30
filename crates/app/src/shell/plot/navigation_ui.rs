@@ -207,10 +207,8 @@ impl PlotGeometry {
         if !self.spectrum.contains(&position) && self.ruler_cursor(position).is_some() {
             return Some(gpui_kit::CursorStyle::Arrow);
         }
-        (space
-            && self.spectrum.contains(&position)
-            && !self.controls_at(position))
-        .then_some(gpui_kit::CursorStyle::OpenHand)
+        (space && self.spectrum.contains(&position) && !self.controls_at(position))
+            .then_some(gpui_kit::CursorStyle::OpenHand)
     }
 
     /// Whether a left press here starts a time selection rather than a pan.
@@ -1071,7 +1069,8 @@ impl Shell {
     }
 
     pub(in crate::shell) fn has_frequency_reference(&self) -> bool {
-        self.editing().is_some_and(|editing| editing.reference() != 0.)
+        self.editing()
+            .is_some_and(|editing| editing.reference() != 0.)
     }
 
     pub(in crate::shell) fn effective_frequency_mode(

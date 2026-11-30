@@ -265,8 +265,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Entity<PopupMenu> {
         let scale = self.time_scale_menu(focus.clone(), window, cx);
-        let physical =
-            self.effective_frequency_mode() == crate::navigation::time_ruler::FrequencyMode::Physical;
+        let physical = self.effective_frequency_mode()
+            == crate::navigation::time_ruler::FrequencyMode::Physical;
         let commands = self.command_availability();
         let frequency = PopupMenu::build(window, cx, |menu, _, _| {
             super::plot::navigation_ui::frequency_scale_items(
@@ -1031,7 +1031,13 @@ pub(in crate::shell) fn command_row<A: command::Command>(
 ) -> PopupMenuItem {
     let shortcut = Some(action.boxed_clone());
     command_row_with_shortcut(
-        label, action, checked, focus, shortcut_context, commands, shortcut,
+        label,
+        action,
+        checked,
+        focus,
+        shortcut_context,
+        commands,
+        shortcut,
     )
 }
 
@@ -1049,10 +1055,12 @@ pub(in crate::shell) fn command_row_with_shortcut<A: command::Command>(
     commands.item(
         action,
         PopupMenuItem::element(move |window, cx| {
-            let key = shortcut.as_deref().and_then(|shortcut| match shortcut_context {
-                Some(context) => Kbd::binding_for_action(shortcut, Some(context), window),
-                None => Kbd::binding_for_action_in(shortcut, &focus, window),
-            });
+            let key = shortcut
+                .as_deref()
+                .and_then(|shortcut| match shortcut_context {
+                    Some(context) => Kbd::binding_for_action(shortcut, Some(context), window),
+                    None => Kbd::binding_for_action_in(shortcut, &focus, window),
+                });
             div()
                 .flex()
                 .w_full()

@@ -152,6 +152,16 @@ impl Shell {
     }
 }
 
+fn ruler_labels<'a>(
+    labels: &'a axes::Labels,
+    raster: Option<&'a crate::shell::ruler_text::Prepared>,
+) -> axes::Text<'a> {
+    axes::Text {
+        labels,
+        rotated: raster.map(|text| text as &dyn axes::RotatedLabels),
+    }
+}
+
 fn prepare_ruler_text(
     owner: &Option<gpui_kit::WeakEntity<Shell>>,
     frame: &axes::Frame,
@@ -295,13 +305,10 @@ impl PlotView {
                 let measured = oriented_device_size(frame.plot, scale, orientation);
                 let mut geometry =
                     plot_geometry(bounds, &frame, &labels, overview, scale, show_scale_ui);
-                if let Some(hint) = &mut geometry.unit_hints[1] {
-                    if show_reference {
-                        hint.reference = Some((reference_frequency, extents.frequency_unit));
-                    } else {
-                        hint.text = "Frequency scale";
-                    }
-                }
+                set_frequency_hint(
+                    &mut geometry,
+                    show_reference.then_some((reference_frequency, extents.frequency_unit)),
+                );
                 if known != Some(measured)
                     || known_bounds != Some(bounds)
                     || known_geometry != Some(geometry)
@@ -335,12 +342,7 @@ impl PlotView {
                     spectrum_origin,
                     size(bounds.size.width - dx, bounds.size.height - dy),
                 );
-                let text = axes::Text {
-                    labels: &labels,
-                    rotated: raster
-                        .as_deref()
-                        .map(|text| text as &dyn axes::RotatedLabels),
-                };
+                let text = ruler_labels(&labels, raster.as_deref());
                 let mut overlays = overlays;
                 marks.paint_base(&frame, panel, text, window, cx);
                 overlays.paint_notices(window, cx);
@@ -591,30 +593,6 @@ impl PlotView {
         });
         cx.notify();
     }
-}
-
-fn paint_picture(snapshot: &PlotSnapshot, plot: Bounds<Pixels>, window: &mut Window) {
-    let (Some(texture), Some(held)) = (&snapshot.texture, snapshot.held) else {
-        return;
-    };
-    if let Some(deep) = &snapshot.deep {
-        deep.paint(
-            plot,
-            snapshot.extents.picture(),
-            snapshot.extents.orientation,
-            window,
-        );
-    } else {
-        paint_held(
-            texture.clone(),
-            plot,
-            held,
-            snapshot.extents.picture(),
-            snapshot.extents.orientation,
-            window,
-        );
-    }
-    mark_first_paint(&snapshot.first_picture);
 }
 
 /// The picture's own rectangle inside the spectrum panel.
@@ -913,7 +891,14 @@ impl Marks {
         window: &mut Window,
         cx: &mut gpui_kit::App,
     ) {
-        badges.paint(frame, panel.origin, text.labels, self.badge_colors, window, cx);
+        badges.paint(
+            frame,
+            panel.origin,
+            text.labels,
+            self.badge_colors,
+            window,
+            cx,
+        );
         if let Some(guides) = &self.guides {
             guides.paint(frame, panel, text.labels, window, text.rotated, cx);
         }
@@ -1172,6 +1157,18 @@ fn half_button(
     half
 }
 
+fn set_frequency_hint(
+    geometry: &mut PlotGeometry,
+    reference: Option<(f64, argand_core::frequency::FrequencyUnit)>,
+) {
+    if let Some(hint) = &mut geometry.unit_hints[1] {
+        hint.reference = reference;
+        if reference.is_none() {
+            hint.text = "Frequency scale";
+        }
+    }
+}
+
 fn unit_tooltip(
     owner: WeakEntity<PlotView>,
     index: usize,
@@ -1197,11 +1194,8 @@ fn unit_tooltip(
                     content
                         .child(hint.text)
                         .when_some(hint.context(), |content, value| {
-                            content.child(
-                                div()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(value),
-                            )
+                            content
+                                .child(div().text_color(cx.theme().muted_foreground).child(value))
                         })
                         .child(
                             div()
