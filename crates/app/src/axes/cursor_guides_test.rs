@@ -438,8 +438,8 @@ fn caption_clamps_keep_badge_rings_clear_and_leaders_bounded() {
                 let bottom_hint = hints[usize::from(orientation.vertical())].unwrap().bounds;
                 let right_hint = hints[usize::from(!orientation.vertical())].unwrap().bounds;
                 assert!(badges[0].right() + BADGE_RING + LABEL_PAD <= bottom_hint.x + 0.001);
-                assert!(badges[1].y - BADGE_RING >= right_hint.bottom() + LABEL_PAD - 0.001);
-                assert!(badges[1].bottom() + BADGE_RING <= frame.plot.bottom() + 0.001);
+                assert!(badges[1].y - BADGE_RING >= frame.plot.y - 0.001);
+                assert!(badges[1].bottom() + BADGE_RING + LABEL_PAD <= right_hint.y + 0.001);
                 let tails = badge_leaders(frame.plot, pointer, badges, scale);
                 let x = (f32::from(pointer.x) * scale).floor() / scale;
                 let y = (f32::from(pointer.y) * scale).floor() / scale;
@@ -456,7 +456,7 @@ fn caption_clamps_keep_badge_rings_clear_and_leaders_bounded() {
                 {
                     assert_bounded_leader(points, [bottom_hint, right_hint][index]);
                 }
-                if y == 1. {
+                if y > badges[1].bottom() {
                     assert!(tails[1].is_some());
                 }
                 if x > badges[0].right() {

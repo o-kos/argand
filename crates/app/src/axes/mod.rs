@@ -185,7 +185,7 @@ pub struct Frame {
     pub time_scheme: Option<axis::TickScheme>,
     pub frequency: Vec<Tick>,
     pub frequency_scheme: Option<axis::TickScheme>,
-    /// The unit the frequency labels are in, named once above them instead of
+    /// The unit the frequency labels are in, named once at the ruler end instead of
     /// on every tick.
     pub caption: Option<&'static str>,
     /// The right ruler's width from the plot edge, without the outer margin.
@@ -202,30 +202,15 @@ impl Frame {
     pub fn unit_hints(&self, measure: &dyn LabelMeasure) -> [Option<UnitHint>; 2] {
         let contexts = self.contexts();
         [0, 1].map(|index| {
-            let right = (index == 0) == self.orientation.vertical();
             let caption = contexts[index].unit;
             (!caption.is_empty()).then(|| UnitHint {
-                bounds: if right {
-                    Rect {
-                        x: self.plot.right() + self.gutter / 2. - LINE_HEIGHT / 2.,
-                        y: OUTER_PAD,
-                        width: LINE_HEIGHT,
-                        height: contexts[index].width(measure),
-                    }
-                } else {
-                    Rect {
-                        x: self.plot.right() - OUTER_PAD - contexts[index].width(measure),
-                        y: self.time_row - LINE_HEIGHT / 2.,
-                        width: contexts[index].width(measure),
-                        height: LINE_HEIGHT,
-                    }
-                },
+                bounds: self.caption_bounds(index, measure),
                 text: match caption {
                     "hms" => "Time in hours, minutes and seconds",
                     "s" => "Time in seconds",
                     "#" => "Time in samples",
                     "Hz" | "kHz" | "MHz" | "GHz" => "Reference frequency",
-                    "UTC" => "Recording start (UTC)",
+                    "UTC" => "Recording start, UTC",
                     _ => caption,
                 },
                 units: if index == 0 { "s" } else { "Hz" },
@@ -430,8 +415,8 @@ fn right_axis(
             length: height as i64,
             min,
             max,
-            lead: if vertical { -context_room } else { -edge },
-            trail: if vertical { -edge } else { -context_room },
+            lead: if vertical { -edge } else { -context_room },
+            trail: if vertical { -context_room } else { -edge },
         },
         &labels,
         scheme,
@@ -668,6 +653,25 @@ impl Frame {
         ]
     }
 
+    fn caption_bounds(&self, index: usize, measure: &dyn LabelMeasure) -> Rect {
+        let width = self.contexts()[index].width(measure);
+        if (index == 0) == self.orientation.vertical() {
+            Rect {
+                x: self.plot.right() + self.gutter / 2. - LINE_HEIGHT / 2.,
+                y: self.plot.bottom() - OUTER_PAD - width,
+                width: LINE_HEIGHT,
+                height: width,
+            }
+        } else {
+            Rect {
+                x: self.plot.right() - OUTER_PAD - width,
+                y: self.time_row - LINE_HEIGHT / 2.,
+                width,
+                height: LINE_HEIGHT,
+            }
+        }
+    }
+
     pub(crate) fn text_placements(&self, measure: &dyn LabelMeasure) -> Vec<TextPlacement<'_>> {
         let mut placed = Vec::new();
         for (ticks, bottom, increasing_down) in [
@@ -697,19 +701,20 @@ impl Frame {
         for (index, context) in self.contexts().into_iter().enumerate() {
             let rotated = (index == 0) == self.orientation.vertical();
             let unit_width = measure.width(context.unit, LABEL_SIZE);
+            let bounds = self.caption_bounds(index, measure);
             let unit = if rotated {
                 TextPlacement {
                     text: context.unit,
-                    x: self.plot.right() + self.gutter / 2.,
-                    y: OUTER_PAD + unit_width / 2.,
+                    x: bounds.x + bounds.width / 2.,
+                    y: bounds.y + unit_width / 2.,
                     rotated,
                     centered: false,
                 }
             } else {
                 TextPlacement {
                     text: context.unit,
-                    x: self.plot.right() - OUTER_PAD - unit_width,
-                    y: self.time_row,
+                    x: bounds.right() - unit_width,
+                    y: bounds.y + bounds.height / 2.,
                     rotated,
                     centered: false,
                 }

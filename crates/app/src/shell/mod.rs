@@ -107,6 +107,15 @@ pub(super) fn window_keys(cx: &mut gpui_kit::App) {
     cx.bind_keys([
         KeyBinding::new("f10", app_menu_ui::OpenApplicationMenu, Some("Shell")),
         command::binding("f11", ConvertCapture, None),
+        command::binding(
+            if cfg!(target_os = "macos") {
+                "cmd-alt-m"
+            } else {
+                "ctrl-alt-m"
+            },
+            EditReference,
+            Some("Shell"),
+        ),
         KeyBinding::new(
             if cfg!(target_os = "macos") {
                 "cmd-q"
@@ -2177,17 +2186,10 @@ fn shortcut_tooltip(
                 shortcuts::zoom_keycap(action)
                     .or_else(|| Kbd::binding_for_action(action, Some(context), window))
             });
-            div()
+            shortcuts::tooltip_header(text.clone(), shortcut, cx)
                 .id("shortcut-tooltip")
                 .map(gpui_kit::TestSupportExt::test_support)
                 .max_w(width.min(window.viewport_size().width - px(48.)))
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(div().min_w_0().child(text.clone()))
-                .when_some(shortcut, |hint, shortcut| {
-                    hint.child(shortcuts::keycap(shortcut, cx))
-                })
         })
     })
 }
@@ -2243,28 +2245,17 @@ fn recent_hint(
                 .map(gpui_kit::TestSupportExt::test_support)
                 .max_w(width.min(window.viewport_size().width - px(48.)))
                 .flex()
-                .items_center()
-                .gap_3()
+                .flex_col()
+                .gap_1()
+                .child(shortcuts::tooltip_header(name.clone(), shortcut, cx))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(div().w_full().flex_shrink_0().child(name.clone()))
-                        .child(
-                            div()
-                                .w_full()
-                                .flex_shrink_0()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(directory.clone()),
-                        ),
+                        .w_full()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(directory.clone()),
                 )
-                .when_some(shortcut, |hint, shortcut| {
-                    hint.child(shortcuts::keycap(shortcut, cx))
-                })
         })
     })
 }

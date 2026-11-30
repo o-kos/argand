@@ -1,14 +1,14 @@
 //! Recording metadata and scale presentation in the shared corner panel.
 
 use super::numeric_editor::{self, NumericEditor};
-use super::settings_ui::{StatusPanel, editor as presentation};
+use super::settings_ui::StatusPanel;
 use super::*;
 use crate::navigation::time_ruler::{FrequencyMode, Mode, Origin as TimeOrigin};
 use gpui_kit::Focusable;
 use gpui_kit::base::Disableable;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::date_picker::{DatePicker, DatePickerEvent, DatePickerState, DateTime};
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::time_field::{HourCycle, TimePrecision};
 use gpui_kit::{AnyElement, AnyView};
@@ -70,7 +70,9 @@ fn finish_editor(
     window.defer(cx, move |window, cx| {
         let owner = editor.read(cx).owner.clone();
         editor.update(cx, |editor, cx| {
-            editor.commit(window, cx);
+            if !editor.confirmed {
+                editor.commit(window, cx);
+            }
         });
         if let Some(hold) = hold {
             let _ = owner.update(cx, |shell, cx| shell.release_frequency_unit(hold, cx));
@@ -90,6 +92,7 @@ struct Editor {
     input: Entity<InputState>,
     refused: bool,
     placed: bool,
+    confirmed: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -170,7 +173,19 @@ fn panel(owner: WeakEntity<Shell>, window: &mut Window, cx: &mut gpui_kit::App) 
                 editor.commit_start(start, window, cx);
             },
         );
-        let mut subscriptions = vec![changed, start_changed];
+        let entered = cx.subscribe_in(
+            &input,
+            window,
+            |_: &mut Editor, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    let editor = cx.entity().downgrade();
+                    window.defer(cx, move |window, cx| {
+                        let _ = editor.update(cx, |editor, cx| editor.confirm(window, cx));
+                    });
+                }
+            },
+        );
+        let mut subscriptions = vec![changed, start_changed, entered];
         if let Some(owner) = owner.upgrade() {
             subscriptions.push(cx.observe(&owner, |_, _, cx| cx.notify()));
         }
@@ -185,6 +200,7 @@ fn panel(owner: WeakEntity<Shell>, window: &mut Window, cx: &mut gpui_kit::App) 
             input,
             refused: false,
             placed: false,
+            confirmed: false,
             _subscriptions: subscriptions,
         }
     })
@@ -233,6 +249,12 @@ impl Editor {
     }
 
     fn frequency_controls(&self, physical: bool, cx: &Context<Self>) -> impl IntoElement {
+        let absolute_available = self.owner.upgrade().is_some_and(|owner| {
+            owner
+                .read(cx)
+                .command_availability()
+                .is_enabled::<super::plot::navigation_ui::PhysicalFrequency>()
+        });
         row(
             "Scale",
             div()
@@ -245,7 +267,7 @@ impl Editor {
                     cx,
                 ))
                 .child(self.radio(
-                    ("frequency-absolute", "Absolute RF", physical, false),
+                    ("frequency-absolute", "Absolute RF", physical, !absolute_available),
                     Choice::Frequency(FrequencyMode::Physical),
                     cx,
                 )),
@@ -324,6 +346,19 @@ impl Editor {
             })
     }
 
+    fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.start_refused || !self.commit(window, cx) {
+            return;
+        }
+        self.confirmed = true;
+        let owner = self.owner.clone();
+        window.defer(cx, move |_, cx| {
+            let _ = owner.update(cx, |shell, cx| {
+                shell.reference.hint.update(cx, |hint, cx| hint.close(false, cx));
+            });
+        });
+    }
+
     fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(value) = self.number.read(cx).value_hz(cx) else {
             self.refused = true;
@@ -351,8 +386,33 @@ impl Editor {
     }
 }
 
-fn section_title(text: &'static str) -> impl IntoElement {
-    div().font_weight(gpui_kit::FontWeight::MEDIUM).child(text)
+fn metadata_text_width(text: &str, window: &Window, cx: &gpui_kit::App) -> Pixels {
+    let style = gpui_kit::TextStyle {
+        font_family: cx.theme().font_family.clone(),
+        ..Default::default()
+    };
+    window
+        .text_system()
+        .shape_line(text.to_owned().into(), window.rem_size() * 0.875, &[style.to_run(text.len())], None)
+        .width
+        .ceil()
+}
+
+fn metadata_width(window: &Window, cx: &gpui_kit::App) -> Pixels {
+    let rem = window.rem_size();
+    // Three standard radios with their label gaps, plus the two group gaps.
+    let formats = metadata_text_width("hmsSecondsSamples", window, cx) + rem * 6.;
+    let timestamp = metadata_text_width("0000-00-00 00:00:00", window, cx) + rem * 2.;
+    (rem * 8. + formats.max(timestamp))
+        .min((window.viewport_size().width - rem * 3.).max(px(0.)))
+}
+
+fn section_title(text: &'static str, cx: &gpui_kit::App) -> impl IntoElement {
+    div()
+        .text_xs()
+        .font_weight(gpui_kit::FontWeight::NORMAL)
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
 }
 
 fn row(label: &'static str, value: impl IntoElement, cx: &gpui_kit::App) -> impl IntoElement {
@@ -369,7 +429,7 @@ fn row(label: &'static str, value: impl IntoElement, cx: &gpui_kit::App) -> impl
                 .text_color(cx.theme().muted_foreground)
                 .child(label),
         )
-        .child(div().flex_1().min_w_0().child(value))
+        .child(div().flex_1().min_w_0().flex().justify_end().child(value))
 }
 
 #[derive(Clone, Copy)]
@@ -387,7 +447,7 @@ impl Editor {
                 let shell = owner.read(cx);
                 (
                     self.is_current(shell),
-                    shell.session.frequency_mode == FrequencyMode::Physical,
+                    shell.effective_frequency_mode() == FrequencyMode::Physical,
                     shell.absolute_start().is_some(),
                     shell.session.time_ruler,
                     shell
@@ -417,7 +477,7 @@ impl Editor {
             .map(|line| settings_ui::editor::mark(line, start_focused, cx))
             .id("recording-start-input")
             .map(gpui_kit::TestSupportExt::test_support)
-            .w_full()
+            .w(metadata_text_width("0000-00-00 00:00:00", window, cx) + window.rem_size() * 2.)
             .child(
                 DatePicker::new(&self.start_input)
                     .appearance(false)
@@ -456,10 +516,10 @@ impl Render for Editor {
             .map(gpui_kit::TestSupportExt::test_support)
             .key_context("ReferenceEditor")
             .on_action(cx.listener(|editor, _: &Confirm, window, cx| {
-                editor.commit(window, cx);
+                editor.confirm(window, cx);
                 cx.stop_propagation();
             }))
-            .w(presentation::property_width(window))
+            .w(metadata_width(window, cx))
             .font_family(cx.theme().font_family.clone())
             .bg(crate::theme::sheet(cx))
             .text_color(cx.theme().popover_foreground)
@@ -473,16 +533,40 @@ impl Render for Editor {
             .flex()
             .flex_col()
             .gap_2()
-            .child(section_title("Frequency"))
-            .child(self.frequency_controls(physical, cx))
-            .child(row("Reference", self.number.clone(), cx))
-            .child(div().mt_2().child(section_title("Time")))
-            .child(self.time_controls((absolute, format, has_start), cx))
-            .child(row(
-                "Start UTC",
-                self.start_control(editable, window, cx),
-                cx,
-            ))
+            .child(
+                div()
+                    .h_6()
+                    .mb_1()
+                    .flex()
+                    .items_center()
+                    .text_sm()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child("Recording metadata"),
+            )
+            .child(section_title("Frequency", cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .pl_3()
+                    .child(self.frequency_controls(physical, cx))
+                    .child(row("Reference", self.number.clone(), cx)),
+            )
+            .child(div().mt_2().child(section_title("Time", cx)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .pl_3()
+                    .child(self.time_controls((absolute, format, has_start), cx))
+                    .child(row(
+                        "Start, UTC",
+                        self.start_control(editable, window, cx),
+                        cx,
+                    )),
+            )
             .when(!has_start, |panel| {
                 panel.child(
                     div()
@@ -555,64 +639,56 @@ impl CornerModes {
         )
     }
 
-    pub(super) fn content(self) -> impl IntoElement {
-        canvas(
-            |_, _, _| {},
-            move |bounds, _, window, cx| {
-                let ink = window.text_style().color;
-                let center = bounds.center();
-                window.paint_quad(gpui_kit::fill(
-                    gpui_kit::Bounds::new(
-                        point(bounds.left(), center.y - px(0.5)),
-                        size(bounds.size.width, px(1.)),
-                    ),
-                    cx.theme().border,
-                ));
-                for (absolute, y) in [(self.vertical, 5.5), (self.horizontal, 16.5)] {
-                    let center = point(center.x, bounds.top() + px(y));
-                    paint_corner_symbol(absolute, center, ink, window);
-                }
-            },
-        )
-        .w(px(22.))
-        .h(px(22.))
-    }
+
 }
 
-fn paint_corner_symbol(
-    absolute: bool,
-    center: gpui_kit::Point<Pixels>,
-    ink: gpui_kit::Hsla,
-    window: &mut Window,
-) {
-    if absolute {
-        for diameter in [8., 4.] {
-            window.paint_quad(
-                gpui_kit::outline(
-                    gpui_kit::Bounds::new(
-                        center - point(px(diameter / 2.), px(diameter / 2.)),
-                        size(px(diameter), px(diameter)),
+pub(super) fn scale_tooltip(
+    frequency: bool,
+    time: bool,
+    cx: &mut gpui_kit::App,
+) -> gpui_kit::AnyView {
+    hints::passive(cx, |_| {
+        Tooltip::element(move |window, cx| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .px_1()
+                .py_1p5()
+                .child(
+                    shortcuts::tooltip_header(
+                        div()
+                            .font_weight(gpui_kit::FontWeight::MEDIUM)
+                            .child("Recording metadata"),
+                        Kbd::binding_for_action(&EditReference, Some("Shell"), window),
+                        cx,
                     ),
-                    ink,
-                    gpui_kit::BorderStyle::Solid,
                 )
-                .corner_radii(px(diameter / 2.)),
-            );
-        }
-    } else {
-        let at = |x, y| center + point(px(x), px(y));
-        let mut path = gpui_kit::PathBuilder::stroke(px(1.));
-        path.move_to(at(-4., -2.5));
-        path.line_to(at(-4., 2.5));
-        path.move_to(at(-4., 0.));
-        path.line_to(at(4., 0.));
-        path.move_to(at(1., -3.));
-        path.line_to(at(4., 0.));
-        path.line_to(at(1., 3.));
-        if let Ok(path) = path.build() {
-            window.paint_path(path, ink);
-        }
-    }
+                .child(
+                    div().flex().flex_col().gap_1().children(
+                        [
+                            ("Freq:", frequency, "Absolute RF"),
+                            ("Time:", time, "Absolute UTC"),
+                        ]
+                        .into_iter()
+                        .map(|(label, absolute, absolute_name)| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_xs()
+                                .child(
+                                    div()
+                                        .w(px(32.))
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(label),
+                                )
+                                .child(if absolute { absolute_name } else { "Relative" })
+                        }),
+                    ),
+                )
+        })
+    })
 }
 
 impl Shell {
@@ -631,7 +707,7 @@ impl Shell {
 
     pub(super) fn corner_modes(&self) -> CornerModes {
         CornerModes::new(
-            self.session.frequency_mode == FrequencyMode::Physical,
+            self.effective_frequency_mode() == FrequencyMode::Physical,
             self.absolute_start().is_some(),
             self.session.orientation.vertical(),
         )

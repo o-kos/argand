@@ -68,7 +68,7 @@ impl Shell {
             show_grid: self.session.show_grid,
             tooltips_allowed: self.external_tooltips_allowed(cx),
             show_scale_ui: self.session.show_scale_ui,
-            frequency_mode: self.session.frequency_mode,
+            frequency_mode: self.effective_frequency_mode(),
             pointer_in_window: self.pointer_in_window,
             selection: self.selected(),
             selected: argand_core::Selection {
@@ -250,6 +250,9 @@ impl PlotView {
         let badges = self.badge_layout(snapshot.badges.take(), cx);
         let minimap_size = snapshot.minimap_size;
         let reference_frequency = snapshot.reference_frequency;
+        let show_reference = snapshot.frequency_mode
+            == crate::navigation::time_ruler::FrequencyMode::Physical
+            && reference_frequency != 0.;
         let show_scale_ui = snapshot.show_scale_ui;
         let text_owner = self.ruler_text_owner.clone();
         let held = axes::Held {
@@ -292,7 +295,11 @@ impl PlotView {
                 let mut geometry =
                     plot_geometry(bounds, &frame, &labels, overview, scale, show_scale_ui);
                 if let Some(hint) = &mut geometry.unit_hints[1] {
-                    hint.reference = Some((reference_frequency, extents.frequency_unit));
+                    if show_reference {
+                        hint.reference = Some((reference_frequency, extents.frequency_unit));
+                    } else {
+                        hint.text = "Frequency scale";
+                    }
                 }
                 if known != Some(measured)
                     || known_bounds != Some(bounds)
@@ -1066,7 +1073,13 @@ fn unit_tooltip(
                 .when_some(hint, |content, hint| {
                     content
                         .child(hint.text)
-                        .when_some(hint.context(), |content, dates| content.child(dates))
+                        .when_some(hint.context(), |content, value| {
+                            content.child(
+                                div()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(value),
+                            )
+                        })
                         .child(
                             div()
                                 .text_xs()

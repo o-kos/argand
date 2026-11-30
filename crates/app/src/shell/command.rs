@@ -31,9 +31,12 @@ commands! {
     ToggleScaleUi => |s| s.document, ToggleOrientation => |s| s.document,
     FitCapture => |s| s.document, FitFrequency => |s| s.document,
     RelativeTime => |s| s.document, AbsoluteTime => |s| s.timestamp,
-    BasebandFrequency => |s| s.document, PhysicalFrequency => |s| s.document,
-    ToggleTimeOrigin => |s| s.timestamp, ToggleFrequencyMode => |s| s.document,
-    ClockRuler => |s| true, SecondsRuler => |s| true, SamplesRuler => |s| true,
+    BasebandFrequency => |s| s.document,
+    PhysicalFrequency => |s| s.document && s.frequency_reference,
+    ToggleTimeOrigin => |s| s.timestamp,
+    ToggleFrequencyMode => |s| s.document && s.frequency_reference,
+    ClockRuler => |s| !s.absolute_time, SecondsRuler => |s| !s.absolute_time,
+    SamplesRuler => |s| !s.absolute_time,
     SystemTheme => |s| true, LightTheme => |s| true, DarkTheme => |s| true,
     about_ui::ShowAbout => |s| true,
 }
@@ -50,6 +53,8 @@ pub(super) struct Availability {
     pub idle: bool,
     pub document: bool,
     timestamp: bool,
+    absolute_time: bool,
+    frequency_reference: bool,
     file: bool,
     reference: bool,
     save: bool,
@@ -89,6 +94,8 @@ impl Shell {
                 .editing()
                 .and_then(|editing| editing.recording_start())
                 .is_some(),
+            absolute_time: self.absolute_start().is_some(),
+            frequency_reference: self.has_frequency_reference(),
             file: self.file.is_some(),
             reference: self.is_reference_editable(),
             save: self.can_save_edits(),
@@ -150,18 +157,6 @@ pub(super) fn plot_listener<A: Command>(
             handler(plot, action, window, cx);
         }
     })
-}
-
-/// Explicit choices keep their own dispatch but advertise the shared toggle key.
-pub(super) fn shortcut_action(action: &dyn Action) -> Box<dyn Action> {
-    if action.as_any().is::<RelativeTime>() || action.as_any().is::<AbsoluteTime>() {
-        Box::new(ToggleTimeOrigin)
-    } else if action.as_any().is::<BasebandFrequency>() || action.as_any().is::<PhysicalFrequency>()
-    {
-        Box::new(ToggleFrequencyMode)
-    } else {
-        action.boxed_clone()
-    }
 }
 
 /// Register a shortcut only for a command with the shared execution policy.

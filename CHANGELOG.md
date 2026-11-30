@@ -24,9 +24,29 @@ promise applies to.
 
 ### Changed
 
-- Match scale-button symbols to status text at rest and standard control ink on hover.
+- Add the Recording metadata panel heading with muted smaller section labels, indented group rows with compact right-aligned controls, and apply-and-close on valid numeric Enter.
 
-- Show geometric Absolute/Relative symbols in the scale corner button, with the vertical axis above the horizontal axis in either orientation.
+- Simplify the Recording metadata tooltip and add Ctrl+Alt+M (Cmd+Option+M on macOS) to open its panel.
+
+- Use effective Relative frequency and disable Absolute RF switching when reference frequency is zero, retaining the saved scale preference.
+
+- Disable relative time-format commands while Absolute UTC is effective, retaining the selected relative format.
+
+- Use muted text for reference-frequency and recording-start values in ruler hints, showing reference only for absolute frequency with a nonzero reference.
+
+- Show scale-toggle shortcuts only beside the available Relative or Absolute choice they will switch to.
+
+- Keep ordinary arrows over idle rulers and show directional cursors only during selection drags.
+
+- Use a borderless standard sliders button for recording metadata and scale settings in the ruler corner.
+
+- Keep tooltip shortcut keycaps beside the title with aligned text baselines and descriptions below.
+
+- Clarify the scale-button hint with frequency and time mode symbols and an edit instruction.
+
+- Use standard status-bar buttons and place vertical ruler units at the bottom, keeping their hints and collision space aligned.
+
+- Match the scale-settings icon to status text at rest and standard control ink on hover.
 
 - Center horizontal time and frequency tick labels on their marks, with matching edge and caption collision bounds.
 

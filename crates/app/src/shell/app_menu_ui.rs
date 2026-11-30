@@ -223,7 +223,7 @@ impl Shell {
                     commands,
                 ))
                 .item(action_row(
-                    "Recording metadata and scales…",
+                    "Recording metadata…",
                     EditReference,
                     false,
                     focus.clone(),
@@ -266,7 +266,7 @@ impl Shell {
     ) -> Entity<PopupMenu> {
         let scale = self.time_scale_menu(focus.clone(), window, cx);
         let physical =
-            self.session.frequency_mode == crate::navigation::time_ruler::FrequencyMode::Physical;
+            self.effective_frequency_mode() == crate::navigation::time_ruler::FrequencyMode::Physical;
         let commands = self.command_availability();
         let frequency = PopupMenu::build(window, cx, |menu, _, _| {
             super::plot::navigation_ui::frequency_scale_items(
@@ -1029,15 +1029,30 @@ pub(in crate::shell) fn command_row<A: command::Command>(
     shortcut_context: Option<&'static str>,
     commands: command::Availability,
 ) -> PopupMenuItem {
+    let shortcut = Some(action.boxed_clone());
+    command_row_with_shortcut(
+        label, action, checked, focus, shortcut_context, commands, shortcut,
+    )
+}
+
+/// Display a separately chosen binding while dispatching the row's direct action.
+pub(in crate::shell) fn command_row_with_shortcut<A: command::Command>(
+    label: &str,
+    action: A,
+    checked: bool,
+    focus: FocusHandle,
+    shortcut_context: Option<&'static str>,
+    commands: command::Availability,
+    shortcut: Option<Box<dyn Action>>,
+) -> PopupMenuItem {
     let label = label.to_owned();
-    let shortcut = command::shortcut_action(&action);
     commands.item(
         action,
         PopupMenuItem::element(move |window, cx| {
-            let key = match shortcut_context {
-                Some(context) => Kbd::binding_for_action(shortcut.as_ref(), Some(context), window),
-                None => Kbd::binding_for_action_in(shortcut.as_ref(), &focus, window),
-            };
+            let key = shortcut.as_deref().and_then(|shortcut| match shortcut_context {
+                Some(context) => Kbd::binding_for_action(shortcut, Some(context), window),
+                None => Kbd::binding_for_action_in(shortcut, &focus, window),
+            });
             div()
                 .flex()
                 .w_full()

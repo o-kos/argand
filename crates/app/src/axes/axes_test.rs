@@ -198,7 +198,7 @@ fn unit_resolution_uses_canonical_seconds_hertz_and_device_pixels() {
         );
         assert_eq!(frequency.units, "Hz");
         assert_eq!(time.units, "s");
-        assert_eq!(frequency.bounds.y, OUTER_PAD);
+        assert_eq!(frequency.bounds.bottom(), frame.plot.bottom() - OUTER_PAD);
         assert_eq!(
             frequency.bounds.height,
             frame.contexts()[1].width(&DejaVuSans)
@@ -262,7 +262,7 @@ fn vertical_rulers_fit_labels_and_report_resolution_on_the_corresponding_axis() 
             );
             let time_unit = hints[0].unwrap().bounds;
             let frequency_unit = hints[1].unwrap().bounds;
-            assert_eq!(time_unit.y, OUTER_PAD);
+            assert_eq!(time_unit.bottom(), frame.plot.bottom() - OUTER_PAD);
             assert!(time_unit.x >= frame.plot.right());
             assert!(frequency_unit.x + frequency_unit.width <= frame.plot.right());
             let unit_ink = frequency_unit.y + frequency_unit.height / 2.
@@ -374,15 +374,17 @@ fn caption_context_keeps_recording_origin_and_actual_reference_when_view_changes
 }
 
 fn assert_vertical_time_clearance(frame: &Frame) {
-    let top = OUTER_PAD + frame.contexts()[0].width(&DejaVuSans);
-    let mut previous_end = top;
+    let caption = frame.caption_bounds(0, &DejaVuSans);
+    let mut previous_end = None;
     for tick in frame.time.iter().filter(|tick| !tick.label.is_empty()) {
         let half_ink = DejaVuSans.width(&tick.label, LABEL_SIZE) / 2.;
         let center = tick.offset as f32 + 0.5;
-        assert!(center - half_ink >= top + LABEL_PAD - 0.5);
-        assert!(center + half_ink <= frame.plot.bottom() - OUTER_PAD + 0.5);
-        assert!(center - half_ink - previous_end >= DejaVuSans.width("00", LABEL_SIZE));
-        previous_end = center + half_ink;
+        assert!(center - half_ink >= OUTER_PAD - 0.5);
+        assert!(center + half_ink <= caption.y - LABEL_PAD + 0.5);
+        if let Some(previous) = previous_end {
+            assert!(center - half_ink - previous >= DejaVuSans.width("00", LABEL_SIZE));
+        }
+        previous_end = Some(center + half_ink);
     }
 }
 
@@ -726,4 +728,54 @@ fn bottom_tick_paint_origins_center_actual_shaped_lines(cx: &mut gpui_kit::TestA
             }
         }
     });
+}
+
+#[test]
+fn right_unit_paint_hint_and_tick_clearance_share_the_bottom_interval() {
+    use crate::navigation::orientation::Mode;
+    use argand_core::frequency::FrequencyUnit;
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for unit in [
+                FrequencyUnit::Hz,
+                FrequencyUnit::KHz,
+                FrequencyUnit::MHz,
+                FrequencyUnit::GHz,
+            ] {
+                let frame = Frame::measure(
+                    panel(640., 350.),
+                    scale,
+                    Extents {
+                        orientation,
+                        frequency_unit: unit,
+                        time: crate::navigation::time_ruler::Ruler {
+                            start: Some(
+                                argand_core::RecordingTime::parse("2026-11-23T23:59:59.900Z")
+                                    .unwrap(),
+                            ),
+                            ..HFDL.time
+                        },
+                        ..HFDL
+                    },
+                    &DejaVuSans,
+                    None,
+                )
+                .unwrap();
+                let index = usize::from(!orientation.vertical());
+                let hint = frame.unit_hints(&DejaVuSans)[index].unwrap().bounds;
+                assert_eq!(hint.bottom() + OUTER_PAD, frame.plot.bottom());
+                assert!(hint.x >= frame.plot.right());
+                assert!(frame.contexts()[index].date.is_none());
+                let placed = frame.text_placements(&DejaVuSans);
+                let unit = placed.iter().find(|p| p.rotated && !p.centered).unwrap();
+                assert_eq!(unit.y, hint.y + hint.height / 2.);
+                assert_eq!(unit.x, hint.x + hint.width / 2.);
+                for tick in placed.iter().filter(|p| p.rotated && p.centered) {
+                    let half = DejaVuSans.width(tick.text, LABEL_SIZE) / 2.;
+                    assert!(tick.y - half >= OUTER_PAD - 0.5);
+                    assert!(tick.y + half + LABEL_PAD <= hint.y + 0.5);
+                }
+            }
+        }
+    }
 }

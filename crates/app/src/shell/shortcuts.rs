@@ -1,7 +1,8 @@
-//! Shared keycap colours and measurement, preserving the toolkit typography.
+//! Shared shortcut presentation, preserving toolkit notation and typography.
 
 use gpui_kit::component::{ActiveTheme, kbd::Kbd};
-use gpui_kit::{Action, App, Keystroke, Styled, relative};
+use gpui_kit::{Action, App, Div, IntoElement, Keystroke, ParentElement, Styled, div, relative};
+use gpui_kit::prelude::FluentBuilder;
 
 /// Uniform keycap names for the symbol zoom keys.
 ///
@@ -26,6 +27,25 @@ fn zoom_key_stroke(action: &dyn Action) -> Option<Keystroke> {
         return None;
     };
     Keystroke::parse(stroke).ok()
+}
+
+/// Keep the keycap beside the title's first line, including wrapped titles.
+pub(super) fn tooltip_header(
+    title: impl IntoElement,
+    shortcut: Option<Kbd>,
+    cx: &App,
+) -> Div {
+    div()
+        .flex()
+        .items_start()
+        .gap_3()
+        .child(div().flex_1().min_w_0().child(title))
+        .when_some(shortcut, |header, shortcut| {
+            // The inherited title line box is taller than Kbd's padded line box.
+            // Native text measurements require a five-pixel inset at the default
+            // 16px rem. Keep the optical correction scaled with the typography.
+            header.child(keycap(shortcut, cx).mt(gpui_kit::rems(5. / 16.)))
+        })
 }
 
 pub(super) fn keycap(shortcut: Kbd, cx: &App) -> Kbd {

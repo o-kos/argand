@@ -426,15 +426,378 @@ frequency coordinates. Cursor badges clamp above that same interval. Preserve
 rotation, physical ticks, horizontal captions/date, numeric alignment and metadata
 hint/context-menu semantics. No new widget or toolkit/dependency change is needed.
 
-- [ ] Replace only custom status button styling and remove unused helper pieces.
-- [ ] Move vertical units, hitboxes and tick/badge collision intervals together.
-- [ ] Add meaningful both-orientation bounds/collision regressions.
-- [ ] Pass formatting, all-target Clippy, workspace tests and final release build.
-- [ ] Exercise current production in isolated Xvfb: both orientations, themes and
+- [x] Replace only custom status button styling and remove unused helper pieces.
+- [x] Move vertical units, hitboxes and tick/badge collision intervals together.
+- [x] Add meaningful both-orientation bounds/collision regressions.
+- [x] Pass formatting, all-target Clippy, all 1022 workspace tests and final release build.
+- [x] Exercise current production in isolated Xvfb: both orientations, themes and
   narrow windows, status hover/open, bottom-unit tooltip/context menu and badges.
+  Weak-signal Range pointer/shortcut transitions also pass. See
+  [production evidence](../ui/265-recording-scales/standard-status-bottom-units.md).
 - [ ] Obtain independent review and coordinator assessment of the exact state.
 - [ ] Obtain owner manual acceptance. Native Wayland/Windows/macOS remain unverified.
   No remote publication is authorized.
+
+## Follow-up: scale tooltip content
+
+Class B, coordinator/executor `gpt-6.1-sol` medium. The owner approved the
+scale-tooltip-content mockup: heading, fixed Freq/Time rows with effective mode
+symbols and labels, and a separate muted edit instruction. Reuse the corner's
+geometric paint routine and standard passive Tooltip shell with the registered
+EditReference action. Preserve all other tooltips and pending status/ruler edits.
+By owner override, perform only implementation and a release build, without tests,
+review, commits or native validation. Owner acceptance remains pending.
+
+## Follow-up: unified tooltip shortcut headers
+
+The owner approved one shortcut layout across application tooltips: muted plain
+shortcut text at the right of the first title row, aligned by text baseline,
+with descriptions and rich content below. Single-line hints keep one row.
+Class B: shared presentation composition across the existing shell shortcut,
+recent-file, status and recording-scale tooltip paths. Coordinator and executor:
+`gpt-6.1-sol` medium. By explicit owner override, this follow-up performs only
+implementation and `cargo build --release --locked`. Tests, formatting/Clippy
+checks, review, UI launches/acceptance, commits and publication are excluded.
+The standard Tooltip shell, registered binding resolution, platform notation,
+zoom key names, passive lifecycle and suppression remain unchanged. Menu
+keycaps and the separate interactive advice balloon retain their styling.
+
+- [x] Share the baseline-aligned title/shortcut composition across all four paths.
+- [x] Preserve tooltips without shortcuts and synchronize current documentation.
+- [x] Build the current release and record exact source/binary identity.
+  The earlier environment blocker is resolved through permitted host execution.
+  The actual installed compiler is Rust 1.98.1 in the existing rustup toolchain,
+  matching the repository pin, with automatic installation disabled. No
+  toolchain, PATH, default, pin or SDK selection changed. The ordinary
+  `cargo build --release --locked` succeeded. Source hashes are unchanged across
+  the build and the current binary identity is recorded in
+  `target/issue265-tooltip-shortcuts-source.json`. No tests, formatting/Clippy,
+  review or UI validation were run for this follow-up.
+
+## Follow-up: standard scale settings icon
+
+The owner approved replacing only the corner button's two-row mode drawing with
+one standard toolkit horizontal-sliders icon. Class B: local GUI presentation in
+reference/status modules, retaining the outlined 24px Button, corner geometry,
+foreground states, focus, panel action and rich tooltip mode rows. Coordinator
+and executor: `gpt-6.1-sol` medium. Existing ruler captions already show effective
+absolute time as UTC and relative time as the selected hms/s/# format in both
+orientations. Frequency caption behavior is unchanged. By owner override, only
+implementation and `cargo build --release --locked` are authorized here, without
+tests, review, formatting/Clippy checks, UI launches, commits or publication.
+
+- [x] Replace the button-only canvas with the toolkit SlidersHorizontal icon.
+  Use the stock Button icon slot and native state inheritance, with muted rest
+  like status summaries. Remove the now-unused custom content foreground wrapper.
+- [x] Retain rich tooltip symbols and existing orientation-aware time captions.
+- [x] Update current descriptions and build the release with source/binary identity.
+  `cargo build --release --locked` succeeds with the unchanged installed Rust
+  1.98.1 and immutable SDK. Current source/binary binding is recorded in
+  `target/issue265-scale-settings-icon-source.json`, with source hashes unchanged
+  across the build. Tests, review, formatting/Clippy and UI validation were not run.
+
+
+Native checking found the initial icon blank: the enum is part of the full
+catalog but its SVG is absent from the default component asset bundle. Add
+SlidersHorizontal through the existing application `icon_assets!` composition,
+like the retained toolbar/Tag icons, without changing toolkit dependencies or SDK.
+Rebuild and repeat the affected native scenarios before claiming visibility.
+
+The owner subsequently authorized focused native visual checking of this result
+("Ну так проверь"). This supersedes the earlier no-launch restriction only for
+this check. Use isolated Xvfb/configuration and the source-bound current release
+for icon, corner geometry, hover, rich tooltip and both-orientation time captions.
+Automated tests, review, formatting/Clippy, commits and publication remain excluded.
+
+## Follow-up: restore tooltip keycaps and text alignment
+
+The owner explicitly requested the existing shortcut pill in all shared tooltip
+headers and actual shortcut/title text baseline alignment. Class B, coordinator
+and executor `gpt-6.1-sol` medium. Reuse standard Kbd and the existing keycap
+refinement, retaining action lookup and named zoom keys. Perform only the release
+build and focused isolated native single/multiline tooltip checks. No tests,
+review, formatting/Clippy checks, commits or publication are authorized.
+
+The standard keycap refinement is restored through the shared header. Native
+pixel checks found center alignment two pixels high and a six-pixel first-line
+inset one pixel low. The final scaled five-pixel inset preserves wrapped-title
+first-line placement and matches File/F11 and Grid/Ctrl+G baseline ink exactly.
+Analysis/Ctrl+, is also visually checked. The current release build succeeds;
+source/binary identity is in `target/issue265-tooltip-keycap-source.json` and
+native captures/measurements in `target/issue265-tooltip-keycap-ui/`. This focused
+Linux/X11 dark check does not establish other platforms or all theme/scale cases.
+
+## Follow-up: directional ruler hover cursors
+
+Owner-approved trial, class B: change only the ordinary ruler hover fallback.
+Coordinator/executor `gpt-6.1-sol` medium. Horizontal screen rulers use
+ResizeLeftRight and vertical screen rulers ResizeUpDown in either orientation.
+Retain Space OpenHand, active pan ClosedHand, selection edge-specific cursors,
+spectrogram Crosshair and unit-caption Arrow. Build release and perform focused
+isolated native cursor checks. No tests, review, formatting/Clippy checks, commits
+or publication are authorized. Toolkit, toolchain and SDK remain unchanged.
+
+The release build succeeds. Focused production Xvfb observations confirm the
+bottom left-right and right up-down cursors in both orientations, with OpenHand
+while Space is held on either ruler, spectrum Crosshair and unit-caption Arrow.
+Actual native cursor pixels and observations are in
+`target/issue265-ruler-cursors-ui/`; Xvfb supplies no cursor-name atoms. Source and
+binary identity are in `target/issue265-ruler-cursors-source.json`. Active pan and
+selection-edge routing were inspected unchanged, not separately exercised here.
+No automated tests or other forbidden checks ran. Native Wayland, Windows and
+macOS remain outside this focused Linux/X11 trial.
+
+## Follow-up: retain ruler cursor throughout new selection
+
+Owner feedback found left press reverted the directional ruler hover to Crosshair.
+Class B, coordinator/executor `gpt-6.1-sol` medium. The fresh selection constructor
+stored Crosshair independently of origin. Share the screen-axis ruler mapping
+between hover and fresh ruler selection, retaining it through press and drag.
+Keep spectrogram Crosshair, existing edge/interior/Alt grabs and pan precedence.
+Build release and observe actual native press/drag/release on both rulers in both
+orientations, plus Space behavior. Tests, review, formatting/Clippy checks, commits
+and publication remain excluded by owner override.
+
+The release build succeeds. Focused native production Xvfb captures verify full
+hover/left-press/held-drag/release on bottom and right rulers in both orientations:
+directional cursors remain throughout, and Space retains its hand cursor. Native
+cursor pixels are recorded in `target/issue265-ruler-selection-cursors-ui/` and
+exact source/binary identity in `target/issue265-ruler-selection-cursors-source.json`.
+The first hover observation was sampled before a settled frame; its retained
+original record and successful fresh-entry recheck are both preserved. No automated
+checks, review, commits or publication were performed.
+
+## Follow-up: idle ruler arrows and borderless scale settings
+
+Owner-approved class B correction, coordinator/executor `gpt-6.1-sol` medium.
+Both rulers keep Arrow while idle, including Space and selection-edge hover.
+Only active gestures use directional selection/resize cursors or ClosedHand pan.
+Central cursor precedence must suppress idle Space/grab overrides on rulers while
+preserving spectrogram behavior and active gesture ownership. Replace the scale
+button's outline with the stock Ghost variant, retaining its 24px geometry,
+standard icon/state styling, tooltip and panel action. No custom widget or
+handmade border styling. Build release and check the actual current production
+application in isolated Xvfb in both orientations, including idle/Space, full
+selection/pan gestures and scale-button rest/hover/panel use. No tests, review,
+formatting/Clippy checks, commits or publication are authorized.
+
+The release build succeeds with the reverified unchanged installed Rust 1.98.1
+and immutable SDK. Focused native Xvfb checks pass for both orientations and both
+rulers: idle, Space-held idle and selected edge/interior hover show Arrow; active
+selection press/drag shows the screen-axis cursor; release returns to Arrow.
+Space pan press/drag shows ClosedHand and release restores Arrow even while Space
+remains held. Spectrogram Crosshair/OpenHand behavior is unchanged and observed.
+The stock Ghost scale button has no resting outline, retains its icon and 24px
+placement, shows standard hover/open surfaces and opens its panel in both
+orientations. Actual native cursor and button captures are in
+`target/issue265-idle-ruler-ghost-ui/`, with exact source/binary identity in
+`target/issue265-idle-ruler-ghost-source.json`. No excluded checks or operations ran.
+
+## Follow-up: state-dependent scale-choice shortcuts
+
+Owner-approved final class B design for both frequency and time scales.
+Coordinator/executor `gpt-6.1-sol` medium. Keep only Relative and Absolute choices.
+The checked choice has no shortcut; only the unchecked enabled target advertises
+the existing toggle binding when the toggle itself is enabled. Direct choice
+dispatch and checkmarks remain idempotent. Both View and ruler contexts use the
+same builders and optional advertised-action wrapper. Other commands retain their
+own-action shortcut lookup. No unconditional alias, new binding or hardcoded key.
+Without recording start, Absolute UTC is disabled and neither time choice shows
+a misleading toggle key. The earlier separate toggle-row trial is superseded;
+its native artifacts remain historical. Only release and focused isolated native
+menu/state/disabled checks are authorized, without tests, review, formatting/Clippy,
+commits or publication.
+
+The release build succeeds. Focused native Xvfb captures confirm frequency and
+time menus in both states: one toggle key on the unchecked target, no key on the
+checked row and no third command. Actual shortcuts and direct-choice clicks move
+the checkmark/key placement correctly. Shared View submenus match. Clearing start
+in the disposable document disables Absolute UTC and hides the key; Ctrl+Shift+T
+leaves Relative unchanged. Evidence is in `target/issue265-scale-choice-shortcuts-ui/`
+and exact source/binary identity in `target/issue265-scale-choice-shortcuts-source.json`.
+No excluded checks or operations were performed.
+
+## Follow-up: muted reference value in ruler hints
+
+Owner-approved class B presentation correction, coordinator/executor
+`gpt-6.1-sol` medium. Only the reference-frequency context row in the shared unit
+hint uses theme muted foreground; heading, resolution and UTC context retain their
+existing formatting/styling. Perform only release build and a focused isolated
+native hint capture, without tests, review, formatting/Clippy, commits or push.
+The release succeeds and the isolated production capture confirms the muted value
+with unchanged heading/resolution. Source/binary binding is recorded in
+`target/issue265-reference-hint-ink-source.json` and native capture in
+`target/issue265-reference-hint-ink-ui/reference-muted.png`.
+
+## Follow-up: muted recording-start value in ruler hints
+
+Owner-approved class B correction, coordinator/executor `gpt-6.1-sol` medium.
+Both context variants in the shared unit hint use theme muted foreground. The UTC
+timestamp joins the reference-frequency value without changing the heading,
+resolution or formatting. Only release build and one isolated native UTC hint
+capture are authorized, without tests, review, formatting/Clippy, commits or push.
+
+The release succeeds and the isolated native UTC hint confirms the gray timestamp
+with normal title and unchanged resolution. Source/binary identity is recorded in
+`target/issue265-time-hint-ink-source.json`; capture is
+`target/issue265-time-hint-ink-ui/utc-muted.png`. Task-owned processes are stopped.
+
+## Follow-up: conditional frequency-hint context
+
+Owner-approved class B fix, coordinator/executor `gpt-6.1-sol` medium. Populate
+frequency-unit reference context only for Physical mode with a nonzero effective
+reference. Otherwise use the Frequency scale title without a context row. Preserve
+resolution, muted formatting and UTC context. Rebuild
+release and capture only Relative/nonzero, Physical/zero and Physical/nonzero
+native hints. No tests, review, formatting/Clippy, commits or push are authorized.
+
+The final release succeeds. All three native hints match the criteria, including
+live Relative-to-Physical switching in one process. Evidence and source/binary
+binding are in `target/issue265-frequency-hint-context-ui/` and
+`target/issue265-frequency-hint-context-source.json`. Task-owned processes stopped.
+
+## Follow-up: disable relative formats during Absolute UTC
+
+Owner-approved class B fix, coordinator/executor `gpt-6.1-sol` medium. Shared typed
+command availability disables hms, Seconds and Sample numbers under effective
+Absolute UTC, matching the metadata panel. Retain the remembered relative format
+and restore availability under Relative, including missing-start fallback. Only
+release and focused isolated native menu checks are authorized, without tests,
+review, formatting/Clippy, commits or push.
+
+The release succeeds. Native View/context captures confirm disabled Absolute
+formats, restored Relative availability and the remembered Seconds checkmark after
+a disabled Samples click. Clearing recording start in the supported panel confirms
+effective Relative fallback with enabled formats. Evidence and source/binary binding
+are in `target/issue265-time-format-availability-ui/` and
+`target/issue265-time-format-availability-source.json`. Task-owned processes stopped.
+The analogous frequency inventory has no relative-only format group: its shared
+menus/panel offer only Relative and Absolute RF. Reference metadata remains useful
+in either mode, so no frequency change is needed.
+
+## Follow-up: effective Relative frequency at zero reference
+
+Owner-approved class A follow-up (six GUI code files), coordinator/executor
+`gpt-6.1-sol` medium. Keep stored frequency preference, deriving one effective mode
+from it and the document's nonzero reference. Missing/zero reference presents
+Relative, disables Absolute RF and its toggle in shared policy/panel, and retains
+metadata editing. Restoring nonzero reference restores the stored preference.
+Menus, snapshot/mapping, panel and mode tooltips share this effective seam. No unit,
+DSP, axes-model or I/O changes. Only release and focused isolated native reference
+edit/menu/shortcut checks are authorized, without tests, review, formatting/Clippy,
+commits or push.
+
+The release succeeds. Native editing from Physical/nonzero to zero updates the
+open panel to Relative with disabled Absolute RF. View/context and rich tooltip
+agree; the zero-reference toggle does nothing and advertises no key. Restoring
+nonzero reference restores saved Physical immediately, and the actual toggle then
+switches to Relative. Evidence and binding are in
+`target/issue265-effective-frequency-ui/` and
+`target/issue265-effective-frequency-source.json`. Task-owned processes stopped.
+
+## Follow-up: concise Recording metadata tooltip and shortcut
+
+Owner-approved class B presentation/binding follow-up, coordinator/executor
+`gpt-6.1-sol` medium. Rename current UI to Recording metadata. Use the unused
+Ctrl+Alt+M (Cmd+Option+M on macOS) Shell binding for EditReference through shared
+command policy. Keep the common keycap title header and plain effective Freq/Time
+rows, removing tooltip-only symbols and instruction. Preserve the Ghost button,
+icon, geometry and effective-state rules. Only release and focused isolated native
+shortcut/open/Escape/tooltip checks are authorized, without tests, review,
+formatting/Clippy, commits or push.
+
+The release succeeds. Native captures confirm the concise title and common
+shortcut keycap, plain Freq/Time rows without symbols or instruction, actual
+Ctrl+Alt+M panel opening, Escape closing, and the renamed Edit menu item/key.
+Evidence and source/binary binding are in
+`target/issue265-recording-metadata-shortcut-ui/` and
+`target/issue265-recording-metadata-shortcut-source.json`. Task-owned processes stopped.
+
+## Follow-up: Recording metadata panel layout and confirmation
+
+Owner-approved class B fix, coordinator/executor `gpt-6.1-sol` medium. Add the peer
+semibold common heading, size from the longest standard control row with viewport
+clamping, and align the existing value lane to the right. Valid numeric Enter and
+panel Confirm apply and close through PinnedHint, while invalid values stay open.
+Preserve current guarded metadata commits and Escape semantics. Standard DatePicker
+Enter owns its topmost dropdown, which includes the TimeField; its closed trigger
+opens the picker. No replacement widget or key interception. Only release and
+focused isolated native layout/edit/confirmation checks are authorized, without
+tests, review, formatting/Clippy, commits or push.
+
+The final release succeeds. Native captures show a 342px compact panel with common
+heading/right-aligned controls in both orientations, beside the Analysis peer.
+Reference Enter applies 101.2 MHz and closes; reopening confirms it. Invalid text
+stays open with an error. Changing the picker date to November 24 commits it,
+Enter closes its dropdown first, and subsequent numeric Enter closes the panel.
+The closed DatePicker trigger still opens its dropdown on Enter by toolkit contract.
+Evidence and source/binary binding are in `target/issue265-metadata-panel-ui/` and
+`target/issue265-metadata-panel-source.json`. Task-owned processes stopped.
+
+## Follow-up: metadata heading hierarchy
+
+Owner-approved final class B typography correction, coordinator/executor
+`gpt-6.1-sol` medium. Match the Analysis peer title with text_sm/semibold in the
+existing h6 heading. Use text_xs/normal and theme muted foreground for Frequency
+and Time section labels, preserving the intergroup gap. Keep compact width, value
+alignment and confirmation unchanged. This supersedes the larger-title trial.
+Only release and one focused isolated native panel capture are authorized, without
+tests, review, formatting/Clippy, commits or push.
+
+The release succeeds. The focused native open-panel capture confirms the standard
+peer-sized common title and quieter smaller muted section labels, retaining compact
+layout. Binding and capture are in
+`target/issue265-metadata-quiet-sections-source.json` and
+`target/issue265-metadata-quiet-sections-ui/quiet-sections.png`. Task-owned processes stopped.
+
+## Follow-up: indent metadata group rows
+
+Owner-approved class B layout adjustment, coordinator/executor `gpt-6.1-sol`
+medium. Keep the common title and group-label spine. Wrap each group's existing
+rows with standard pl_3, retaining the right value edge and gaps. Include the
+inset in content-measured width and rename Start UTC to Start, UTC. Preserve
+confirmation and typography. Only release and one focused isolated native open
+panel capture are authorized, without tests, review, formatting/Clippy, commits
+or push.
+
+The release succeeds. The focused native open-panel capture confirms all five
+rows inset from the group spine, Start, UTC, and the common right control edge
+without overlap/clipping. Binding and capture are in
+`target/issue265-metadata-indent-source.json` and
+`target/issue265-metadata-indent-ui/indented-rows.png`. Task-owned processes stopped.
+
+## Follow-up: UTC hint title punctuation
+
+Owner-approved class B copy correction, coordinator/executor `gpt-6.1-sol` medium.
+Use Recording start, UTC in the production unit hint, preserving context/resolution.
+Only release and one isolated native UTC hover are authorized, without tests,
+review, formatting/Clippy, commits or push.
+
+The release succeeds. The focused native UTC hint confirms the exact title and
+unchanged muted context/resolution. Binding and capture are in
+`target/issue265-utc-hint-title-source.json` and
+`target/issue265-utc-hint-title-ui/utc-title.png`. Task-owned processes stopped.
+
+## Integration and renewed validation
+
+The owner accepted the accumulated visual changes in the current release, then
+explicitly lifted the earlier build-only/no-tests/no-review restriction for
+integration. This phase is class A. Coordinator and executor remain
+`gpt-6.1-sol` medium; the coordinator prepares a fresh read-only
+`gpt-6.1-sol` high review after the integration snapshot and local gate.
+
+- [x] Preserve the pre-integration dirty patch, index and legitimate untracked evidence.
+- [ ] Commit the accepted accumulated UI changes locally, preserving normal hooks.
+- [ ] Fetch origin and merge origin/main into the current feature branch without rebase or push.
+- [ ] Revalidate the installed compiler/pin and approved immutable SDK graph after merge.
+- [ ] Run formatting, all-target Clippy and workspace tests, correcting branch-local failures.
+- [ ] Complete coordinator-led independent review and affected verification.
+- [ ] Build the final release after checks and review fixes, recording its exact source identity.
+
+Earlier build-only validation records are historical evidence under the owner's
+then-current restriction. They do not establish this phase's required local gate
+or review. Earlier visual acceptance applies to the demonstrated pre-integration
+source; assess any later merge/fix changes before carrying it forward.
 
 ## Post-completion
 

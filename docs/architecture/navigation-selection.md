@@ -169,7 +169,7 @@ based on resolution magnitude, without redundant decimal zeros. Time resolutions
 or above 1 ms round to whole milliseconds (up to three decimal places in seconds);
 smaller resolutions retain microsecond/nanosecond detail. Reference context reads
 the current editable metadata history, including undo/redo and zero, rather than
-the immutable capture metadata. Rulers show a crosshair for selection and an open hand while Space is held; the frequency ruler supports frequency panning and zooming.
+the immutable capture metadata. Rulers keep an arrow while idle, including Space-held and selection-edge hover. Only an active new ruler selection shows the horizontal resize cursor on the bottom ruler or vertical resize cursor on the right ruler, until release, in either orientation. Active pans retain a closed hand and existing boundary gestures retain their resize cursors. Idle Space over the spectrogram retains its open hand. Spectrogram hover retains its crosshair and unit captions their arrow cursor. The frequency ruler supports frequency panning and zooming.
 Machine-readable persistence and CLI number formatting do not use this module.
 
 The time-ruler context menu retains its popup entity after closing (a toolkit
@@ -232,7 +232,7 @@ visible edge beyond the plot. A press that moves less than 3 logical pixels is a
 click and clears the selection; Escape on the focused plot clears it too
 (`ClearSelection`). Space is tracked by key down and up on the plot surface and
 forgotten on blur and in `end_gestures`; while it is held the spectrum shows an
-open hand, and a selection in progress keeps the crosshair. Shell keeps `selection`, clears it when a
+open hand. A new ruler selection keeps its screen-axis directional cursor while a spectrogram selection keeps the crosshair. Shell keeps `selection`, clears it when a
 file opens and never persists it; navigation and orientation changes keep it.
 The snapshot carries it as view fractions (`View::fractions_of`); the spectrum
 dims the picture outside it under the grid, black at 0.55 (`waveform::outside`, #219, the
@@ -404,7 +404,7 @@ Its shortcut hint resolves the registered binding; plot bindings match only whil
 the plot surface itself has focus, so they cannot toggle behind a popup or input. Arrow bindings use Horizontal/Vertical
 key contexts so panning follows the screen; named time/frequency zoom shortcuts
 retain their axes. In vertical mode time labels occupy the right gutter, frequency
-labels the bottom row, with the rotated time unit at the top of the right gutter and upright frequency
+labels the bottom row, with the rotated time unit at the bottom of the right gutter and upright frequency
 units at bottom-right. Numeric ink uses its full rotated width along the right axis,
 including clearance from context and the painted half-pixel center offset, without moving the spectrum top or removing grid marks. Unit hitboxes retain an
 arrow cursor and exclude pan/zoom gestures; the time unit retains its context menu. The grid and time-format settings apply
@@ -443,25 +443,36 @@ spectral image, so no extra overview rail or waveform overlap is needed.
 The window measures its axis labels through `argand_core::axis::LabelMeasure`, shared with `aspec`. Both GUI rulers use the existing tick ladder, formatter and width-based along-axis collision policy. The bottom ruler paints upright numeric text centered on its ticks. The shared
 placement path uses center anchors for numeric labels, with the upright adapter
 subtracting half the actual shaped advance and the rotated adapter retaining its
-existing centered image mapping. Captions keep their separate left-edge anchors. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). The right ruler shows only its rotated unit. Its UTC ticks omit date prefixes, with the full recording-start timestamp in the existing passive UTC hint alongside resolution. The bottom UTC ruler keeps its date before UTC with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
+existing centered image mapping. Captions keep their separate left-edge anchors. The right ruler rotates whole shaped runs −90°, independently of whether values increase upwards (frequency) or downwards (time). The right ruler shows only its rotated unit, aligned above the bottom-right
+intersection with the existing outer clearance. One caption bound drives text,
+unit hints and tick/badge collision limits. Its UTC ticks omit date prefixes, with the full recording-start timestamp in the existing passive UTC hint alongside resolution. The bottom UTC ruler keeps its date before UTC with an explicit nine-logical-pixel gap. Both caption blocks stay inside their ruler bands and reserve their complete along-axis ink bounds. `axes::Frame::text_placements` supplies both orientations through one placement path. Context suppresses colliding labels while retaining real ticks/grid marks and source coordinates. Held gutter and tick schemes retain their existing navigation release rules. GUI geometry changes may rebin the retained spectral image; label-only resource changes never request FFT work.
 
 ## Recording-relative and absolute presentation (#265)
 
 View / Time scale format and the time-ruler context menu share Relative and Absolute
-UTC commands and the retained hms/seconds/samples choices. Ctrl+Shift+T toggles origin.
+UTC commands and the retained hms/seconds/samples choices. Only the unchecked enabled target choice shows the existing Ctrl+Shift+T origin toggle binding.
 View / Frequency scale and the frequency-ruler context menu share Baseband and
-Physical RF commands; Ctrl+Shift+F toggles presentation. Existing Cmd mapping applies
+Physical RF commands; only the unchecked enabled target choice shows the existing Ctrl+Shift+F toggle binding. Checked choices have no shortcut, and unavailable time toggling advertises none. Existing Cmd mapping applies
 on macOS. These commands also share the radio controls in Recording metadata and
 scales, in either orientation. Application-wide preferences are kept in session
 version 13, independent of per-document metadata and history. An absent start leaves
 effective Relative presentation and explains why Absolute UTC is unavailable, while
-retaining the absolute preference for a later capture with a known origin.
+retaining the absolute preference for a later capture with a known origin. The hms,
+seconds and samples format commands share menu/dispatch availability: disabled
+under effective Absolute UTC, retaining the remembered relative format, and enabled
+under Relative or the missing-start fallback, matching the metadata panel.
 
 Internal navigation, sample selections and analysis frequencies do not move when a
 presentation mode changes. Baseband subtracts the effective reference only at the
 presentation seam; its inverse is applied to entered frequency edges. Physical RF
 retains real one-sided and complex two-sided frequency spans. At zero reference both
-modes coincide numerically. Display changes invalidate tick measurement and repaint;
+modes coincide numerically. Missing/zero reference forces effective Relative and
+disables Absolute RF and toggle commands in menus, panel and dispatch. The stored
+frequency preference is retained and becomes effective again when reference is
+nonzero. Metadata editing remains available. The frequency-unit hint shows its muted reference
+context and Reference frequency title only in Physical mode with a nonzero
+effective reference. Otherwise its title is Frequency scale without context.
+Resolution remains in both modes. Display changes invalidate tick measurement and repaint;
 changed plot dimensions may rebin the retained analysis without restarting FFT work.
 
 Absolute time adds a physical sample offset to an integer UTC origin. Ruler ticks

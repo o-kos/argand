@@ -156,8 +156,8 @@ impl PlotGeometry {
         if self.spectrum.contains(&position) {
             return gpui_kit::CursorStyle::Crosshair;
         }
-        if self.time_ruler.contains(&position) || self.frequency_ruler.contains(&position) {
-            return gpui_kit::CursorStyle::Crosshair;
+        if self.ruler_cursor(position).is_some() {
+            return gpui_kit::CursorStyle::Arrow;
         }
         let selected = self.minimap.contains(&position)
             && viewport.is_some_and(|(view, total)| {
@@ -170,6 +170,22 @@ impl PlotGeometry {
             gpui_kit::CursorStyle::OpenHand
         } else {
             gpui_kit::CursorStyle::Arrow
+        }
+    }
+
+    /// The screen-axis cursor retained by a new ruler selection.
+    fn ruler_cursor(self, position: gpui_kit::Point<Pixels>) -> Option<gpui_kit::CursorStyle> {
+        let (horizontal_ruler, vertical_ruler) = if self.orientation.vertical() {
+            (self.frequency_ruler, self.time_ruler)
+        } else {
+            (self.time_ruler, self.frequency_ruler)
+        };
+        if horizontal_ruler.contains(&position) {
+            Some(gpui_kit::CursorStyle::ResizeLeftRight)
+        } else if vertical_ruler.contains(&position) {
+            Some(gpui_kit::CursorStyle::ResizeUpDown)
+        } else {
+            None
         }
     }
 
@@ -188,10 +204,11 @@ impl PlotGeometry {
             return Some(cursor);
         }
         let position = pointer?;
+        if !self.spectrum.contains(&position) && self.ruler_cursor(position).is_some() {
+            return Some(gpui_kit::CursorStyle::Arrow);
+        }
         (space
-            && (self.spectrum.contains(&position)
-                || self.time_ruler.contains(&position)
-                || self.frequency_ruler.contains(&position))
+            && self.spectrum.contains(&position)
             && !self.controls_at(position))
         .then_some(gpui_kit::CursorStyle::OpenHand)
     }
@@ -336,7 +353,12 @@ pub(in crate::shell) struct Selecting {
 
 impl Selecting {
     /// A new selection from the press at `origin`.
-    fn fresh(origin: gpui_kit::Point<Pixels>, anchor: Option<u64>, anchor_hz: Option<f64>) -> Self {
+    fn fresh(
+        origin: gpui_kit::Point<Pixels>,
+        anchor: Option<u64>,
+        anchor_hz: Option<f64>,
+        cursor: gpui_kit::CursorStyle,
+    ) -> Self {
         Self {
             anchor,
             anchor_hz,
@@ -347,7 +369,7 @@ impl Selecting {
             minimap: false,
             clears: true,
             moving: None,
-            cursor: gpui_kit::CursorStyle::Crosshair,
+            cursor,
         }
     }
 }
@@ -876,7 +898,7 @@ impl Shell {
             .on_action(command::listener(
                 cx,
                 |shell, _: &ToggleFrequencyMode, _, cx| {
-                    let next = if shell.session.frequency_mode
+                    let next = if shell.effective_frequency_mode()
                         == crate::navigation::time_ruler::FrequencyMode::Physical
                     {
                         crate::navigation::time_ruler::FrequencyMode::Baseband
@@ -949,6 +971,11 @@ impl Shell {
         mode: crate::navigation::time_ruler::FrequencyMode,
         cx: &mut Context<Self>,
     ) {
+        if mode == crate::navigation::time_ruler::FrequencyMode::Physical
+            && !self.has_frequency_reference()
+        {
+            return;
+        }
         if self.session.frequency_mode == mode {
             return;
         }
@@ -1043,11 +1070,25 @@ impl Shell {
             .flatten()
     }
 
+    pub(in crate::shell) fn has_frequency_reference(&self) -> bool {
+        self.editing().is_some_and(|editing| editing.reference() != 0.)
+    }
+
+    pub(in crate::shell) fn effective_frequency_mode(
+        &self,
+    ) -> crate::navigation::time_ruler::FrequencyMode {
+        if self.has_frequency_reference() {
+            self.session.frequency_mode
+        } else {
+            crate::navigation::time_ruler::FrequencyMode::Baseband
+        }
+    }
+
     pub(in crate::shell) fn frequency_offset(&self) -> f64 {
         let Some(editing) = self.editing() else {
             return 0.;
         };
-        let reference = match self.session.frequency_mode {
+        let reference = match self.effective_frequency_mode() {
             crate::navigation::time_ruler::FrequencyMode::Baseband => 0.,
             crate::navigation::time_ruler::FrequencyMode::Physical => editing.reference(),
         };
@@ -1217,6 +1258,13 @@ impl crate::shell::plot::plot_view::PlotView {
                 (on_frequency
                     || (on_spectrum && (event.modifiers.shift || event.modifiers.control)))
                     .then(|| hertz(snapshot.extents.hertz, frequency)),
+                if on_spectrum {
+                    gpui_kit::CursorStyle::Crosshair
+                } else {
+                    geometry
+                        .ruler_cursor(event.position)
+                        .unwrap_or(gpui_kit::CursorStyle::Crosshair)
+                },
             ));
             cx.notify();
             return;
@@ -1710,15 +1758,18 @@ pub(in crate::shell) fn time_origin_items(
     absolute: bool,
     commands: command::Availability,
 ) -> gpui_kit::component::menu::PopupMenu {
-    menu.item(super::super::app_menu_ui::command_row(
+    let toggle_enabled = commands.is_enabled::<ToggleTimeOrigin>();
+    menu.item(super::super::app_menu_ui::command_row_with_shortcut(
         "Relative",
         RelativeTime,
         !absolute,
         focus.clone(),
         Some("Plot"),
         commands,
+        (absolute && toggle_enabled && commands.is_enabled::<RelativeTime>())
+            .then(|| Box::new(ToggleTimeOrigin) as Box<dyn Action>),
     ))
-    .item(super::super::app_menu_ui::command_row(
+    .item(super::super::app_menu_ui::command_row_with_shortcut(
         if commands.is_enabled::<AbsoluteTime>() {
             "Absolute UTC"
         } else {
@@ -1729,6 +1780,8 @@ pub(in crate::shell) fn time_origin_items(
         focus,
         Some("Plot"),
         commands,
+        (!absolute && toggle_enabled && commands.is_enabled::<AbsoluteTime>())
+            .then(|| Box::new(ToggleTimeOrigin) as Box<dyn Action>),
     ))
     .item(PopupMenuItem::separator())
 }
@@ -1739,21 +1792,26 @@ pub(in crate::shell) fn frequency_scale_items(
     physical: bool,
     commands: command::Availability,
 ) -> gpui_kit::component::menu::PopupMenu {
-    menu.item(super::super::app_menu_ui::command_row(
+    let toggle_enabled = commands.is_enabled::<ToggleFrequencyMode>();
+    menu.item(super::super::app_menu_ui::command_row_with_shortcut(
         "Relative",
         BasebandFrequency,
         !physical,
         focus.clone(),
         Some("Plot"),
         commands,
+        (physical && toggle_enabled && commands.is_enabled::<BasebandFrequency>())
+            .then(|| Box::new(ToggleFrequencyMode) as Box<dyn Action>),
     ))
-    .item(super::super::app_menu_ui::command_row(
+    .item(super::super::app_menu_ui::command_row_with_shortcut(
         "Absolute RF",
         PhysicalFrequency,
         physical,
         focus,
         Some("Plot"),
         commands,
+        (!physical && toggle_enabled && commands.is_enabled::<PhysicalFrequency>())
+            .then(|| Box::new(ToggleFrequencyMode) as Box<dyn Action>),
     ))
 }
 

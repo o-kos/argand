@@ -1,0 +1,15 @@
+{
+  "base": "411caeece24b9335d6936e9b817effc873083ace",
+  "product_sources": {
+    "crates/app/src/shell/settings_ui/mod.rs": "6a190a936c6e226fd7e9ec20bc44e3f8cdbcdef2fde27d7eddfa20c93ac7be47",
+    "crates/app/src/axes/mod.rs": "bff48b1642de46b3aca1ef11a19520d9b0bcc5267a223c8b3b0db99631334799",
+    "crates/app/src/axes/cursor_guides.rs": "569c0a7efcae0b3fd3149e748aec7410645d5003fad929032a5c04d615eaa87e",
+    "crates/app/src/axes/axes_test.rs": "9e469877ad285505254aee6c063fb0693548f357ca54531323e7545f8102c6c2",
+    "crates/app/src/axes/cursor_guides_test.rs": "98527a9b9cc92ca88e8a4a74d92fc60d53a68160a177c412e33ba285d9096c60"
+  },
+  "scope": "Standard status summary/actionable range Buttons and bottom right-unit placement/hints/tick and badge clearance.",
+  "weak_fixture": "Copy of existing synthetic WAVE, same RIFF metadata and PCM16 samples rounded after division by1024.",
+  "binary": "target/release/argand",
+  "binary_sha256": "ace7b0fc9059386fc02eef4c66ab143b88223b1545875621c40a1a1e65fa7957",
+  "source_unchanged_since_gate": true
+}

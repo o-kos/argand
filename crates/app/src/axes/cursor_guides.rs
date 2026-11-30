@@ -334,18 +334,16 @@ fn badge_rects(
         height,
         widths[1],
     );
-    let contexts = frame.contexts();
-    let bottom_context = contexts[usize::from(frame.orientation.vertical())];
-    let right_context = contexts[usize::from(!frame.orientation.vertical())];
-    let bottom_end =
-        frame.plot.right() - OUTER_PAD - bottom_context.width(labels) - LABEL_PAD - BADGE_RING;
+    let bottom_caption = frame.caption_bounds(usize::from(frame.orientation.vertical()), labels);
+    let right_caption = frame.caption_bounds(usize::from(!frame.orientation.vertical()), labels);
+    let bottom_end = bottom_caption.x - LABEL_PAD - BADGE_RING;
     let bottom_start = frame.plot.x + BADGE_RING;
     bottom.width = bottom.width.min((bottom_end - bottom_start).max(0.));
     bottom.x = bottom
         .x
         .clamp(bottom_start.min(bottom_end), bottom_end - bottom.width);
-    let right_start = OUTER_PAD + right_context.width(labels) + LABEL_PAD + BADGE_RING;
-    let right_end = frame.plot.bottom() - BADGE_RING;
+    let right_start = frame.plot.y + BADGE_RING;
+    let right_end = right_caption.y - LABEL_PAD - BADGE_RING;
     right.height = right.height.min((right_end - right_start).max(0.));
     right.y = right
         .y
