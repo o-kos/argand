@@ -60,6 +60,7 @@ promise applies to.
 - Absolute time ruler marks omit the redundant `Z` suffix while retaining UTC date context.
 
 - Recording scales use aligned outlined controls, labelled scale groups and a standard UTC date/time picker. Missing embedded start defaults to supported filesystem creation time. Main and ruler menus share consistent mode names and shortcut labels (#265).
+- Show analysis progress and completion in the spectrogram’s bottom-right corner, using status-bar text color and automatically hiding completion after three seconds.
 
 - Unify spectrogram and ruler navigation and selection gestures, including Shift-drag or Ctrl-drag band selection, Ctrl+Shift-drag rectangles and Alt-click boundary adjustment.
 
@@ -77,6 +78,7 @@ promise applies to.
 - Show complete UTC endpoints in the selection panel in both orientations, including
   minimum-width windows. Place the horizontal ruler date directly before UTC at
   the bottom right, reserving space against tick labels (#265).
+- Refresh File information size after saving while preserving open conversion drafts.
 
 - Recent filenames use available start-page width before truncating, and scrolling cancels stale recent-file tooltips.
 
