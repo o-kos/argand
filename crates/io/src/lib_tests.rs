@@ -674,7 +674,8 @@ fn described_creation_time_belongs_to_the_opened_handle() {
     // The result owns its source identity, rather than querying the pathname later.
     let created = opened.created;
     std::fs::rename(&path, dir.join("original.wav")).unwrap();
-    write_wav(&path, argand_core::SampleType::new(Domain::Real, SampleFormat::I16), 2000, &[0.0; 8], 1.0);
+    // Distinct lengths keep stamps different even when the filesystem timestamps match.
+    write_wav(&path, argand_core::SampleType::new(Domain::Real, SampleFormat::I16), 2000, &[0.0; 9], 1.0);
     assert_eq!(opened.created, created);
     assert_ne!(opened.stamp, write::SourceStamp::of(&path).ok());
 }
