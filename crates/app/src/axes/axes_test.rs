@@ -779,3 +779,86 @@ fn right_unit_paint_hint_and_tick_clearance_share_the_bottom_interval() {
         }
     }
 }
+
+#[test]
+fn minor_ticks_stay_clear_of_captions_corner_and_major_marks_in_both_orientations() {
+    use crate::navigation::orientation::Mode;
+    use std::collections::HashSet;
+
+    let utc = argand_core::RecordingTime::parse("2026-11-30T23:59:50Z").unwrap();
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let frame = Frame::measure(
+                panel(1280., 800.),
+                scale,
+                Extents {
+                    orientation,
+                    time: crate::navigation::time_ruler::Ruler {
+                        start: Some(utc),
+                        ..HFDL.time
+                    },
+                    ..HFDL
+                },
+                &DejaVuSans,
+                None,
+            )
+            .unwrap();
+            assert!(
+                !frame.time_minor.is_empty(),
+                "{orientation:?} scale {scale}"
+            );
+            assert!(
+                !frame.frequency_minor.is_empty(),
+                "{orientation:?} scale {scale}"
+            );
+
+            let time_majors: HashSet<i64> = frame.time.iter().map(|t| t.offset).collect();
+            for minor in &frame.time_minor {
+                assert!(!time_majors.contains(&minor.offset));
+            }
+            let freq_majors: HashSet<i64> = frame.frequency.iter().map(|t| t.offset).collect();
+            for minor in &frame.frequency_minor {
+                assert!(!freq_majors.contains(&minor.offset));
+            }
+
+            let bottom_index = usize::from(orientation.vertical());
+            let right_index = 1 - bottom_index;
+            let bottom_caption = frame.caption_bounds(bottom_index, &DejaVuSans);
+            let right_caption = frame.caption_bounds(right_index, &DejaVuSans);
+
+            let bottom_minors = if orientation.vertical() {
+                &frame.frequency_minor
+            } else {
+                &frame.time_minor
+            };
+            for minor in bottom_minors {
+                let x = frame.plot.x + minor.offset as f32;
+                assert!(
+                    x + 1.0 <= bottom_caption.x,
+                    "bottom minor at {x} collides with caption at {}",
+                    bottom_caption.x
+                );
+                assert!(x + 1.0 <= frame.plot.right());
+            }
+
+            let (right_minors, increasing_down) = if orientation.vertical() {
+                (&frame.time_minor, true)
+            } else {
+                (&frame.frequency_minor, false)
+            };
+            for minor in right_minors {
+                let y = if increasing_down {
+                    frame.plot.y + minor.offset as f32
+                } else {
+                    frame.plot.bottom() - minor.offset as f32
+                };
+                assert!(
+                    y + 1.0 <= right_caption.y,
+                    "right minor at {y} collides with caption at {}",
+                    right_caption.y
+                );
+                assert!(y + 1.0 <= frame.plot.bottom());
+            }
+        }
+    }
+}

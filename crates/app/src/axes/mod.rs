@@ -13,7 +13,9 @@
 //! name one toolkit type, the panel's [`Size`]; what it does not need is a
 //! running one. [`Labels`] and [`paint`] need both.
 
-use argand_core::axis::{self, Axis, AxisKind, LabelMeasure, LabelMetrics, LabelRun, Tick};
+use argand_core::axis::{
+    self, Axis, AxisKind, LabelMeasure, LabelMetrics, LabelRun, MinorTick, Tick,
+};
 use argand_core::frequency::{FrequencyFormat, FrequencyUnit};
 use gpui_kit::{
     App, Bounds, Font, FontId, Hsla, Pixels, Point, Size, Window, fill, point, px, size,
@@ -35,6 +37,10 @@ const LABEL_PAD: f32 = 9.0;
 const OUTER_PAD: f32 = 4.0;
 /// How far a tick's mark reaches out of the plot.
 const TICK_LEN: f32 = 6.0;
+/// How far an unlabeled minor tick reaches out of the plot.
+const MINOR_TICK_LEN: f32 = 3.0;
+/// Colour source for minor ticks.
+const MINOR_TICK_COLOR: fn(Colors) -> Hsla = |colors| colors.tick;
 /// Room between an Alt badge's edges and the ink of its digits, on every side.
 pub(crate) const BADGE_PAD: f32 = 3.0;
 /// The size the labels are drawn at.
@@ -182,8 +188,10 @@ pub struct Frame {
     /// The spectrogram's own rectangle, which is what a transform is sized to.
     pub plot: Rect,
     pub time: Vec<Tick>,
+    pub time_minor: Vec<MinorTick>,
     pub time_scheme: Option<axis::TickScheme>,
     pub frequency: Vec<Tick>,
+    pub frequency_minor: Vec<MinorTick>,
     pub frequency_scheme: Option<axis::TickScheme>,
     /// The unit the frequency labels are in, named once at the ruler end instead of
     /// on every tick.
@@ -292,10 +300,12 @@ impl Frame {
         Some(Self {
             orientation,
             plot,
-            time: time.ticks,
-            time_scheme: time.scheme,
-            frequency: frequency.ticks,
-            frequency_scheme: frequency.scheme,
+            time: time.layout.ticks,
+            time_minor: time.minor,
+            time_scheme: time.layout.scheme,
+            frequency: frequency.layout.ticks,
+            frequency_minor: frequency.minor,
+            frequency_scheme: frequency.layout.scheme,
             caption: Some(caption),
             gutter,
             time_caption: if extents.time.start.is_some() {
@@ -336,13 +346,18 @@ fn time_tick_layout(
     }
 }
 
+struct AxisTicks {
+    layout: axis::TickLayout,
+    minor: Vec<MinorTick>,
+}
+
 fn bottom_axis(
     extents: Extents,
     held: Held,
     plot: Rect,
     context_width: f32,
     measure: &dyn LabelMeasure,
-) -> axis::TickLayout {
+) -> AxisTicks {
     let (bottom_kind, bottom_min, bottom_max, bottom_held) = if extents.orientation.vertical() {
         (
             AxisKind::Frequency,
@@ -358,16 +373,17 @@ fn bottom_axis(
             held.time,
         )
     };
+    let axis = Axis {
+        length: plot.width as i64,
+        min: bottom_min,
+        max: bottom_max,
+        lead: 0,
+        trail: 0,
+    };
     let across = LabelMetrics::new(measure, LABEL_SIZE, LabelRun::Across).keep_edge_marks();
     let mut bottom_ticks = time_tick_layout(
         bottom_kind,
-        Axis {
-            length: plot.width as i64,
-            min: bottom_min,
-            max: bottom_max,
-            lead: 0,
-            trail: 0,
-        },
+        axis,
         &across,
         bottom_held,
         extents.frequency_unit,
@@ -379,7 +395,24 @@ fn bottom_axis(
             tick.label.clear();
         }
     }
-    bottom_ticks
+    let minor_limit = if context_width > 0.0 {
+        context_left
+    } else {
+        plot.width
+    };
+    let minor = bottom_ticks
+        .scheme
+        .map(|scheme| {
+            axis::minor_ticks(bottom_kind, axis, scheme)
+                .into_iter()
+                .filter(|tick| tick.offset as f32 + 1.0 <= minor_limit)
+                .collect()
+        })
+        .unwrap_or_default();
+    AxisTicks {
+        layout: bottom_ticks,
+        minor,
+    }
 }
 
 fn right_axis(
@@ -388,7 +421,7 @@ fn right_axis(
     height: f32,
     context_width: f32,
     measure: &dyn LabelMeasure,
-) -> axis::TickLayout {
+) -> AxisTicks {
     let vertical = extents.orientation.vertical();
     let ((min, max), kind, scheme) = if vertical {
         (
@@ -409,19 +442,36 @@ fn right_axis(
         LabelMetrics::new(&vertical_labels, LABEL_SIZE, LabelRun::Across).keep_edge_marks();
     let context_room = (context_width + OUTER_PAD + LABEL_PAD).ceil() as i64;
     let edge = OUTER_PAD.ceil() as i64;
-    time_tick_layout(
-        kind,
-        Axis {
-            length: height as i64,
-            min,
-            max,
-            lead: if vertical { -edge } else { -context_room },
-            trail: if vertical { -context_room } else { -edge },
-        },
-        &labels,
-        scheme,
-        extents.frequency_unit,
-    )
+    let axis = Axis {
+        length: height as i64,
+        min,
+        max,
+        lead: if vertical { -edge } else { -context_room },
+        trail: if vertical { -context_room } else { -edge },
+    };
+    let layout = time_tick_layout(kind, axis, &labels, scheme, extents.frequency_unit);
+    let minor_limit = if context_width > 0.0 {
+        height - OUTER_PAD - context_width
+    } else {
+        height
+    };
+    let minor = layout
+        .scheme
+        .map(|scheme| {
+            axis::minor_ticks(kind, axis, scheme)
+                .into_iter()
+                .filter(|tick| {
+                    let y = if vertical {
+                        tick.offset as f32
+                    } else {
+                        height - tick.offset as f32
+                    };
+                    y + 1.0 <= minor_limit
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    AxisTicks { layout, minor }
 }
 
 /// Vertical UTC has date context in its passive unit hint, never in tick ink.
@@ -838,6 +888,31 @@ pub fn paint(
                 (TICK_LEN, 1.)
             };
             line(window, x, y, width, height, colors.tick);
+        }
+    }
+
+    let minor_color = MINOR_TICK_COLOR(colors);
+    for (ticks, bottom, increasing_down) in [
+        (&frame.time_minor, !frame.orientation.vertical(), true),
+        (&frame.frequency_minor, frame.orientation.vertical(), false),
+    ] {
+        for tick in ticks {
+            let (x, y, width, height) = if bottom {
+                (
+                    plot.x + tick.offset as f32,
+                    plot.bottom(),
+                    1.,
+                    MINOR_TICK_LEN,
+                )
+            } else {
+                let y = if increasing_down {
+                    plot.y + tick.offset as f32
+                } else {
+                    plot.bottom() - tick.offset as f32
+                };
+                (plot.right(), y, MINOR_TICK_LEN, 1.)
+            };
+            line(window, x, y, width, height, minor_color);
         }
     }
 
