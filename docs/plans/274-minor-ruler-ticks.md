@@ -54,7 +54,7 @@ uses ordinary workspace-local `target/`. Fetched main and branch bases match.
 
 ## Decisions
 
-- Pending the owner's visual variant choice: insertion threshold 24 logical px,
+- Owner-confirmed on 2026-12-01 after visual variant review: insertion threshold 24 logical px,
   minimum gap 10 logical px, minor length 3 logical px, major tick colour source.
   Keep each choice in one named constant or small table.
 - Select the densest allowed divisor with `major_spacing / divisor >= gap`, only
@@ -81,7 +81,7 @@ uses ordinary workspace-local `target/`. Fetched main and branch bases match.
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| Document insertion threshold and minimum gap | Core boundary tests and architecture text | Pending | Owner final density choice pending |
+| Document insertion threshold and minimum gap | Core boundary tests and architecture text | Pending | Owner-confirmed values |
 | Thin subdivisions as major gaps shrink | Exact threshold/gap tests, production zoom/resize | Pending | Actual interactions required |
 | Shared orientation/time/frequency policy | Core API and both GUI ruler integrations | Pending | Level scales excluded |
 | Relative/absolute units, negatives, rollover, exact samples | Focused coordinate tests; hms/seconds/samples, UTC hour/midnight, baseband/RF production captures | Pending | No sample-coordinate mutation permitted |
@@ -116,7 +116,7 @@ are separate from Xvfb observations.
 
 - [x] Read contracts, verify resources and branch base, inspect baseline.
 - [x] Commit the implementation plan before product changes.
-- [ ] ⚠️ Pass ordered gate, push and open Draft PR: baseline tests fail before implementation.
+- [ ] Pass ordered gate through normal-user execution, push and open Draft PR.
 - [ ] Implement separate core minor policy and focused coordinate/spacing tests.
 - [ ] Integrate separate GUI minor vectors and exclusion geometry with local tests.
 - [ ] Update architecture contracts and Unreleased Added changelog entry.
@@ -133,31 +133,16 @@ are separate from Xvfb observations.
 - [ ] Focused minor policy/coordinate and GUI exclusion checks.
 - [ ] Running production application scenarios above, with explicit evidence limits.
 
-### Baseline gate blocker
+### Baseline sandbox diagnosis and resolution
 
-Formatting and all-target Clippy passed. The full `cargo test --locked` run
-reported failures in three saving tests, two conversion UI tests and one
-suppression UI test before it was interrupted (exit 130) after several conversion
-tests exceeded 60 seconds. At interruption the log contained 619 `ok` and six
-`FAILED` lines, not a completed suite result. No release build or push followed.
-Logs: `/tmp/argand-274/plan-clippy.log`, `/tmp/argand-274/plan-tests.log`.
-
-A focused reproduction using
-`cargo test --locked -p argand processing::saving::tests::flac_band_and_rectangle_exports_are_encoded_before_publication -- --exact --nocapture`
-failed: 0 passed, 1 failed, 633 filtered out, exit 101. At
-`crates/app/src/processing/saving_test.rs:134`, `extract_flac(...).unwrap()`
-receives `OutOfRange`. Evidence:
-`/tmp/argand-274/baseline-failure-detail.log`.
-
-Only this plan differs from main, so this is a pre-existing baseline failure,
-not introduced by minor ruler work. Its cause is not established. Under the
-assignment's stop condition implementation is paused for coordinator disposition.
-It prevents the mandatory gate and belongs in the active blocking validation
-record under CONTRIBUTING's first out-of-scope routing rule. Do not silently
-repair saving/conversion/suppression in this ruler task. Coordinator should decide
-whether to route a separate baseline repair and when this task can resume.
-Production acceptance, minor API, painting, focused ruler tests, docs and changelog
-remain unimplemented/unperformed. No PR exists.
+The initial sandboxed gate reported I/O-related failures in saving, conversion,
+suppression and replacement tests. The coordinator reproduced the exact saving
+test outside the sandbox using the same binary without recompilation: it passed.
+The coordinator also verified green main CI. These failures are sandbox artifacts,
+not product defects, and require no Issue or product repair. Run each ordered gate
+command, Xvfb, production application and capture tools through approved escalated
+normal-user execution. If escalation is denied, stop and report the exact command.
+Initial diagnostic logs remain under `/tmp/argand-274/`.
 
 ## Post-completion
 
