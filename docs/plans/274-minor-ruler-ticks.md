@@ -15,13 +15,13 @@ only and never affect samples, navigation, selection, analysis or persistence.
   next to navigation and held-scheme contracts.
 - Coordinator: the owner-facing primary agent, owner communication and final
   assessment.
-- Executor: `gpt-6.1-sol` medium, the approved default role. (History for the
-  record: on 2026-12-01 the owner first approved the coordinator's built-in session
-  agent as executor because the Codex CLI was unreachable; that agent stopped on a
-  usage limit after creating the branch and measuring the baseline, and the default
-  executor continued the task.)
+- Executor: the coordinator's built-in session agent, an owner-approved deviation
+  from the `gpt-6.1-sol` medium default decided on 2026-12-01. (For the record:
+  the initial plan, baseline and plan update were written by the default executor
+  `gpt-6.1-sol` medium before the owner reiterated the assignment; no product code
+  came from it.)
 - Reviewer: `gpt-6.2-sol` medium through `codex exec`, in a separate read-only
-  context, run by the coordinator after your work. This is an owner-approved
+  context, run by the coordinator after execution. This is an owner-approved
   deviation (default: `gpt-6.1-sol` high), decided on 2026-12-01. Consultant: none.
 - Nonstandard widgets: none. Rulers are domain canvas drawing under CONTRIBUTING
   "UI component selection"; no widget approval is needed. Add no standard control.
