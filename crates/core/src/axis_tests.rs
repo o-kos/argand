@@ -469,3 +469,130 @@ fn public_frequency_caption_uses_the_accepted_fresh_and_retained_unit() {
     assert_eq!(caption(AxisKind::Frequency, held.scheme), Some("kHz"));
     assert_eq!(caption(AxisKind::Frequency, None), None);
 }
+
+#[test]
+fn minor_ticks_respect_threshold_and_thin_with_major_spacing() {
+    // Major step 10 over span 100 -> 10 major intervals.
+    // length = 241 -> major_spacing = 24.0 (at threshold -> none).
+    let scheme = TickScheme::new(10.0, 100.0);
+    assert!(minor_ticks(AxisKind::Frequency, axis(241, 0.0, 100.0), scheme).is_empty());
+
+    // length = 251 -> major_spacing = 25.0 (> 24, 25/5=5 < 10, 25/2=12.5 >= 10 -> divisor 2).
+    let two = minor_ticks(AxisKind::Frequency, axis(251, 0.0, 100.0), scheme);
+    assert_eq!(two.len(), 10);
+    assert_eq!(two[0].value, 5.0);
+    assert_eq!(two[1].value, 15.0);
+
+    // length = 501 -> major_spacing = 50.0 (50/5=10.0 >= 10 -> divisor 5).
+    let five = minor_ticks(AxisKind::Frequency, axis(501, 0.0, 100.0), scheme);
+    assert_eq!(five.len(), 40);
+    assert_eq!(five[0].value, 2.0);
+    assert_eq!(five[3].value, 8.0);
+    assert_eq!(five[4].value, 12.0);
+}
+
+#[test]
+fn minor_ticks_use_decimal_and_clock_divisor_tables() {
+    // Decimal 2x10^k -> 4 when spacing >= 40, 2 when spacing in (24, 40).
+    let dec2 = TickScheme::new(20.0, 100.0);
+    assert_eq!(
+        minor_ticks(AxisKind::Frequency, axis(201, 0.0, 100.0), dec2)
+            .into_iter()
+            .take(3)
+            .map(|m| m.value)
+            .collect::<Vec<_>>(),
+        vec![5.0, 10.0, 15.0]
+    );
+    assert_eq!(
+        minor_ticks(AxisKind::Frequency, axis(151, 0.0, 100.0), dec2)
+            .into_iter()
+            .take(2)
+            .map(|m| m.value)
+            .collect::<Vec<_>>(),
+        vec![10.0, 30.0]
+    );
+
+    // Clock 15 s -> divisor 3 only (5 s minor steps).
+    let s15 = TickScheme::new(15.0, 60.0);
+    let m15 = minor_ticks(AxisKind::PreciseTime, axis(401, 0.0, 60.0), s15);
+    assert_eq!(
+        m15.iter().take(4).map(|m| m.value).collect::<Vec<_>>(),
+        vec![5.0, 10.0, 20.0, 25.0]
+    );
+
+    // Clock 30 s -> divisor 6 (5 s) when spacing >= 60, divisor 3 (10 s) when spacing in [30, 60).
+    let s30 = TickScheme::new(30.0, 120.0);
+    let m30_dense = minor_ticks(AxisKind::PreciseTime, axis(401, 0.0, 120.0), s30);
+    assert_eq!(m30_dense[0].value, 5.0);
+    let m30_mid = minor_ticks(AxisKind::PreciseTime, axis(161, 0.0, 120.0), s30);
+    assert_eq!(m30_mid[0].value, 10.0);
+
+    // Clock 1 h -> divisor 6 (10 min), 4 (15 min), 3 (20 min), 2 (30 min).
+    let h1 = TickScheme::new(3600.0, 7200.0);
+    assert_eq!(
+        minor_ticks(AxisKind::PreciseTime, axis(121, 0.0, 7200.0), h1)[0].value,
+        600.0
+    );
+    assert_eq!(
+        minor_ticks(AxisKind::PreciseTime, axis(81, 0.0, 7200.0), h1)[0].value,
+        900.0
+    );
+
+    // 2 days -> divisor 4 (12 h).
+    let d2 = TickScheme::new(2.0 * DAY, 4.0 * DAY);
+    assert_eq!(
+        minor_ticks(AxisKind::Time, axis(201, 0.0, 4.0 * DAY), d2)[0].value,
+        0.5 * DAY
+    );
+}
+
+#[test]
+fn minor_ticks_enforce_millisecond_time_floor_and_integer_samples() {
+    // 1 ms major step -> no sub-millisecond minors.
+    let ms1 = TickScheme::new(0.001, 0.005);
+    assert!(minor_ticks(AxisKind::PreciseTime, axis(501, 0.0, 0.005), ms1).is_empty());
+    assert!(minor_ticks(AxisKind::Seconds, axis(501, 0.0, 0.005), ms1).is_empty());
+
+    // 2 ms major step -> divisor 4 (0.5 ms) skipped, divisor 2 (1 ms) kept.
+    let ms2 = TickScheme::new(0.002, 0.010);
+    let m2 = minor_ticks(AxisKind::Seconds, axis(501, 0.0, 0.010), ms2);
+    assert_eq!(m2[0].value, 0.001);
+    assert_eq!(m2[1].value, 0.003);
+
+    // Samples: step 1 has no integer divisor; step 2 divides only by 2; step 5 divides only by 5.
+    assert!(minor_ticks(AxisKind::Samples, axis(501, 0.0, 5.0), TickScheme::new(1.0, 5.0)).is_empty());
+    let s2 = minor_ticks(AxisKind::Samples, axis(501, 0.0, 10.0), TickScheme::new(2.0, 10.0));
+    assert_eq!(s2[0].value, 1.0);
+    assert_eq!(s2[1].value, 3.0);
+    let s5 = minor_ticks(AxisKind::Samples, axis(201, 0.0, 25.0), TickScheme::new(5.0, 25.0));
+    // major_spacing = 40 -> 40/5 = 8 < 10, divisor 2 gives non-integer 2.5 -> skipped -> none.
+    assert!(s5.is_empty());
+}
+
+#[test]
+fn minor_ticks_suppress_negative_and_zero_major_multiples_and_hold_density_during_pan() {
+    let scheme = TickScheme::new(100.0, 500.0);
+    let neg = minor_ticks(AxisKind::Frequency, axis(501, -250.0, 250.0), scheme);
+    for m in &neg {
+        assert_ne!((m.value / 100.0).round() * 100.0, m.value, "major duplicate at {}", m.value);
+    }
+    assert!(neg.iter().any(|m| (m.value + 220.0).abs() < 1e-9));
+    assert!(neg.iter().any(|m| (m.value + 20.0).abs() < 1e-9));
+    assert!(neg.iter().any(|m| (m.value - 20.0).abs() < 1e-9));
+
+    // Held scheme during pan keeps identical minor step.
+    let panned = minor_ticks(AxisKind::Frequency, axis(501, -213.0, 287.0), scheme);
+    let gaps: Vec<f64> = panned.windows(2).map(|w| w[1].value - w[0].value).collect();
+    assert!(gaps.iter().all(|&g| (g - 20.0).abs() < 1e-9 || (g - 40.0).abs() < 1e-9));
+}
+
+#[test]
+fn minor_ticks_handle_utc_rollover_without_major_duplicates() {
+    let start = crate::RecordingTime::parse("2026-11-30T23:00:00Z").unwrap();
+    let scheme = TickScheme::new(3600.0, 7200.0);
+    let marks = minor_ticks(AxisKind::UtcTime(start), axis(401, 82_800.0, 90_000.0), scheme);
+    assert!(!marks.is_empty());
+    for m in &marks {
+        assert_ne!(m.value % 3600.0, 0.0);
+    }
+}

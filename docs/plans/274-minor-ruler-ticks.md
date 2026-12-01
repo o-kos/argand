@@ -116,8 +116,8 @@ are separate from Xvfb observations.
 
 - [x] Read contracts, verify resources and branch base, inspect baseline.
 - [x] Commit the implementation plan before product changes.
-- [ ] Pass ordered gate through normal-user execution, push and open Draft PR.
-- [ ] Implement separate core minor policy and focused coordinate/spacing tests.
+- [x] Pass ordered gate through normal-user execution, push and open Draft PR.
+- [x] Implement separate core minor policy and focused coordinate/spacing tests.
 - [ ] Integrate separate GUI minor vectors and exclusion geometry with local tests.
 - [ ] Update architecture contracts and Unreleased Added changelog entry.
 - [ ] Complete ordered gate and production UI acceptance evidence.
