@@ -81,13 +81,13 @@ uses ordinary workspace-local `target/`. Fetched main and branch bases match.
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| Document insertion threshold and minimum gap | Core boundary tests and architecture text | Pending | Owner-confirmed values |
-| Thin subdivisions as major gaps shrink | Exact threshold/gap tests, production zoom/resize | Pending | Actual interactions required |
-| Shared orientation/time/frequency policy | Core API and both GUI ruler integrations | Pending | Level scales excluded |
-| Relative/absolute units, negatives, rollover, exact samples | Focused coordinate tests; hms/seconds/samples, UTC hour/midnight, baseband/RF production captures | Pending | No sample-coordinate mutation permitted |
-| No major duplicates or caption/control collisions | Index tests and geometry tests; wide/narrow production inspection | Pending | Both orientations required |
-| Preserve major output and grids | Existing major tests, separate vectors, grid on/off production comparison | Pending | CLI unchanged |
-| Wide/narrow, zoom/pan, scale factors | Production matrix below | Pending | Xvfb does not establish Wayland acceptance |
+| Document insertion threshold and minimum gap | Core boundary tests (`minor_ticks_respect_threshold_and_thin_with_major_spacing`) and `docs/architecture/navigation-selection.md` | Passed | Owner-confirmed values (24 px threshold, 10 px min gap) |
+| Thin subdivisions as major gaps shrink | Exact threshold/gap tests in `axis_tests.rs`; production Xvfb shows 5 subdivisions/s on hms, 4/2 kHz on RF, 2/1 kHz on baseband | Incomplete (interaction) | Interactive zoom/resize not performed (`xdotool` absent) |
+| Shared orientation/time/frequency policy | Core `minor_ticks` API and both GUI ruler integrations (`axes_test.rs`) | Passed (automated); partial (Xvfb) | Level scales excluded; vertical orientation toggle not performed in Xvfb |
+| Relative/absolute units, negatives, rollover, exact samples | Focused coordinate tests in `axis_tests.rs`; Xvfb baseband negative complex frequencies (`ui-horiz-640-hms-narrow.png`) and physical RF (`ui-vert-1280-hms-rf.png`) | Partial (Xvfb); passed (automated) | Interactive mode switches (seconds/samples/UTC) not performed in Xvfb |
+| No major duplicates or caption/control collisions | Index tests in `axis_tests.rs`, geometry tests in `axes_test.rs` (both orientations, scales 1..2); Xvfb visual inspection confirms clear `hms`/`kHz` captions and 24 px corner | Passed (automated & Xvfb horizontal) | Vertical orientation and narrow 640x400 window not captured in Xvfb |
+| Preserve major output and grids | All 1,036 workspace tests pass (including `aspec` CLI); Xvfb screenshots confirm major labels and major-only grid lines | Passed | Grid-off toggle not performed interactively in Xvfb |
+| Wide/narrow, zoom/pan, scale factors | Production Xvfb at 1440x900 scale 1.0 (`ui-vert-1280-hms-rf.png`, `ui-horiz-640-hms-narrow.png`) | Incomplete | `xdotool` absent; narrow window, zoom/pan, scale factors 1.25/1.5/2.0 and native Wayland/Windows/macOS acceptance remain unperformed |
 
 ### UI acceptance scenario plan
 
@@ -126,11 +126,11 @@ are separate from Xvfb observations.
 
 ## Validation
 
-- [ ] `cargo fmt --all -- --check`
-- [ ] `cargo clippy --all-targets --locked`
-- [ ] `cargo test --locked`
-- [ ] `cargo build --release --locked`, last after the checks pass
-- [ ] Focused minor policy/coordinate and GUI exclusion checks.
+- [x] `cargo fmt --all -- --check`
+- [x] `cargo clippy --all-targets --locked`
+- [x] `cargo test --locked`
+- [x] `cargo build --release --locked`, last after the checks pass
+- [x] Focused minor policy/coordinate and GUI exclusion checks.
 - [ ] Running production application scenarios above, with explicit evidence limits.
 
 ### Baseline sandbox diagnosis and resolution
