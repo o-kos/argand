@@ -399,7 +399,13 @@ fn minor_divisors(kind: AxisKind, step: f64) -> &'static [u32] {
 }
 
 fn select_minor_divisor(kind: AxisKind, scheme: TickScheme, axis_length: i64) -> Option<u32> {
-    let major_spacing = (scheme.step / scheme.span) * (axis_length - 1) as f64;
+    let last_px = (axis_length - 1) as f64;
+    let product = scheme.step * last_px;
+    let major_spacing = if product.is_finite() {
+        product / scheme.span
+    } else {
+        (scheme.step / scheme.span) * last_px
+    };
     if !major_spacing.is_finite() || major_spacing <= MINOR_TICK_THRESHOLD_PX {
         return None;
     }
@@ -435,10 +441,13 @@ fn select_minor_divisor(kind: AxisKind, scheme: TickScheme, axis_length: i64) ->
 /// `axis.length`, keeping a nominal minor spacing of at least
 /// [`MINOR_TICK_MIN_GAP_PX`] logical pixels (rounded pixel offsets may come one
 /// pixel closer). Using `scheme.span` keeps minor density constant while a
-/// scheme is held during panning. Marks are never emitted at major multiples,
-/// and like [`tick_layout_in`], a mark may lie outside `[axis.min, axis.max]`
-/// by up to one pixel. For [`AxisKind::Samples`], any exact integer index that
-/// cannot be represented without loss in `f64` is skipped.
+/// scheme is held during panning. Marks are never emitted at a multiple of the
+/// major step; at magnitudes where `f64` spacing exceeds the minor step,
+/// distinct indices can round to one offset, and the ruler painting drops any
+/// minor mark that coincides with a placed major mark. Like [`tick_layout_in`],
+/// a mark may lie outside `[axis.min, axis.max]` by up to one pixel. For
+/// [`AxisKind::Samples`], any exact integer index that cannot be represented
+/// without loss in `f64` is skipped.
 pub fn minor_ticks(kind: AxisKind, axis: Axis, scheme: TickScheme) -> Vec<MinorTick> {
     let span = axis.max - axis.min;
     if axis.length < 2
@@ -488,6 +497,7 @@ pub fn minor_ticks(kind: AxisKind, axis: Axis, scheme: TickScheme) -> Vec<MinorT
 
     let (first, last) = (low as i64, high as i64);
     let last_px = (axis.length - 1) as f64;
+    let scale = last_px / span;
     let pixel = span / last_px;
     let mut marks = Vec::new();
     for k in first..=last {
@@ -516,7 +526,11 @@ pub fn minor_ticks(kind: AxisKind, axis: Axis, scheme: TickScheme) -> Vec<MinorT
         if !value.is_finite() || escape(value, axis) > pixel {
             continue;
         }
-        let pos = (delta / span) * last_px;
+        let pos = if scale.is_finite() {
+            delta * scale
+        } else {
+            (delta / span) * last_px
+        };
         if !pos.is_finite() {
             continue;
         }

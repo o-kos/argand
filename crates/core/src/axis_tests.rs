@@ -576,7 +576,7 @@ fn minor_ticks_suppress_negative_and_zero_major_multiples_and_hold_density_durin
     let initial = tick_layout_in(AxisKind::Frequency, initial_axis, &across(&text), None, None);
     let scheme = initial.scheme.unwrap();
     let neg = minor_ticks(AxisKind::Frequency, initial_axis, scheme);
-    assert!(!neg.is_empty());
+    assert!(neg.len() >= 2);
     for m in &neg {
         assert_ne!(
             (m.value / scheme.step).round() * scheme.step,
@@ -598,7 +598,7 @@ fn minor_ticks_suppress_negative_and_zero_major_multiples_and_hold_density_durin
     let held_scheme = held.scheme.unwrap();
     assert_eq!(held_scheme, scheme);
     let panned = minor_ticks(AxisKind::Frequency, panned_axis, held_scheme);
-    assert!(!panned.is_empty());
+    assert!(panned.len() >= 2);
     let expected_step = neg[1].value - neg[0].value;
     assert!(expected_step > 0.0);
     for pair in panned.windows(2) {
@@ -632,10 +632,29 @@ fn minor_ticks_skip_lossy_high_sample_indices_and_never_coincide_with_majors() {
     let max = min + 64.0;
     let scheme = TickScheme::new(10.0, 64.0);
     let marks = minor_ticks(AxisKind::Samples, axis(257, min, max), scheme);
-    // Exact minor indices at 2^55 + 5, 15, 25, ... are odd and cannot be represented
+    // Exact minor indices at 2^55 + 7, +17, +27, ... are odd and cannot be represented
     // without loss in f64 (ULP at 2^55 is 8), so they must be skipped rather than
     // rounding onto neighbouring majors.
     assert!(marks.is_empty(), "lossy sample minors must be skipped: {marks:?}");
+}
+
+#[test]
+fn minor_ticks_preserve_exact_boundary_order_and_major_scale_rounding() {
+    // Exact 24.0 px major spacing -> no minor marks.
+    let at_24 = TickScheme::new(1.0, 11.375);
+    assert!(minor_ticks(AxisKind::Frequency, axis(274, 0.0, 11.375), at_24).is_empty());
+
+    // Exact 60.0 px major spacing on 30 s clock step -> divisor 6 (5 s minor step).
+    let at_60 = TickScheme::new(30.0, 100.5);
+    let marks_60 = minor_ticks(AxisKind::PreciseTime, axis(202, 0.0, 100.5), at_60);
+    assert!(marks_60.len() >= 2);
+    assert_eq!(marks_60[0].value, 5.0);
+
+    // Ordinary scale matches major `place` rounding (0.005 lands at offset 13, not 12).
+    let ordinary = TickScheme::new(0.01, 0.1);
+    let marks_ord = minor_ticks(AxisKind::Frequency, axis(251, 0.0, 0.1), ordinary);
+    assert_eq!(marks_ord[0].value, 0.005);
+    assert_eq!(marks_ord[0].offset, 13);
 }
 
 #[test]
@@ -670,9 +689,10 @@ fn minor_ticks_reject_invalid_inputs_and_document_held_step_rounding() {
     assert!(minor_ticks(AxisKind::Samples, axis(501, -1.0, 100.0), valid).is_empty());
     assert!(minor_ticks(AxisKind::Samples, axis(501, 0.0, 100.0), TickScheme::new(2.5, 100.0)).is_empty());
 
-    // Arbitrary held step near 1.0 rounds to mantissa 1 -> divisor 5 when spacing allows.
+    // Arbitrary held step near 1.0 rounds to mantissa 1 -> divisor 5 (0.208 minor step).
     let held = minor_ticks(AxisKind::Frequency, axis(501, 0.0, 5.2), TickScheme::new(1.04, 5.2));
     assert!(!held.is_empty());
+    assert!((held[0].value - 0.208).abs() < 1e-12, "got {}", held[0].value);
     // Time step just within 1e-9 of 1 ms passes the floor tolerance.
     let near_ms = minor_ticks(
         AxisKind::Seconds,

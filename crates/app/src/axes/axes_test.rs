@@ -862,3 +862,29 @@ fn minor_ticks_stay_clear_of_captions_corner_and_major_marks_in_both_orientation
         }
     }
 }
+
+#[test]
+fn drop_major_collisions_removes_coinciding_minor_offsets_at_high_magnitude() {
+    let min = 2_f64.powi(47);
+    let max = min + 0.5;
+    let axis = Axis {
+        length: 501,
+        min,
+        max,
+        lead: 0,
+        trail: 0,
+    };
+    let scheme = axis::TickScheme::new(0.1, 0.5);
+    let labels = LabelMetrics::new(&DejaVuSans, LABEL_SIZE, LabelRun::Across).keep_edge_marks();
+    let majors = axis::tick_layout_in(AxisKind::Frequency, axis, &labels, Some(scheme), None).ticks;
+    let minors = axis::minor_ticks(AxisKind::Frequency, axis, scheme);
+    // Reviewer's case: both a major and a minor round to offset 94 at 2^47.
+    assert!(majors.iter().any(|t| t.offset == 94));
+    assert!(minors.iter().any(|m| m.offset == 94));
+
+    let deduplicated = drop_major_collisions(minors, &majors);
+    assert!(deduplicated.iter().all(|m| m.offset != 94));
+    for minor in &deduplicated {
+        assert!(majors.iter().all(|t| t.offset != minor.offset));
+    }
+}

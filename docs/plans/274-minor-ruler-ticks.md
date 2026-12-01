@@ -58,7 +58,7 @@ uses ordinary workspace-local `target/`. Fetched main and branch bases match.
   minimum gap 10 logical px, minor length 3 logical px, major tick colour source.
   Keep each choice in one named constant or small table.
 - Select the densest allowed divisor with `major_spacing / divisor >= gap`, only
-  above the threshold. Derive spacing from major step, visible span and axis length.
+  above the threshold. Derive nominal spacing from major step, `scheme.span` and axis length.
 - Decimal divisors: 1/5 mantissas use 5,2; 2 uses 4,2. Clock divisors follow the
   assignment's human-friendly table. Skip sub-millisecond time or fractional samples.
 - Compute toolkit-neutral minor marks separately from major layout. Use integer

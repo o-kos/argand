@@ -13,7 +13,7 @@ promise applies to.
 
 ### Added
 
-- Add unlabeled intermediate minor ticks on GUI time and frequency rulers when neighboring major marks exceed 24 logical pixels, using human-friendly decimal and clock subdivisions with a nominal minor spacing of at least 10 logical pixels (rounded pixel positions may come one pixel closer; density is held from the major scheme's span during panning) while preserving major labels, grid lines and sample coordinates (#274).
+- Add short unlabeled minor ticks on GUI time and frequency rulers when major marks are far apart, keeping grid lines on the major ticks (#274).
 
 ## [0.3.0] - 2026-11-30
 

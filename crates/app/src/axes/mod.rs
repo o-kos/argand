@@ -351,6 +351,18 @@ struct AxisTicks {
     minor: Vec<MinorTick>,
 }
 
+/// Drop minor marks whose rounded offset coincides with a placed major mark.
+fn drop_major_collisions(minors: Vec<MinorTick>, majors: &[Tick]) -> Vec<MinorTick> {
+    minors
+        .into_iter()
+        .filter(|minor| {
+            majors
+                .binary_search_by_key(&minor.offset, |tick| tick.offset)
+                .is_err()
+        })
+        .collect()
+}
+
 fn bottom_axis(
     extents: Extents,
     held: Held,
@@ -403,10 +415,11 @@ fn bottom_axis(
     let minor = bottom_ticks
         .scheme
         .map(|scheme| {
-            axis::minor_ticks(bottom_kind, axis, scheme)
+            let filtered = axis::minor_ticks(bottom_kind, axis, scheme)
                 .into_iter()
                 .filter(|tick| tick.offset as f32 + 1.0 <= minor_limit)
-                .collect()
+                .collect();
+            drop_major_collisions(filtered, &bottom_ticks.ticks)
         })
         .unwrap_or_default();
     AxisTicks {
@@ -458,7 +471,7 @@ fn right_axis(
     let minor = layout
         .scheme
         .map(|scheme| {
-            axis::minor_ticks(kind, axis, scheme)
+            let filtered = axis::minor_ticks(kind, axis, scheme)
                 .into_iter()
                 .filter(|tick| {
                     let y = if vertical {
@@ -468,7 +481,8 @@ fn right_axis(
                     };
                     y + 1.0 <= minor_limit
                 })
-                .collect()
+                .collect();
+            drop_major_collisions(filtered, &layout.ticks)
         })
         .unwrap_or_default();
     AxisTicks { layout, minor }
