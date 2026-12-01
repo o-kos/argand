@@ -115,7 +115,8 @@ are separate from Xvfb observations.
 ## Implementation steps
 
 - [x] Read contracts, verify resources and branch base, inspect baseline.
-- [ ] Commit plan, pass ordered gate, push and open Draft PR.
+- [x] Commit the implementation plan before product changes.
+- [ ] ⚠️ Pass ordered gate, push and open Draft PR: baseline tests fail before implementation.
 - [ ] Implement separate core minor policy and focused coordinate/spacing tests.
 - [ ] Integrate separate GUI minor vectors and exclusion geometry with local tests.
 - [ ] Update architecture contracts and Unreleased Added changelog entry.
@@ -131,6 +132,32 @@ are separate from Xvfb observations.
 - [ ] `cargo build --release --locked`, last after the checks pass
 - [ ] Focused minor policy/coordinate and GUI exclusion checks.
 - [ ] Running production application scenarios above, with explicit evidence limits.
+
+### Baseline gate blocker
+
+Formatting and all-target Clippy passed. The full `cargo test --locked` run
+reported failures in three saving tests, two conversion UI tests and one
+suppression UI test before it was interrupted (exit 130) after several conversion
+tests exceeded 60 seconds. At interruption the log contained 619 `ok` and six
+`FAILED` lines, not a completed suite result. No release build or push followed.
+Logs: `/tmp/argand-274/plan-clippy.log`, `/tmp/argand-274/plan-tests.log`.
+
+A focused reproduction using
+`cargo test --locked -p argand processing::saving::tests::flac_band_and_rectangle_exports_are_encoded_before_publication -- --exact --nocapture`
+failed: 0 passed, 1 failed, 633 filtered out, exit 101. At
+`crates/app/src/processing/saving_test.rs:134`, `extract_flac(...).unwrap()`
+receives `OutOfRange`. Evidence:
+`/tmp/argand-274/baseline-failure-detail.log`.
+
+Only this plan differs from main, so this is a pre-existing baseline failure,
+not introduced by minor ruler work. Its cause is not established. Under the
+assignment's stop condition implementation is paused for coordinator disposition.
+It prevents the mandatory gate and belongs in the active blocking validation
+record under CONTRIBUTING's first out-of-scope routing rule. Do not silently
+repair saving/conversion/suppression in this ruler task. Coordinator should decide
+whether to route a separate baseline repair and when this task can resume.
+Production acceptance, minor API, painting, focused ruler tests, docs and changelog
+remain unimplemented/unperformed. No PR exists.
 
 ## Post-completion
 
