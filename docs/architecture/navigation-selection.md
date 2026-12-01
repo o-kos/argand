@@ -374,8 +374,7 @@ hands it back to the plot. A typed selection is an ordinary selection, never an 
 
 GUI time labels request `LabelMetrics::keep_edge_marks`: spacing is selected using
 readable labels as before, then edge-clipped labels become empty strings while
-their valid marks remain. Default CLI layout is unchanged. Both GUI ruler ticks
-extend six logical pixels. Both ruler bands share a measured cross-axis thickness
+their valid marks remain. Default CLI layout is unchanged. Both GUI ruler ticks extend six logical pixels. When neighboring major marks are more than 24 logical pixels apart on screen (`argand_core::axis::MINOR_TICK_THRESHOLD_PX`), `argand_core::axis::minor_ticks` inserts unlabeled intermediate ticks using the densest allowed decimal or clock divisor whose minor spacing is at least 10 logical pixels (`argand_core::axis::MINOR_TICK_MIN_GAP_PX`). Subdivisions skip sub-millisecond time intervals and non-integer sample steps, suppress every major multiple by index, and stay constant while a `TickScheme` is held during panning. Minor ticks paint at three logical pixels in the major tick colour without labels or plot grid lines, and exclude the caption intervals and the 24px reference-corner cell in both orientations. Major ticks, `TickScheme.step`, grid lines, and CLI `aspec` output remain unchanged. Both ruler bands share a measured cross-axis thickness
 and center their ink in that band. Bottom-ruler numeric labels center their actual
 shaped advance on the one-pixel tick center. Conservative centered collision
 bounds suppress edge/caption collisions without moving the tick. The band reserves the label line height and the

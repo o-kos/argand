@@ -119,7 +119,7 @@ are separate from Xvfb observations.
 - [x] Pass ordered gate through normal-user execution, push and open Draft PR.
 - [x] Implement separate core minor policy and focused coordinate/spacing tests.
 - [x] Integrate separate GUI minor vectors and exclusion geometry with local tests.
-- [ ] Update architecture contracts and Unreleased Added changelog entry.
+- [x] Update architecture contracts and Unreleased Added changelog entry.
 - [ ] Complete ordered gate and production UI acceptance evidence.
 - [ ] Incorporate owner's final visual constants and coordinator review findings.
 - [ ] Move this plan to `docs/plans/completed/` before final review.
