@@ -400,7 +400,7 @@ fn minor_divisors(kind: AxisKind, step: f64) -> &'static [u32] {
 
 fn select_minor_divisor(kind: AxisKind, scheme: TickScheme, axis_length: i64) -> Option<u32> {
     let major_spacing = scheme.step * (axis_length - 1) as f64 / scheme.span;
-    if !(major_spacing > MINOR_TICK_THRESHOLD_PX) {
+    if !major_spacing.is_finite() || major_spacing <= MINOR_TICK_THRESHOLD_PX {
         return None;
     }
     let is_time = matches!(
