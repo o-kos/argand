@@ -571,28 +571,113 @@ fn minor_ticks_enforce_millisecond_time_floor_and_integer_samples() {
 
 #[test]
 fn minor_ticks_suppress_negative_and_zero_major_multiples_and_hold_density_during_pan() {
-    let scheme = TickScheme::new(100.0, 500.0);
-    let neg = minor_ticks(AxisKind::Frequency, axis(501, -250.0, 250.0), scheme);
+    let text = DejaVuSans;
+    let initial_axis = axis(501, -250.0, 250.0);
+    let initial = tick_layout_in(AxisKind::Frequency, initial_axis, &across(&text), None, None);
+    let scheme = initial.scheme.unwrap();
+    let neg = minor_ticks(AxisKind::Frequency, initial_axis, scheme);
+    assert!(!neg.is_empty());
     for m in &neg {
-        assert_ne!((m.value / 100.0).round() * 100.0, m.value, "major duplicate at {}", m.value);
+        assert_ne!(
+            (m.value / scheme.step).round() * scheme.step,
+            m.value,
+            "major duplicate at {}",
+            m.value
+        );
     }
-    assert!(neg.iter().any(|m| (m.value + 220.0).abs() < 1e-9));
-    assert!(neg.iter().any(|m| (m.value + 20.0).abs() < 1e-9));
-    assert!(neg.iter().any(|m| (m.value - 20.0).abs() < 1e-9));
 
-    // Held scheme during pan keeps identical minor step.
-    let panned = minor_ticks(AxisKind::Frequency, axis(501, -213.0, 287.0), scheme);
-    let gaps: Vec<f64> = panned.windows(2).map(|w| w[1].value - w[0].value).collect();
-    assert!(gaps.iter().all(|&g| (g - 20.0).abs() < 1e-9 || (g - 40.0).abs() < 1e-9));
+    // Held scheme through tick_layout_in during pan keeps identical minor step.
+    let panned_axis = axis(501, -213.0, 287.0);
+    let held = tick_layout_in(
+        AxisKind::Frequency,
+        panned_axis,
+        &across(&text),
+        Some(scheme),
+        scheme.frequency_unit(),
+    );
+    let held_scheme = held.scheme.unwrap();
+    assert_eq!(held_scheme, scheme);
+    let panned = minor_ticks(AxisKind::Frequency, panned_axis, held_scheme);
+    assert!(!panned.is_empty());
+    let expected_step = neg[1].value - neg[0].value;
+    assert!(expected_step > 0.0);
+    for pair in panned.windows(2) {
+        let gap = pair[1].value - pair[0].value;
+        assert!(
+            (gap - expected_step).abs() < 1e-9 || (gap - 2.0 * expected_step).abs() < 1e-9,
+            "unexpected minor gap {gap} vs {expected_step}"
+        );
+    }
 }
 
 #[test]
 fn minor_ticks_handle_utc_rollover_without_major_duplicates() {
     let start = crate::RecordingTime::parse("2026-11-30T23:00:00Z").unwrap();
+    // 23:00:00Z to 01:00:00Z next day: midnight is at 3600.0 s (a major multiple).
     let scheme = TickScheme::new(3600.0, 7200.0);
-    let marks = minor_ticks(AxisKind::UtcTime(start), axis(401, 82_800.0, 90_000.0), scheme);
+    let marks = minor_ticks(AxisKind::UtcTime(start), axis(401, 0.0, 7200.0), scheme);
     assert!(!marks.is_empty());
+    let values: Vec<f64> = marks.iter().map(|m| m.value).collect();
+    assert!(values.contains(&3000.0), "expected 23:50:00 before midnight");
+    assert!(values.contains(&4200.0), "expected 00:10:00 after midnight");
+    assert!(values.contains(&6600.0), "expected 00:50:00 on following day");
     for m in &marks {
         assert_ne!(m.value % 3600.0, 0.0);
     }
+}
+
+#[test]
+fn minor_ticks_skip_lossy_high_sample_indices_and_never_coincide_with_majors() {
+    let min = 2_f64.powi(55);
+    let max = min + 64.0;
+    let scheme = TickScheme::new(10.0, 64.0);
+    let marks = minor_ticks(AxisKind::Samples, axis(257, min, max), scheme);
+    // Exact minor indices at 2^55 + 5, 15, 25, ... are odd and cannot be represented
+    // without loss in f64 (ULP at 2^55 is 8), so they must be skipped rather than
+    // rounding onto neighbouring majors.
+    assert!(marks.is_empty(), "lossy sample minors must be skipped: {marks:?}");
+}
+
+#[test]
+fn minor_ticks_stay_finite_and_unclumped_at_extreme_scales() {
+    for scale in [1e-307_f64, 1e307_f64] {
+        let scheme = TickScheme::new(scale, scale);
+        let marks = minor_ticks(AxisKind::Frequency, axis(101, 0.0, scale), scheme);
+        assert_eq!(marks.len(), 4, "scale {scale:e}: {marks:?}");
+        let offsets: Vec<i64> = marks.iter().map(|m| m.offset).collect();
+        assert_eq!(offsets, vec![20, 40, 60, 80], "scale {scale:e}");
+    }
+}
+
+#[test]
+fn minor_ticks_nominal_gap_allows_one_pixel_rounding_difference() {
+    // Reviewer's example: nominal minor spacing is 10.0 px (divisor 5),
+    // while rounded positions 159.5 -> 160 and 169.49999999999997 -> 169 are 9 px apart.
+    let scheme = TickScheme::new(0.1, 0.5);
+    let marks = minor_ticks(AxisKind::Frequency, axis(251, -0.099, 0.401), scheme);
+    let offsets: Vec<i64> = marks.iter().map(|m| m.offset).collect();
+    assert!(offsets.contains(&160), "{offsets:?}");
+    assert!(offsets.contains(&169), "{offsets:?}");
+}
+
+#[test]
+fn minor_ticks_reject_invalid_inputs_and_document_held_step_rounding() {
+    let valid = TickScheme::new(10.0, 100.0);
+    assert!(minor_ticks(AxisKind::Frequency, axis(1, 0.0, 100.0), valid).is_empty());
+    assert!(minor_ticks(AxisKind::Frequency, axis(501, f64::NAN, 100.0), valid).is_empty());
+    assert!(minor_ticks(AxisKind::Frequency, axis(501, 100.0, 100.0), valid).is_empty());
+    assert!(minor_ticks(AxisKind::Frequency, axis(501, 100.0, 0.0), valid).is_empty());
+    assert!(minor_ticks(AxisKind::Samples, axis(501, -1.0, 100.0), valid).is_empty());
+    assert!(minor_ticks(AxisKind::Samples, axis(501, 0.0, 100.0), TickScheme::new(2.5, 100.0)).is_empty());
+
+    // Arbitrary held step near 1.0 rounds to mantissa 1 -> divisor 5 when spacing allows.
+    let held = minor_ticks(AxisKind::Frequency, axis(501, 0.0, 5.2), TickScheme::new(1.04, 5.2));
+    assert!(!held.is_empty());
+    // Time step just within 1e-9 of 1 ms passes the floor tolerance.
+    let near_ms = minor_ticks(
+        AxisKind::Seconds,
+        axis(501, 0.0, 0.01),
+        TickScheme::new(0.002 * (1.0 - 5e-10), 0.01),
+    );
+    assert!(!near_ms.is_empty());
 }
