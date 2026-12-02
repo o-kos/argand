@@ -65,7 +65,8 @@ uses ordinary workspace-local `target/`. Fetched main and branch bases match.
   multiplication for sample coordinates, bounded counts and the major one-pixel
   escape rule. Suppress every major multiple by index, including negative ranges.
 - Paint only ruler strokes, with no label or plot grid. Exclude caption rectangles
-  and the existing 24 px reference-corner cell using current frame geometry.
+  and the reference-corner cell (the intersection of the two measured ruler bands)
+  using current frame geometry.
 - Hold density with the major scheme during pan, release it with ordinary major
   remeasurement. Do not alter any major API output or held-scheme consumer.
 

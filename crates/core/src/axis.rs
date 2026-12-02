@@ -60,12 +60,25 @@ pub struct MinorTick {
     pub offset: i64,
 }
 
-/// Minimum on-screen spacing between neighbouring major marks (in logical pixels)
-/// before minor ticks are inserted.
+/// Minimum nominal on-screen spacing between neighbouring major marks (in
+/// logical pixels, derived from `scheme.span` and axis length) before minor
+/// ticks are inserted.
+///
+/// The threshold check applies a `1e-9` relative comparison slack so a spacing
+/// that is mathematically exactly on the threshold stays excluded. Multiples of
+/// the major step are excluded by index here; coinciding rounded offsets are
+/// removed by GUI ruler painting.
 pub const MINOR_TICK_THRESHOLD_PX: f64 = 24.0;
 
-/// Minimum on-screen spacing between neighbouring minor ticks (in logical pixels).
+/// Minimum nominal on-screen spacing between neighbouring minor ticks (in
+/// logical pixels, derived from `scheme.span` and axis length).
+///
+/// The qualification check applies a `1e-9` relative comparison slack so a
+/// spacing that is mathematically exactly on the minimum gap is accepted.
 pub const MINOR_TICK_MIN_GAP_PX: f64 = 10.0;
+
+/// Relative tolerance for minor-tick spacing and floor comparisons.
+const MINOR_SPACING_SLACK: f64 = 1e-9;
 
 /// One axis to lay out.
 ///
@@ -406,7 +419,9 @@ fn select_minor_divisor(kind: AxisKind, scheme: TickScheme, axis_length: i64) ->
     } else {
         (scheme.step / scheme.span) * last_px
     };
-    if !major_spacing.is_finite() || major_spacing <= MINOR_TICK_THRESHOLD_PX {
+    if !major_spacing.is_finite()
+        || major_spacing <= MINOR_TICK_THRESHOLD_PX * (1.0 + MINOR_SPACING_SLACK)
+    {
         return None;
     }
     let is_time = matches!(
@@ -422,7 +437,7 @@ fn select_minor_divisor(kind: AxisKind, scheme: TickScheme, axis_length: i64) ->
             if !minor_step.is_finite() || minor_step <= 0.0 {
                 return false;
             }
-            if is_time && minor_step < 0.001 * (1.0 - 1e-9) {
+            if is_time && minor_step < 0.001 * (1.0 - MINOR_SPACING_SLACK) {
                 return false;
             }
             if let Some(step_int) = sample_step
@@ -430,7 +445,8 @@ fn select_minor_divisor(kind: AxisKind, scheme: TickScheme, axis_length: i64) ->
             {
                 return false;
             }
-            major_spacing / f64::from(divisor) >= MINOR_TICK_MIN_GAP_PX
+            major_spacing / f64::from(divisor)
+                >= MINOR_TICK_MIN_GAP_PX * (1.0 - MINOR_SPACING_SLACK)
         })
 }
 

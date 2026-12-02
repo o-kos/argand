@@ -483,7 +483,7 @@ fn minor_ticks_respect_threshold_and_thin_with_major_spacing() {
     assert_eq!(two[0].value, 5.0);
     assert_eq!(two[1].value, 15.0);
 
-    // length = 501 -> major_spacing = 50.0 (50/5=10.0 >= 10 -> divisor 5).
+    // length = 501 -> major_spacing = 50.0, exact 10.0 px minor gap must be accepted (divisor 5).
     let five = minor_ticks(AxisKind::Frequency, axis(501, 0.0, 100.0), scheme);
     assert_eq!(five.len(), 40);
     assert_eq!(five[0].value, 2.0);
@@ -640,9 +640,16 @@ fn minor_ticks_skip_lossy_high_sample_indices_and_never_coincide_with_majors() {
 
 #[test]
 fn minor_ticks_preserve_exact_boundary_order_and_major_scale_rounding() {
-    // Exact 24.0 px major spacing -> no minor marks.
+    // Exact 24.0 px major spacing -> no minor marks (both rational representations).
     let at_24 = TickScheme::new(1.0, 11.375);
     assert!(minor_ticks(AxisKind::Frequency, axis(274, 0.0, 11.375), at_24).is_empty());
+    let at_24_eighth = TickScheme::new(0.1, 0.8);
+    assert!(minor_ticks(AxisKind::Frequency, axis(193, 0.0, 0.8), at_24_eighth).is_empty());
+
+    // Just above 24.0 px (24.375 px) -> divisor 2 yields 8 marks.
+    let above_24 = minor_ticks(AxisKind::Frequency, axis(196, 0.0, 0.8), at_24_eighth);
+    assert_eq!(above_24.len(), 8);
+    assert!((above_24[0].value - 0.05).abs() < 1e-12);
 
     // Exact 60.0 px major spacing on 30 s clock step -> divisor 6 (5 s minor step).
     let at_60 = TickScheme::new(30.0, 100.5);
