@@ -65,9 +65,13 @@ uses ordinary workspace-local `target/`. Fetched main and branch bases match.
 - Compute toolkit-neutral minor marks separately from major layout. Use integer
   multiplication for sample coordinates, bounded counts and the major one-pixel
   escape rule. Suppress every major multiple by index, including negative ranges.
-- Paint only ruler strokes, with no label or plot grid. Exclude caption rectangles
-  and the reference-corner cell (the intersection of the two measured ruler bands)
-  using current frame geometry.
+- Paint only ruler strokes, with no label or plot grid. Owner decision of 2026-12-02
+  after testing in the running application: minor ticks run the full ruler length up to
+  the last mark inside the visible range with no along-axis exclusion before captions,
+  because 3 px ticks from the baseline cannot reach the caption line box or the
+  reference-corner cell (the intersection of the two measured ruler bands).
+  (Earlier drafts excluded minor ticks along-axis before captions, which caused visible
+  gaps before `UTC` and `kHz` captions on both rulers.)
 - Hold density with the major scheme during pan, release it with ordinary major
   remeasurement. Do not alter any major API output or held-scheme consumer.
 
@@ -104,8 +108,9 @@ Compare 1280x800 and 640x400, horizontal and vertical rulers, hms/seconds/sample
 relative time and UTC across hour/midnight including date prefixes, baseband and
 nonzero-reference physical RF, negative complex frequency ranges, grid shown/hidden.
 Exercise each ruler's zoom and held pan: minor density must thin/disappear at smaller
-major gaps and stay stable while held. Inspect caption and reference-corner cell
-(the intersection of the two measured ruler bands) clearance.
+major gaps and stay stable while held. Inspect geometric non-overlap with captions and
+the reference-corner cell (the intersection of the two measured ruler bands), with
+minor ticks running continuously along the full ruler length.
 Verify supported scale mechanisms before testing 1, 1.25, 1.5 and, if supported, 2.
 Expected: majors/text/grid remain unchanged, minors are shorter and unlabeled,
 regular coordinates stay readable without colliding with captions or controls.

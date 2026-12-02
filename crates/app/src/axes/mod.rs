@@ -407,19 +407,13 @@ fn bottom_axis(
             tick.label.clear();
         }
     }
-    let minor_limit = if context_width > 0.0 {
-        context_left
-    } else {
-        plot.width
-    };
     let minor = bottom_ticks
         .scheme
         .map(|scheme| {
-            let filtered = axis::minor_ticks(bottom_kind, axis, scheme)
-                .into_iter()
-                .filter(|tick| tick.offset as f32 + 1.0 <= minor_limit)
-                .collect();
-            drop_major_collisions(filtered, &bottom_ticks.ticks)
+            drop_major_collisions(
+                axis::minor_ticks(bottom_kind, axis, scheme),
+                &bottom_ticks.ticks,
+            )
         })
         .unwrap_or_default();
     AxisTicks {
@@ -463,27 +457,9 @@ fn right_axis(
         trail: if vertical { -context_room } else { -edge },
     };
     let layout = time_tick_layout(kind, axis, &labels, scheme, extents.frequency_unit);
-    let minor_limit = if context_width > 0.0 {
-        height - OUTER_PAD - context_width
-    } else {
-        height
-    };
     let minor = layout
         .scheme
-        .map(|scheme| {
-            let filtered = axis::minor_ticks(kind, axis, scheme)
-                .into_iter()
-                .filter(|tick| {
-                    let y = if vertical {
-                        tick.offset as f32
-                    } else {
-                        height - tick.offset as f32
-                    };
-                    y + 1.0 <= minor_limit
-                })
-                .collect();
-            drop_major_collisions(filtered, &layout.ticks)
-        })
+        .map(|scheme| drop_major_collisions(axis::minor_ticks(kind, axis, scheme), &layout.ticks))
         .unwrap_or_default();
     AxisTicks { layout, minor }
 }

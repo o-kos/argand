@@ -781,15 +781,28 @@ fn right_unit_paint_hint_and_tick_clearance_share_the_bottom_interval() {
 }
 
 #[test]
-fn minor_ticks_stay_clear_of_captions_corner_and_major_marks_in_both_orientations() {
+fn minor_ticks_run_full_ruler_without_intersecting_captions_or_corner_control() {
     use crate::navigation::orientation::Mode;
     use std::collections::HashSet;
 
+    let snap = |r: Rect, scale: f32| -> (i64, i64, i64, i64) {
+        (
+            (r.x * scale).round() as i64,
+            (r.y * scale).round() as i64,
+            ((r.x + r.width) * scale).round() as i64,
+            ((r.y + r.height) * scale).round() as i64,
+        )
+    };
+    let intersects = |a: (i64, i64, i64, i64), b: (i64, i64, i64, i64)| -> bool {
+        a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
+    };
+
     let utc = argand_core::RecordingTime::parse("2026-11-30T23:59:50Z").unwrap();
+    let panel_size = panel(1280., 800.);
     for orientation in [Mode::Horizontal, Mode::Vertical] {
         for scale in [1., 1.25, 1.5, 2.] {
             let frame = Frame::measure(
-                panel(1280., 800.),
+                panel_size,
                 scale,
                 Extents {
                     orientation,
@@ -812,6 +825,7 @@ fn minor_ticks_stay_clear_of_captions_corner_and_major_marks_in_both_orientation
                 "{orientation:?} scale {scale}"
             );
 
+            // No minor mark duplicates a major offset.
             let time_majors: HashSet<i64> = frame.time.iter().map(|t| t.offset).collect();
             for minor in &frame.time_minor {
                 assert!(!time_majors.contains(&minor.offset));
@@ -821,45 +835,163 @@ fn minor_ticks_stay_clear_of_captions_corner_and_major_marks_in_both_orientation
                 assert!(!freq_majors.contains(&minor.offset));
             }
 
-            let bottom_index = usize::from(orientation.vertical());
-            let right_index = 1 - bottom_index;
-            let bottom_caption = frame.caption_bounds(bottom_index, &DejaVuSans);
-            let right_caption = frame.caption_bounds(right_index, &DejaVuSans);
-
-            let bottom_minors = if orientation.vertical() {
-                &frame.frequency_minor
-            } else {
-                &frame.time_minor
-            };
-            for minor in bottom_minors {
-                let x = frame.plot.x + minor.offset as f32;
+            // Continuity: every interior major interval carries the same number of minors.
+            for (majors, minors) in [
+                (&frame.time, &frame.time_minor),
+                (&frame.frequency, &frame.frequency_minor),
+            ] {
+                let counts: Vec<usize> = majors
+                    .windows(2)
+                    .map(|pair| {
+                        minors
+                            .iter()
+                            .filter(|m| m.offset > pair[0].offset && m.offset < pair[1].offset)
+                            .count()
+                    })
+                    .collect();
                 assert!(
-                    x + 1.0 <= bottom_caption.x,
-                    "bottom minor at {x} collides with caption at {}",
-                    bottom_caption.x
+                    counts
+                        .first()
+                        .is_some_and(|&c| c > 0 && counts.iter().all(|&n| n == c)),
+                    "non-uniform minor counts across major intervals: {counts:?}"
                 );
-                assert!(x + 1.0 <= frame.plot.right());
             }
 
-            let (right_minors, increasing_down) = if orientation.vertical() {
-                (&frame.time_minor, true)
-            } else {
-                (&frame.frequency_minor, false)
-            };
+            // 2D device-pixel non-overlap with captions and the 24 px corner control.
+            let bottom_index = usize::from(orientation.vertical());
+            let right_index = 1 - bottom_index;
+            let bottom_caption = snap(frame.caption_bounds(bottom_index, &DejaVuSans), scale);
+            let right_caption = snap(frame.caption_bounds(right_index, &DejaVuSans), scale);
+            let corner_w = f32::from(panel_size.width) - frame.plot.right();
+            let corner_h = f32::from(panel_size.height) - frame.plot.bottom();
+            let corner_control = snap(
+                Rect {
+                    x: frame.plot.right() + (corner_w - 24.0) / 2.0,
+                    y: frame.plot.bottom() + (corner_h - 24.0) / 2.0,
+                    width: 24.0,
+                    height: 24.0,
+                },
+                scale,
+            );
+
+            let (bottom_majors, bottom_minors, right_majors, right_minors, increasing_down) =
+                if orientation.vertical() {
+                    (
+                        &frame.frequency,
+                        &frame.frequency_minor,
+                        &frame.time,
+                        &frame.time_minor,
+                        true,
+                    )
+                } else {
+                    (
+                        &frame.time,
+                        &frame.time_minor,
+                        &frame.frequency,
+                        &frame.frequency_minor,
+                        false,
+                    )
+                };
+
+            for minor in bottom_minors {
+                let tick = snap(
+                    Rect {
+                        x: frame.plot.x + minor.offset as f32,
+                        y: frame.plot.bottom(),
+                        width: 1.0,
+                        height: MINOR_TICK_LEN,
+                    },
+                    scale,
+                );
+                assert!(!intersects(tick, bottom_caption));
+                assert!(!intersects(tick, corner_control));
+            }
+            for major in bottom_majors {
+                let tick = snap(
+                    Rect {
+                        x: frame.plot.x + major.offset as f32,
+                        y: frame.plot.bottom(),
+                        width: 1.0,
+                        height: TICK_LEN,
+                    },
+                    scale,
+                );
+                assert!(!intersects(tick, bottom_caption));
+            }
+
             for minor in right_minors {
                 let y = if increasing_down {
                     frame.plot.y + minor.offset as f32
                 } else {
                     frame.plot.bottom() - minor.offset as f32
                 };
-                assert!(
-                    y + 1.0 <= right_caption.y,
-                    "right minor at {y} collides with caption at {}",
-                    right_caption.y
+                let tick = snap(
+                    Rect {
+                        x: frame.plot.right(),
+                        y,
+                        width: MINOR_TICK_LEN,
+                        height: 1.0,
+                    },
+                    scale,
                 );
-                assert!(y + 1.0 <= frame.plot.bottom());
+                assert!(!intersects(tick, right_caption));
+                assert!(!intersects(tick, corner_control));
+            }
+            for major in right_majors {
+                let y = if increasing_down {
+                    frame.plot.y + major.offset as f32
+                } else {
+                    frame.plot.bottom() - major.offset as f32
+                };
+                let tick = snap(
+                    Rect {
+                        x: frame.plot.right(),
+                        y,
+                        width: TICK_LEN,
+                        height: 1.0,
+                    },
+                    scale,
+                );
+                assert!(!intersects(tick, right_caption));
             }
         }
+    }
+}
+
+#[test]
+fn minor_ticks_continue_past_last_labelled_major_beside_caption() {
+    use crate::navigation::orientation::Mode;
+    use argand_core::frequency::FrequencyUnit;
+
+    // Owner's view: frequency 0.6..1.0 kHz with majors at 0.6, 0.7, 0.8, 0.9 and kHz caption after 0.9.
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        let frame = Frame::measure_view(
+            panel(360., 320.),
+            1.0,
+            Extents {
+                orientation,
+                frequency_unit: FrequencyUnit::KHz,
+                hertz: (600.0, 1000.0),
+                ..HFDL
+            },
+            &DejaVuSans,
+            Held {
+                frequency: Some(axis::TickScheme::new(100.0, 400.0)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let after_900: Vec<f64> = frame
+            .frequency_minor
+            .iter()
+            .map(|m| m.value)
+            .filter(|&v| v > 900.0 && v < 1000.0)
+            .collect();
+        assert_eq!(
+            after_900,
+            vec![920.0, 940.0, 960.0, 980.0],
+            "{orientation:?}: expected full minor set past 0.9 kHz beside kHz caption"
+        );
     }
 }
 
