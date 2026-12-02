@@ -785,18 +785,6 @@ fn minor_ticks_run_full_ruler_without_intersecting_captions_or_corner_control() 
     use crate::navigation::orientation::Mode;
     use std::collections::HashSet;
 
-    let snap = |r: Rect, scale: f32| -> (i64, i64, i64, i64) {
-        (
-            (r.x * scale).round() as i64,
-            (r.y * scale).round() as i64,
-            ((r.x + r.width) * scale).round() as i64,
-            ((r.y + r.height) * scale).round() as i64,
-        )
-    };
-    let intersects = |a: (i64, i64, i64, i64), b: (i64, i64, i64, i64)| -> bool {
-        a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
-    };
-
     let utc = argand_core::RecordingTime::parse("2026-11-30T23:59:50Z").unwrap();
     let panel_size = panel(1280., 800.);
     for orientation in [Mode::Horizontal, Mode::Vertical] {
@@ -857,104 +845,103 @@ fn minor_ticks_run_full_ruler_without_intersecting_captions_or_corner_control() 
                 );
             }
 
-            // 2D device-pixel non-overlap with captions and the 24 px corner control.
-            let bottom_index = usize::from(orientation.vertical());
-            let right_index = 1 - bottom_index;
-            let bottom_caption = snap(frame.caption_bounds(bottom_index, &DejaVuSans), scale);
-            let right_caption = snap(frame.caption_bounds(right_index, &DejaVuSans), scale);
-            let corner_w = f32::from(panel_size.width) - frame.plot.right();
-            let corner_h = f32::from(panel_size.height) - frame.plot.bottom();
-            let corner_control = snap(
-                Rect {
-                    x: frame.plot.right() + (corner_w - 24.0) / 2.0,
-                    y: frame.plot.bottom() + (corner_h - 24.0) / 2.0,
-                    width: 24.0,
-                    height: 24.0,
-                },
-                scale,
-            );
-
-            let (bottom_majors, bottom_minors, right_majors, right_minors, increasing_down) =
-                if orientation.vertical() {
-                    (
-                        &frame.frequency,
-                        &frame.frequency_minor,
-                        &frame.time,
-                        &frame.time_minor,
-                        true,
-                    )
-                } else {
-                    (
-                        &frame.time,
-                        &frame.time_minor,
-                        &frame.frequency,
-                        &frame.frequency_minor,
-                        false,
-                    )
-                };
-
-            for minor in bottom_minors {
-                let tick = snap(
-                    Rect {
-                        x: frame.plot.x + minor.offset as f32,
-                        y: frame.plot.bottom(),
-                        width: 1.0,
-                        height: MINOR_TICK_LEN,
-                    },
-                    scale,
-                );
-                assert!(!intersects(tick, bottom_caption));
-                assert!(!intersects(tick, corner_control));
-            }
-            for major in bottom_majors {
-                let tick = snap(
-                    Rect {
-                        x: frame.plot.x + major.offset as f32,
-                        y: frame.plot.bottom(),
-                        width: 1.0,
-                        height: TICK_LEN,
-                    },
-                    scale,
-                );
-                assert!(!intersects(tick, bottom_caption));
-            }
-
-            for minor in right_minors {
-                let y = if increasing_down {
-                    frame.plot.y + minor.offset as f32
-                } else {
-                    frame.plot.bottom() - minor.offset as f32
-                };
-                let tick = snap(
-                    Rect {
-                        x: frame.plot.right(),
-                        y,
-                        width: MINOR_TICK_LEN,
-                        height: 1.0,
-                    },
-                    scale,
-                );
-                assert!(!intersects(tick, right_caption));
-                assert!(!intersects(tick, corner_control));
-            }
-            for major in right_majors {
-                let y = if increasing_down {
-                    frame.plot.y + major.offset as f32
-                } else {
-                    frame.plot.bottom() - major.offset as f32
-                };
-                let tick = snap(
-                    Rect {
-                        x: frame.plot.right(),
-                        y,
-                        width: TICK_LEN,
-                        height: 1.0,
-                    },
-                    scale,
-                );
-                assert!(!intersects(tick, right_caption));
-            }
+            assert_ticks_avoid_caption_and_corner(&frame, panel_size, scale);
         }
+    }
+}
+
+fn assert_ticks_avoid_caption_and_corner(frame: &Frame, panel_size: Size<Pixels>, scale: f32) {
+    let snap = |r: Rect| -> (i64, i64, i64, i64) {
+        (
+            (r.x * scale).round() as i64,
+            (r.y * scale).round() as i64,
+            ((r.x + r.width) * scale).round() as i64,
+            ((r.y + r.height) * scale).round() as i64,
+        )
+    };
+    let intersects = |a: (i64, i64, i64, i64), b: (i64, i64, i64, i64)| -> bool {
+        a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
+    };
+
+    let bottom_index = usize::from(frame.orientation.vertical());
+    let right_index = 1 - bottom_index;
+    let bottom_caption = snap(frame.caption_bounds(bottom_index, &DejaVuSans));
+    let right_caption = snap(frame.caption_bounds(right_index, &DejaVuSans));
+    let corner_w = f32::from(panel_size.width) - frame.plot.right();
+    let corner_h = f32::from(panel_size.height) - frame.plot.bottom();
+    let corner_control = snap(Rect {
+        x: frame.plot.right() + (corner_w - 24.0) / 2.0,
+        y: frame.plot.bottom() + (corner_h - 24.0) / 2.0,
+        width: 24.0,
+        height: 24.0,
+    });
+
+    let (bottom_majors, bottom_minors, right_majors, right_minors, increasing_down) =
+        if frame.orientation.vertical() {
+            (
+                &frame.frequency,
+                &frame.frequency_minor,
+                &frame.time,
+                &frame.time_minor,
+                true,
+            )
+        } else {
+            (
+                &frame.time,
+                &frame.time_minor,
+                &frame.frequency,
+                &frame.frequency_minor,
+                false,
+            )
+        };
+
+    for minor in bottom_minors {
+        let tick = snap(Rect {
+            x: frame.plot.x + minor.offset as f32,
+            y: frame.plot.bottom(),
+            width: 1.0,
+            height: MINOR_TICK_LEN,
+        });
+        assert!(!intersects(tick, bottom_caption));
+        assert!(!intersects(tick, corner_control));
+    }
+    for major in bottom_majors {
+        let tick = snap(Rect {
+            x: frame.plot.x + major.offset as f32,
+            y: frame.plot.bottom(),
+            width: 1.0,
+            height: TICK_LEN,
+        });
+        assert!(!intersects(tick, bottom_caption));
+    }
+    for minor in right_minors {
+        let y = if increasing_down {
+            frame.plot.y + minor.offset as f32
+        } else {
+            frame.plot.bottom() - minor.offset as f32
+        };
+        let tick = snap(Rect {
+            x: frame.plot.right(),
+            y,
+            width: MINOR_TICK_LEN,
+            height: 1.0,
+        });
+        assert!(!intersects(tick, right_caption));
+        assert!(!intersects(tick, corner_control));
+    }
+    for major in right_majors {
+        let y = if increasing_down {
+            frame.plot.y + major.offset as f32
+        } else {
+            frame.plot.bottom() - major.offset as f32
+        };
+        let tick = snap(Rect {
+            x: frame.plot.right(),
+            y,
+            width: TICK_LEN,
+            height: 1.0,
+        });
+        assert!(!intersects(tick, right_caption));
     }
 }
 
