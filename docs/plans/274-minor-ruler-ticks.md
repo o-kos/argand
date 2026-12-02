@@ -60,7 +60,8 @@ uses ordinary workspace-local `target/`. Fetched main and branch bases match.
 - Select the densest allowed divisor with `major_spacing / divisor >= gap`, only
   above the threshold. Derive nominal spacing from major step, `scheme.span` and axis length.
 - Decimal divisors: 1/5 mantissas use 5,2; 2 uses 4,2. Clock divisors follow the
-  assignment's human-friendly table. Skip sub-millisecond time or fractional samples.
+  assignment's human-friendly table. Skip sub-millisecond time intervals (with an
+  intentional `1e-9` relative tolerance) or fractional samples.
 - Compute toolkit-neutral minor marks separately from major layout. Use integer
   multiplication for sample coordinates, bounded counts and the major one-pixel
   escape rule. Suppress every major multiple by index, including negative ranges.
@@ -103,7 +104,8 @@ Compare 1280x800 and 640x400, horizontal and vertical rulers, hms/seconds/sample
 relative time and UTC across hour/midnight including date prefixes, baseband and
 nonzero-reference physical RF, negative complex frequency ranges, grid shown/hidden.
 Exercise each ruler's zoom and held pan: minor density must thin/disappear at smaller
-major gaps and stay stable while held. Inspect caption and 24 px corner clearance.
+major gaps and stay stable while held. Inspect caption and reference-corner cell
+(the intersection of the two measured ruler bands) clearance.
 Verify supported scale mechanisms before testing 1, 1.25, 1.5 and, if supported, 2.
 Expected: majors/text/grid remain unchanged, minors are shorter and unlabeled,
 regular coordinates stay readable without colliding with captions or controls.
@@ -133,6 +135,16 @@ are separate from Xvfb observations.
 - [x] `cargo build --release --locked`, last after the checks pass
 - [x] Focused minor policy/coordinate and GUI exclusion checks.
 - [ ] Running production application scenarios above, with explicit evidence limits.
+
+### Independent review outcome
+
+Independent review ran four rounds (the fourth authorized by the owner on 2026-12-02
+for the threshold-slack fix). Round 4 returned no must-fix findings. The two optional
+round-4 items (the lower-bound slack guard test at `0..0.0122` / length `62` and
+documentation alignment for the `1e-9` slack and reference-corner cell wording) were
+applied after the reviewed snapshot as test and documentation changes only. Product
+code did not change after the round-3 fix, so the release binary and `v5-*.png`
+Xvfb captures remain unchanged and valid.
 
 ### Baseline sandbox diagnosis and resolution
 

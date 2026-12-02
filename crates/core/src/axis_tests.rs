@@ -662,6 +662,13 @@ fn minor_ticks_preserve_exact_boundary_order_and_major_scale_rounding() {
     let marks_ord = minor_ticks(AxisKind::Frequency, axis(251, 0.0, 0.1), ordinary);
     assert_eq!(marks_ord[0].value, 0.005);
     assert_eq!(marks_ord[0].offset, 13);
+
+    // Lower-bound slack guard: nominal minor gap for divisor 5 is 10.0 px while
+    // f64 computes 9.999999999999998; divisor 5 (0.002 step) must be chosen over divisor 2 (0.005).
+    let at_10_slack = TickScheme::new(0.01, 0.0122);
+    let marks_10 = minor_ticks(AxisKind::Frequency, axis(62, 0.0, 0.0122), at_10_slack);
+    assert_eq!(marks_10.len(), 5, "{marks_10:?}");
+    assert!((marks_10[0].value - 0.002).abs() < 1e-12, "got {}", marks_10[0].value);
 }
 
 #[test]

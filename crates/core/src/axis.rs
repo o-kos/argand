@@ -454,9 +454,11 @@ fn select_minor_divisor(kind: AxisKind, scheme: TickScheme, axis_length: i64) ->
 ///
 /// The subdivision divisor is chosen from the nominal on-screen major spacing
 /// derived from `scheme.span` (the span `scheme.step` was selected for) and
-/// `axis.length`, keeping a nominal minor spacing of at least
-/// [`MINOR_TICK_MIN_GAP_PX`] logical pixels (rounded pixel offsets may come one
-/// pixel closer). Using `scheme.span` keeps minor density constant while a
+/// `axis.length`, when that spacing exceeds [`MINOR_TICK_THRESHOLD_PX`] and the
+/// minor spacing is at least [`MINOR_TICK_MIN_GAP_PX`] logical pixels (both
+/// comparisons apply a `1e-9` relative slack so exact-boundary ratios behave
+/// consistently; rounded pixel offsets may come one pixel closer). Using
+/// `scheme.span` keeps minor density constant while a
 /// scheme is held during panning. Marks are never emitted at a multiple of the
 /// major step; at magnitudes where `f64` spacing exceeds the minor step,
 /// distinct indices can round to one offset, and the ruler painting drops any
