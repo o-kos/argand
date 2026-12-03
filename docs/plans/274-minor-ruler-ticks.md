@@ -109,9 +109,10 @@ Compare 1280x800 and 640x400, horizontal and vertical rulers, hms/seconds/sample
 relative time and UTC across hour/midnight including date prefixes, baseband and
 nonzero-reference physical RF, negative complex frequency ranges, grid shown/hidden.
 Exercise each ruler's zoom and held pan: minor density must thin/disappear at smaller
-major gaps and stay stable while held. Inspect geometric non-overlap with captions and
-the reference-corner cell (the intersection of the two measured ruler bands), with
-minor ticks running continuously along the full ruler length.
+major gaps and stay stable while held. Inspect geometric non-overlap with captions
+and the 24 px scale-control button mounted in the reference-corner cell (the
+intersection of the two measured ruler bands), with minor ticks running continuously
+along the full ruler length.
 Verify supported scale mechanisms before testing 1, 1.25, 1.5 and, if supported, 2.
 Expected: majors/text/grid remain unchanged, minors are shorter and unlabeled,
 regular coordinates stay readable without colliding with captions or controls.
@@ -147,23 +148,26 @@ are separate from Xvfb observations.
 Independent review ran five rounds:
 - Rounds 1–4 (round 4 authorized by the owner on 2026-12-02 for the threshold-slack
   fix): round 4 returned no must-fix findings. The `v5-*.png` Xvfb captures correspond
-  to the code before commit `dee5259` (the round-3/round-4 state).
-- Owner-provided observations on 2026-12-02: in the earlier build (before `dee5259`),
-  the owner observed visible gaps before the `UTC` and `kHz` captions on both rulers
-  and directed that minor ticks run continuously along the full ruler length. This is
-  recorded as an owner-provided observation of the earlier build, not acceptance of
-  the current one. After commit `dee5259` removed the along-axis filters and the
-  application was rebuilt, the owner reported no functional remarks on 2026-12-02
-  (recorded as an owner-provided observation without claiming unverified interaction
-  details).
-- Round 5 (authorized by the owner on 2026-12-02 after `dee5259` and `4b8f8a3`):
-  returned no must-fix code findings. The two documentation findings (separating
-  `v5` vs `v6` evidence/artifact claims and describing clearance to the 24 px
-  scale-control button rather than being outside the corner cell) and the optional
-  test strengthening notes (touching-edge intersection, half-toward-zero snapping,
-  and right-ruler tail checks in both orientations) were applied in the follow-up
-  commit as test and documentation changes only. Product code did not change after
-  `dee5259`, so the release binary and the `v6-*.png` Xvfb captures remain valid.
+  to the round-3/round-4 code, which predates the commit
+  "fix(app): run minor ruler ticks continuously along the full ruler".
+- Owner-provided observations on 2026-12-02: in the earlier build (before that
+  commit), the owner observed visible gaps before the `UTC` and `kHz` captions
+  on both rulers and directed that minor ticks run continuously along the full
+  ruler length. This is recorded as an owner-provided observation of the earlier
+  build, not acceptance of the current one. After that commit removed the
+  along-axis filters and the application was rebuilt, the owner reported no
+  functional remarks on 2026-12-02 (recorded as an owner-provided observation
+  without claiming unverified interaction details).
+- Round 5 (authorized by the owner on 2026-12-02 after that commit and
+  "test(app): extract 2D caption and corner non-overlap helper"): returned no
+  must-fix code findings. The two documentation findings (separating `v5` vs `v6`
+  evidence/artifact claims and describing clearance to the 24 px scale-control
+  button rather than being outside the corner cell) and the optional test
+  strengthening notes (touching-edge intersection, half-toward-zero snapping, and
+  right-ruler tail checks in both orientations) were applied in follow-up commits
+  as test and documentation changes only. Product code did not change after the
+  continuous-tick commit, so the release binary and the `v6-*.png` Xvfb captures
+  remain valid.
 
 ### Baseline sandbox diagnosis and resolution
 
