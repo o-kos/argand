@@ -95,7 +95,7 @@ uses ordinary workspace-local `target/`. Fetched main and branch bases match.
 | Relative/absolute units, negatives, rollover, exact samples | Focused tests in `axis_tests.rs` (including high-index sample precision `2^55`, extreme scales `1e-307`/`1e307`, and UTC midnight crossing `23:00..01:00`); Xvfb captures for hms (`v6-horiz-1280x800-clock-baseband-grid.png`), seconds (`v6-horiz-1280x800-seconds-nogrid.png`), samples (`v6-horiz-1280x800-samples-grid.png`), absolute UTC (`v6-horiz-1280x800-utc-grid.png`, `v6-vert-1280x800-utc-1khz.png`), baseband negative complex frequencies, and physical RF (`v6-vert-1280x800-clock-rf-grid.png`) | Passed (automated & Xvfb) | UTC midnight rollover verified in `axis_tests.rs::minor_ticks_handle_utc_rollover_without_major_duplicates` (Xvfb UTC fixtures use creation time) |
 | No major duplicates or caption/control collisions | Index tests in `axis_tests.rs`, GUI offset-collision filter `drop_major_collisions`, 2D device-pixel non-overlap and full-ruler continuity/tail tests in `axes_test.rs` (including owner's exact 0.6..1.0 kHz / 0.1 kHz major view in `minor_ticks_continue_past_last_labelled_major_beside_caption`, right-ruler tails in both orientations, and `2^47` offset-94 regression); all 9 `v6-*.png` Xvfb captures (including the similar 0..1000 Hz / 50 Hz major scenario `v6-vert-1280x800-utc-1khz.png`) confirm continuous minor ticks past the last labelled major without intersecting captions or the 24 px scale-control button in both orientations | Passed (automated); partial (Xvfb visual) | A coinciding 3 px mark under a 6 px mark of the same colour is not distinguishable on a screenshot, so "no duplicates at major marks" rests on automated tests; the non-overlap tests model layout geometry in panel coordinates (window origin and glyph raster are not modelled), so the mounted position rests on the Xvfb captures; native Wayland/Windows/macOS not run |
 | Preserve major output and grids | All 1,043 workspace tests pass (including `aspec` CLI); Xvfb grid-on (`v6-horiz-1280x800-clock-baseband-grid.png`) shows major-only grid lines and grid-off (`v6-horiz-1280x800-seconds-nogrid.png`) shows zero grid lines | Passed (automated & Xvfb) | CLI unchanged |
-| Wide/narrow, zoom/pan, scale factors | Xvfb 1280×800, 640×400 narrow (`v6-horiz-640x400-clock-baseband-grid.png`), scale 1.25 (`v6-horiz-800x500-scale125.png`, 1000×625 physical), scale 1.5 (`v6-horiz-800x500-scale150.png`, 1200×750 physical) via `GPUI_X11_SCALE_FACTOR` | Partial (zoom/pan not automated; the owner's decision to proceed is recorded) | Interactive zoom/pan not exercised (`xdotool`/`python-xlib` absent); scale 2.0 not captured; Xvfb does not establish native Wayland/Windows/macOS acceptance |
+| Wide/narrow, zoom/pan, scale factors | Xvfb 1280×800, 640×400 narrow (`v6-horiz-640x400-clock-baseband-grid.png`), scale 1.25 (`v6-horiz-800x500-scale125.png`, 1000×625 physical), scale 1.5 (`v6-horiz-800x500-scale150.png`, 1200×750 physical) via `GPUI_X11_SCALE_FACTOR` | Partial (zoom/pan not automated; the owner's decision to proceed is recorded) | Interactive zoom/pan not exercised by automation (`xdotool`/`python-xlib` absent); scale 2.0 not captured; Xvfb does not establish native Wayland/Windows/macOS acceptance |
 
 ### UI acceptance scenario plan
 
@@ -134,7 +134,7 @@ observations.
 - [x] Update architecture contracts and Unreleased Added changelog entry.
 - [x] Complete ordered gate and production UI acceptance evidence.
 - [x] Incorporate owner's final visual constants and coordinator review findings.
-- [ ] Move this plan to `docs/plans/completed/` before final review.
+- [x] Move this plan to `docs/plans/completed/` before final review.
 
 ## Validation
 
@@ -147,7 +147,7 @@ observations.
 
 ### Independent review outcome
 
-Independent review ran six rounds:
+Independent review ran seven rounds:
 - Rounds 1–4 (round 4 authorized by the owner on 2026-12-02 for the threshold-slack
   fix): round 4 returned no must-fix findings. The `v5-*.png` Xvfb captures correspond
   to the round-3/round-4 code, which predates the commit
@@ -180,6 +180,10 @@ Independent review ran six rounds:
   `(value, offset)` pairs in the tail checks. Reason: the non-overlap and continuity
   checks already assert offsets, and the tail checks assert that marks beside captions
   are not filtered out.
+- Round 7 (2026-12-03, confirming the round 6 fix under the owner's direction to
+  complete the workflow): closed the round 6 must-fix finding and returned no must-fix
+  finding. Its optional wording note, that the evidence table should say zoom and pan
+  were not exercised by automation, was applied in the final plan commit.
 
 ### Owner observations and decisions
 
