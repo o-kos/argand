@@ -409,6 +409,100 @@ fn corner_button_is_centered_in_bottom_right_ruler_intersection(cx: &mut TestApp
     }
 }
 
+#[gpui_kit::test]
+fn corner_button_follows_the_painted_rulers_in_the_first_resize_frame(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    shell.update(cx, |shell, cx| {
+        let total = shell
+            .file
+            .as_ref()
+            .unwrap()
+            .state
+            .document
+            .meta()
+            .unwrap()
+            .len_samples;
+        let (low, high) = shell.extents().unwrap().hertz;
+        shell.selection = argand_core::SampleSpan::between(0, total);
+        shell.band = argand_core::FrequencyBand::between(low, high);
+        cx.notify();
+    });
+    frame(cx);
+    for orientation in [
+        crate::navigation::orientation::Mode::Horizontal,
+        crate::navigation::orientation::Mode::Vertical,
+    ] {
+        cx.update(|window, cx| {
+            if shell.read(cx).session.orientation != orientation {
+                window.dispatch_action(Box::new(ToggleOrientation), cx);
+            }
+        });
+        frame(cx);
+        for (width, height) in [(800., 600.), (1000., 600.), (1000., 700.), (640., 400.)] {
+            let (previous_panel, previous_geometry, previous_viewport) = cx.update(|window, cx| {
+                let plot = shell.read(cx).plot_view().unwrap().read(cx);
+                (
+                    plot.panel_bounds.unwrap(),
+                    plot.geometry.unwrap(),
+                    window.viewport_size(),
+                )
+            });
+            cx.simulate_resize(gpui_kit::size(px(width), px(height)));
+            shell.update(cx, |shell, cx| {
+                shell.plot_view().unwrap().update(cx, |plot, _| {
+                    plot.panel_bounds = Some(previous_panel);
+                    plot.geometry = Some(previous_geometry);
+                });
+            });
+            cx.update(|window, cx| {
+                window.render_frame(cx);
+                let tint: gpui_kit::Background = cx.theme().blue_light.opacity(0.3).into();
+                let painted = window
+                    .painted_quads()
+                    .into_iter()
+                    .filter(|quad| quad.background == tint)
+                    .max_by(|a, b| {
+                        let a_area = a.bounds.size.width.as_f32() * a.bounds.size.height.as_f32();
+                        let b_area = b.bounds.size.width.as_f32() * b.bounds.size.height.as_f32();
+                        a_area.total_cmp(&b_area)
+                    })
+                    .expect("full selection paints the actual plot");
+                let scale = window.scale_factor();
+                let spectrum = Bounds::new(
+                    point(
+                        px(painted.bounds.origin.x.as_f32() / scale),
+                        px(painted.bounds.origin.y.as_f32() / scale),
+                    ),
+                    size(
+                        px(painted.bounds.size.width.as_f32() / scale),
+                        px(painted.bounds.size.height.as_f32() / scale),
+                    ),
+                );
+                let viewport = window.viewport_size();
+                let panel = Bounds::new(
+                    previous_panel.origin,
+                    size(
+                        previous_panel.size.width + viewport.width - previous_viewport.width,
+                        previous_panel.size.height + viewport.height - previous_viewport.height,
+                    ),
+                );
+                let button = window.find("reference-frequency").bounds();
+                let expected = point(
+                    (spectrum.right() + panel.right()) / 2.,
+                    (spectrum.bottom() + panel.bottom()) / 2.,
+                );
+                let delta = button.center() - expected;
+                assert!(
+                    f32::from(delta.x).abs() <= 1. && f32::from(delta.y).abs() <= 1.,
+                    "{orientation:?} {width}x{height}: button {:?}, expected {expected:?}, spectrum {spectrum:?}, panel {panel:?}",
+                    button.center(),
+                );
+            });
+        }
+    }
+}
+
 fn scale_menu_row(
     cx: &mut gpui_kit::VisualTestContext,
     index: u64,

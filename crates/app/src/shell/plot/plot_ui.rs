@@ -274,9 +274,10 @@ impl PlotView {
         let view = cx.entity().downgrade();
         let marks = self.marks(snapshot.selection, extents, snapshot.show_grid, cx);
 
-        let cursor_guides = marks.guides.clone();
+        let (guides, reference_geometry) = (marks.guides.clone(), self.reference_geometry.clone());
         canvas(
             move |bounds, window, cx| {
+                reference_geometry.set(None);
                 let scale = window.scale_factor();
                 let labels = axes::Labels::new(window);
                 let overview = panels::waveform_height(
@@ -290,7 +291,7 @@ impl PlotView {
                 let frame =
                     axes::Frame::measure_view(spectrum_size, scale, extents, &labels, held)?;
                 let panel = Bounds::new(bounds.origin + point(dx, dy), spectrum_size);
-                let cursor = cursor_guides
+                let cursor = guides
                     .as_ref()
                     .and_then(|guides| guides.rotated_request(&frame, panel, &labels, window));
                 let raster = prepare_ruler_text(
@@ -309,6 +310,7 @@ impl PlotView {
                     &mut geometry,
                     show_reference.then_some((reference_frequency, extents.frequency_unit)),
                 );
+                reference_geometry.set(Some(geometry));
                 if known != Some(measured)
                     || known_bounds != Some(bounds)
                     || known_geometry != Some(geometry)

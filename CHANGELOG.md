@@ -15,6 +15,10 @@ promise applies to.
 
 - Add short unlabeled minor ticks on GUI time and frequency rulers when major marks are far apart, keeping grid lines on the major ticks (#274).
 
+### Fixed
+
+- Keep the Recording metadata corner button attached to the ruler intersection throughout window resizing in both orientations (#278).
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

@@ -739,26 +739,38 @@ impl Shell {
 
     pub(super) fn reference_control(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.editing()?;
-        let plot = self.plot_view()?.read(cx);
-        let geometry = plot.geometry?;
-        if geometry.orientation != self.session.orientation {
-            return None;
-        }
-        let panel = plot.panel_bounds?;
-        let corner = geometry.reference_corner();
-        let control = self.status_panel_control(StatusPanel::Reference, String::new(), cx);
+        let geometry = self.plot_view()?.read(cx).reference_geometry.clone();
+        let mut control = Some(
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(self.status_panel_control(StatusPanel::Reference, String::new(), cx))
+                .into_any_element(),
+        );
         Some(
             gpui_kit::deferred(
-                div()
-                    .absolute()
-                    .left(corner.left() - panel.left())
-                    .top(corner.top() - panel.top())
-                    .w(corner.size.width)
-                    .h(corner.size.height)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(control),
+                canvas(
+                    move |_, window, cx| {
+                        let corner = geometry.get()?.reference_corner();
+                        let mut control = control.take()?;
+                        control.prepaint_as_root(
+                            corner.origin,
+                            corner.size.map(gpui_kit::AvailableSpace::Definite),
+                            window,
+                            cx,
+                        );
+                        Some(control)
+                    },
+                    move |_, control, window, cx| {
+                        if let Some(mut control) = control {
+                            control.paint(window, cx);
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0(),
             )
             .with_priority(2)
             .into_any_element(),
