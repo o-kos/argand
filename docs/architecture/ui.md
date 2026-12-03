@@ -41,7 +41,9 @@ standard Ghost corner Button open it. Its borderless 24px target is centered
 in the bottom-right ruler intersection cell in both orientations. The plot canvas
 publishes its current-prepaint geometry to the button's deferred Shell sibling,
 so resize positioning never uses the previous frame's retained `PlotView::geometry`.
-Its content is the standard toolkit SlidersHorizontal settings icon.
+The standard Button remains in the main layout tree. A positioning-only wrapper
+applies the measured corner offset during deferred prepaint without another
+layout pass. Its content is the standard toolkit SlidersHorizontal settings icon.
 It replaces the reference-frequency status button. The rich tooltip retains
 Freq/Time plain effective-mode labels, while the accessible label names
 the effective modes in screen order. Ruler captions carry display state: the

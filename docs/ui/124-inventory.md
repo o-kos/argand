@@ -342,8 +342,10 @@ The Reference frequency status item (#185) is replaced in #265 by a standard
 Ghost corner Button centered in the actual PlotGeometry bottom-right ruler
 intersection. The plot canvas publishes that geometry during the current
 prepaint to the button's deferred Shell sibling rather than using retained
-geometry from the preceding frame. The first-resize-frame regression compares
-the painted spectrum and Button in both orientations. The trigger retains the existing
+geometry from the preceding frame. The standard Button remains in the main
+layout tree, and a positioning-only wrapper applies the corner offset during
+deferred prepaint without another layout pass. The first-resize-frame regression
+compares the painted spectrum and Button in both orientations. The trigger retains the existing
 pinned-panel composition and common information-panel lifecycle. Its owner-approved
 borderless 24px target contains the standard toolkit SlidersHorizontal settings icon.
 The standard Button still owns interaction, focus, hover and disabled state.

@@ -44,7 +44,10 @@ scales. Its existing keyboard and panel entry paths remain unchanged.
 ## Decisions
 
 - Reuse the existing standard button and current-frame plot composition rather
-  than adding timers, invalidation loops, or another layout pass.
+  than adding timers, invalidation loops, or another layout pass. The button
+  remains in the main layout tree, while a positioning-only wrapper applies the
+  current corner offset during deferred prepaint. The wrapper adds no visual,
+  focus, pointer, or keyboard behavior.
 - Add focused coverage that distinguishes current-frame positioning from the
   retained previous-frame measurement.
 - Keep the branch stacked on the owner-selected local
@@ -56,6 +59,8 @@ scales. Its existing keyboard and panel entry paths remain unchanged.
 - Keeping an absolutely positioned Shell sibling driven by retained or stale
   geometry: this cannot establish the required same-frame invariant. The
   retained sibling itself remains, but now receives current-prepaint geometry.
+- Calling `prepaint_as_root` for the button from a deferred canvas: this performs
+  a separate layout of the button subtree instead of retaining main-tree layout.
 - Triggering another Shell render after geometry publication: this would add
   layout/paint work and could still permit a visibly stale frame.
 
@@ -63,10 +68,10 @@ scales. Its existing keyboard and panel entry paths remain unchanged.
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| The button matches the ruler corner on every painted frame during continuous resize in both orientations | Focused positioning test plus 36 production-application resize cases: 12 captures at each of 100%, 125%, and 150% scale | Passed | Linux X11/Xvfb only, using programmatic `XResizeWindow` rather than window-manager frame dragging |
-| No jump or lag remains after resize ends | Inspect grow, shrink, and settled frames in both orientations | Passed | Native Wayland, Windows, and macOS were not exercised |
+| The button matches the ruler corner on every painted frame during continuous resize in both orientations | A focused test forces the first resized frame with stale retained geometry; 36 production-application captures inspect settled post-resize frames at 100%, 125%, and 150% scale | First-frame test and captured frames passed | The captures do not prove every intermediate frame, flicker absence, or continuous window-manager dragging |
+| No jump or lag remains after resize ends | Inspect grow, shrink, and settled frames in both orientations | Passed for captured X11 frames | Native Wayland, Windows, and macOS were not exercised |
 | Ruler geometry, plot size, analysis requests, and cold-start behavior are unchanged | Inspect the scoped diff and run the complete workspace suite | Passed | No formal cold-start benchmark was run |
-| Positioning is covered at 100% and 125–150% scale | Run the production application with `GPUI_X11_SCALE_FACTOR` at 1.0, 1.25, and 1.5 | Passed | Toolkit scale factor on X11, not a compositor-controlled native Wayland scale |
+| Positioning is covered at 100% and 125–150% scale | Run the production application with `GPUI_X11_SCALE_FACTOR` at 1.0, 1.25, and 1.5 | Passed for captured X11 frames | Toolkit scale factor on X11, not a compositor-controlled native Wayland scale |
 | Appearance and behavior remain unchanged | Exercise tooltip, click, pinned panel dismissal, outside click, reopening, orientation switching, and existing automated reference-control tests | Passed | Software rendering emitted DRI3 warnings on Xvfb |
 
 ## Implementation steps
@@ -75,8 +80,9 @@ scales. Its existing keyboard and panel entry paths remain unchanged.
   current-frame coverage. The new regression failed on the base revision with
   the Horizontal 1000x600 Button centered at x=784 instead of x=984.
 - [x] Move the existing reference control to current-frame measured layout with
-  the smallest supported composition change. The plot canvas now publishes
-  current-prepaint geometry to the existing deferred Shell sibling.
+  the smallest supported composition change. The plot canvas publishes
+  current-prepaint geometry to the existing deferred Shell sibling. The standard
+  Button stays in the main layout tree and only its prepaint offset changes.
 - [x] Update relevant UI architecture and inventory documentation if the
   positioning invariant changes.
 - [x] Record the user-visible fix in `CHANGELOG.md`.
@@ -96,8 +102,19 @@ scales. Its existing keyboard and panel entry paths remain unchanged.
   is under `target/ui-acceptance-278/final-scale-{100,125,150}/evidence/`.
   The run covered six grow/shrink window sizes in both orientations at each scale,
   tooltip and pinned-panel interactions, outside-click and Escape dismissal,
-  reopening, and `Ctrl+T` orientation switching. The owner desktop was not used.
-  Native Wayland, Windows, macOS, and window-manager frame dragging remain untested.
+  reopening, and `Ctrl+T` orientation switching. Each capture was taken after a
+  250 ms resize wait, pointer positioning, and a further 50 ms wait. These are
+  settled post-resize observations, not a continuous-drag or flicker recording.
+  The owner desktop was not used. Native Wayland, Windows, macOS, and
+  window-manager frame dragging remain untested.
+
+## Independent review
+
+- Round 1, `gpt-6.2-sol` high: accepted both findings. The separate button
+  subtree layout was replaced by main-tree layout plus a positioning-only
+  deferred prepaint wrapper. The evidence now distinguishes forced first-frame
+  regression coverage from settled X11 captures and explicitly leaves continuous
+  dragging and flicker unverified. Round 2 is pending on the revised snapshot.
 
 ## Post-completion
 

@@ -1,10 +1,10 @@
 //! Recording metadata and scale presentation in the shared corner panel.
 
 use super::numeric_editor::{self, NumericEditor};
+use super::plot::navigation_ui::PlotGeometry;
 use super::settings_ui::StatusPanel;
 use super::*;
 use crate::navigation::time_ruler::{FrequencyMode, Mode, Origin as TimeOrigin};
-use gpui_kit::Focusable;
 use gpui_kit::base::Disableable;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::date_picker::{DatePicker, DatePickerEvent, DatePickerState, DateTime};
@@ -12,6 +12,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::time_field::{HourCycle, TimePrecision};
 use gpui_kit::{AnyElement, AnyView};
+use gpui_kit::{App, Focusable};
 
 pub(super) struct State {
     pub hint: Entity<hints::PinnedHint>,
@@ -715,6 +716,91 @@ pub(super) fn scale_tooltip(
     })
 }
 
+struct CurrentCornerControl {
+    geometry: std::rc::Rc<std::cell::Cell<Option<PlotGeometry>>>,
+    control: AnyElement,
+}
+
+impl gpui_kit::Element for CurrentCornerControl {
+    type RequestLayoutState = gpui_kit::LayoutId;
+    type PrepaintState = bool;
+
+    fn id(&self) -> Option<gpui_kit::ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&gpui_kit::GlobalElementId>,
+        _inspector_id: Option<&gpui_kit::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui_kit::LayoutId, Self::RequestLayoutState) {
+        let control = self.control.request_layout(window, cx);
+        let style = gpui_kit::Style {
+            position: gpui_kit::Position::Absolute,
+            ..Default::default()
+        };
+        (window.request_layout(style, [control], cx), control)
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&gpui_kit::GlobalElementId>,
+        _inspector_id: Option<&gpui_kit::InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        control: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let Some(corner) = self
+            .geometry
+            .get()
+            .map(|geometry| geometry.reference_corner())
+        else {
+            return false;
+        };
+        let control_bounds = window.layout_bounds(*control);
+        let origin = corner.center()
+            - control_bounds.origin
+            - gpui_kit::point(
+                control_bounds.size.width / 2.,
+                control_bounds.size.height / 2.,
+            );
+        window.with_absolute_element_offset(origin, |window| {
+            self.control.prepaint(window, cx);
+        });
+        true
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&gpui_kit::GlobalElementId>,
+        _inspector_id: Option<&gpui_kit::InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _control: &mut Self::RequestLayoutState,
+        painted: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if *painted {
+            self.control.paint(window, cx);
+        }
+    }
+}
+
+impl gpui_kit::IntoElement for CurrentCornerControl {
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+
 impl Shell {
     pub(super) fn edit_reference(
         &mut self,
@@ -740,38 +826,12 @@ impl Shell {
     pub(super) fn reference_control(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.editing()?;
         let geometry = self.plot_view()?.read(cx).reference_geometry.clone();
-        let mut control = Some(
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(self.status_panel_control(StatusPanel::Reference, String::new(), cx))
-                .into_any_element(),
-        );
+        let control = self.status_panel_control(StatusPanel::Reference, String::new(), cx);
         Some(
-            gpui_kit::deferred(
-                canvas(
-                    move |_, window, cx| {
-                        let corner = geometry.get()?.reference_corner();
-                        let mut control = control.take()?;
-                        control.prepaint_as_root(
-                            corner.origin,
-                            corner.size.map(gpui_kit::AvailableSpace::Definite),
-                            window,
-                            cx,
-                        );
-                        Some(control)
-                    },
-                    move |_, control, window, cx| {
-                        if let Some(mut control) = control {
-                            control.paint(window, cx);
-                        }
-                    },
-                )
-                .absolute()
-                .inset_0(),
-            )
+            gpui_kit::deferred(CurrentCornerControl {
+                geometry,
+                control: control.into_any_element(),
+            })
             .with_priority(2)
             .into_any_element(),
         )
