@@ -779,3 +779,295 @@ fn right_unit_paint_hint_and_tick_clearance_share_the_bottom_interval() {
         }
     }
 }
+
+#[test]
+fn minor_ticks_run_full_ruler_without_intersecting_captions_or_corner_control() {
+    use crate::navigation::orientation::Mode;
+    use std::collections::HashSet;
+
+    let utc = argand_core::RecordingTime::parse("2026-11-30T23:59:50Z").unwrap();
+    let panel_size = panel(1280., 800.);
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let frame = Frame::measure(
+                panel_size,
+                scale,
+                Extents {
+                    orientation,
+                    time: crate::navigation::time_ruler::Ruler {
+                        start: Some(utc),
+                        ..HFDL.time
+                    },
+                    ..HFDL
+                },
+                &DejaVuSans,
+                None,
+            )
+            .unwrap();
+            assert!(
+                !frame.time_minor.is_empty(),
+                "{orientation:?} scale {scale}"
+            );
+            assert!(
+                !frame.frequency_minor.is_empty(),
+                "{orientation:?} scale {scale}"
+            );
+
+            // No minor mark duplicates a major offset.
+            let time_majors: HashSet<i64> = frame.time.iter().map(|t| t.offset).collect();
+            for minor in &frame.time_minor {
+                assert!(!time_majors.contains(&minor.offset));
+            }
+            let freq_majors: HashSet<i64> = frame.frequency.iter().map(|t| t.offset).collect();
+            for minor in &frame.frequency_minor {
+                assert!(!freq_majors.contains(&minor.offset));
+            }
+
+            // Continuity: every interior major interval carries the same number of minors.
+            for (majors, minors) in [
+                (&frame.time, &frame.time_minor),
+                (&frame.frequency, &frame.frequency_minor),
+            ] {
+                let counts: Vec<usize> = majors
+                    .windows(2)
+                    .map(|pair| {
+                        minors
+                            .iter()
+                            .filter(|m| m.offset > pair[0].offset && m.offset < pair[1].offset)
+                            .count()
+                    })
+                    .collect();
+                assert!(
+                    counts
+                        .first()
+                        .is_some_and(|&c| c > 0 && counts.iter().all(|&n| n == c)),
+                    "non-uniform minor counts across major intervals: {counts:?}"
+                );
+            }
+
+            assert_ticks_avoid_caption_and_corner(&frame, panel_size, scale);
+        }
+    }
+}
+
+fn assert_ticks_avoid_caption_and_corner(frame: &Frame, panel_size: Size<Pixels>, scale: f32) {
+    // Mirror GPUI's half-toward-zero device-pixel edge snapping (window origin is not modelled).
+    let round_half_toward_zero = |v: f32| -> i64 {
+        if v.fract().abs() == 0.5 {
+            v.trunc() as i64
+        } else {
+            v.round() as i64
+        }
+    };
+    let snap = |r: Rect| -> (i64, i64, i64, i64) {
+        (
+            round_half_toward_zero(r.x * scale),
+            round_half_toward_zero(r.y * scale),
+            round_half_toward_zero((r.x + r.width) * scale),
+            round_half_toward_zero((r.y + r.height) * scale),
+        )
+    };
+    // Treat touching edges as an intersection so ticks must keep strict clearance.
+    let intersects = |a: (i64, i64, i64, i64), b: (i64, i64, i64, i64)| -> bool {
+        a.0 <= b.2 && a.2 >= b.0 && a.1 <= b.3 && a.3 >= b.1
+    };
+
+    let bottom_index = usize::from(frame.orientation.vertical());
+    let right_index = 1 - bottom_index;
+    let bottom_caption = snap(frame.caption_bounds(bottom_index, &DejaVuSans));
+    let right_caption = snap(frame.caption_bounds(right_index, &DejaVuSans));
+    let corner_w = f32::from(panel_size.width) - frame.plot.right();
+    let corner_h = f32::from(panel_size.height) - frame.plot.bottom();
+    let corner_control = snap(Rect {
+        x: frame.plot.right() + (corner_w - 24.0) / 2.0,
+        y: frame.plot.bottom() + (corner_h - 24.0) / 2.0,
+        width: 24.0,
+        height: 24.0,
+    });
+
+    let (bottom_majors, bottom_minors, right_majors, right_minors, increasing_down) =
+        if frame.orientation.vertical() {
+            (
+                &frame.frequency,
+                &frame.frequency_minor,
+                &frame.time,
+                &frame.time_minor,
+                true,
+            )
+        } else {
+            (
+                &frame.time,
+                &frame.time_minor,
+                &frame.frequency,
+                &frame.frequency_minor,
+                false,
+            )
+        };
+
+    for minor in bottom_minors {
+        let tick = snap(Rect {
+            x: frame.plot.x + minor.offset as f32,
+            y: frame.plot.bottom(),
+            width: 1.0,
+            height: MINOR_TICK_LEN,
+        });
+        assert!(!intersects(tick, bottom_caption));
+        assert!(!intersects(tick, corner_control));
+    }
+    for major in bottom_majors {
+        let tick = snap(Rect {
+            x: frame.plot.x + major.offset as f32,
+            y: frame.plot.bottom(),
+            width: 1.0,
+            height: TICK_LEN,
+        });
+        assert!(!intersects(tick, bottom_caption));
+    }
+    for minor in right_minors {
+        let y = if increasing_down {
+            frame.plot.y + minor.offset as f32
+        } else {
+            frame.plot.bottom() - minor.offset as f32
+        };
+        let tick = snap(Rect {
+            x: frame.plot.right(),
+            y,
+            width: MINOR_TICK_LEN,
+            height: 1.0,
+        });
+        assert!(!intersects(tick, right_caption));
+        assert!(!intersects(tick, corner_control));
+    }
+    for major in right_majors {
+        let y = if increasing_down {
+            frame.plot.y + major.offset as f32
+        } else {
+            frame.plot.bottom() - major.offset as f32
+        };
+        let tick = snap(Rect {
+            x: frame.plot.right(),
+            y,
+            width: TICK_LEN,
+            height: 1.0,
+        });
+        assert!(!intersects(tick, right_caption));
+    }
+}
+
+#[test]
+fn minor_ticks_continue_past_last_labelled_major_beside_caption() {
+    use crate::navigation::orientation::Mode;
+    use argand_core::frequency::FrequencyUnit;
+
+    // Owner's view: frequency 0.6..1.0 kHz with majors at 0.6, 0.7, 0.8, 0.9 and kHz caption after 0.9.
+    for orientation in [Mode::Horizontal, Mode::Vertical] {
+        let frame = Frame::measure_view(
+            panel(360., 320.),
+            1.0,
+            Extents {
+                orientation,
+                frequency_unit: FrequencyUnit::KHz,
+                hertz: (600.0, 1000.0),
+                ..HFDL
+            },
+            &DejaVuSans,
+            Held {
+                frequency: Some(axis::TickScheme::new(100.0, 400.0)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let after_900: Vec<f64> = frame
+            .frequency_minor
+            .iter()
+            .map(|m| m.value)
+            .filter(|&v| v > 900.0 && v < 1000.0)
+            .collect();
+        assert_eq!(
+            after_900,
+            vec![920.0, 940.0, 960.0, 980.0],
+            "{orientation:?}: expected full minor set past 0.9 kHz beside kHz caption"
+        );
+        // In horizontal orientation the right frequency ruler increases upwards, so the
+        // bottom-right kHz caption sits beside the 0.6..0.7 kHz tail.
+        if !orientation.vertical() {
+            let below_700: Vec<f64> = frame
+                .frequency_minor
+                .iter()
+                .map(|m| m.value)
+                .filter(|&v| v > 600.0 && v < 700.0)
+                .collect();
+            assert_eq!(
+                below_700,
+                vec![620.0, 640.0, 660.0, 680.0],
+                "Horizontal: expected full frequency tail beside right kHz caption"
+            );
+        }
+    }
+
+    // Vertical right time ruler: tail past the last labelled major beside the bottom-right UTC caption.
+    let utc = argand_core::RecordingTime::parse("2026-12-01T12:15:00Z").unwrap();
+    let vertical_utc = Frame::measure_view(
+        panel(360., 320.),
+        1.0,
+        Extents {
+            orientation: Mode::Vertical,
+            seconds: (0.0, 4.0),
+            time: crate::navigation::time_ruler::Ruler {
+                start: Some(utc),
+                ..HFDL.time
+            },
+            ..HFDL
+        },
+        &DejaVuSans,
+        Held {
+            time: Some(axis::TickScheme::new(1.0, 4.0)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let after_3s: Vec<f64> = vertical_utc
+        .time_minor
+        .iter()
+        .map(|m| m.value)
+        .filter(|&v| v > 3.0 && v < 4.0)
+        .collect();
+    let expected_after_3s = [3.2, 3.4, 3.6, 3.8];
+    assert_eq!(
+        after_3s.len(),
+        expected_after_3s.len(),
+        "Vertical: expected full time tail beside right UTC caption, got {after_3s:?}"
+    );
+    for (got, expected) in after_3s.iter().zip(expected_after_3s) {
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "Vertical: expected {expected}, got {got}"
+        );
+    }
+}
+
+#[test]
+fn drop_major_collisions_removes_coinciding_minor_offsets_at_high_magnitude() {
+    let min = 2_f64.powi(47);
+    let max = min + 0.5;
+    let axis = Axis {
+        length: 501,
+        min,
+        max,
+        lead: 0,
+        trail: 0,
+    };
+    let scheme = axis::TickScheme::new(0.1, 0.5);
+    let labels = LabelMetrics::new(&DejaVuSans, LABEL_SIZE, LabelRun::Across).keep_edge_marks();
+    let majors = axis::tick_layout_in(AxisKind::Frequency, axis, &labels, Some(scheme), None).ticks;
+    let minors = axis::minor_ticks(AxisKind::Frequency, axis, scheme);
+    // Reviewer's case: both a major and a minor round to offset 94 at 2^47.
+    assert!(majors.iter().any(|t| t.offset == 94));
+    assert!(minors.iter().any(|m| m.offset == 94));
+
+    let deduplicated = drop_major_collisions(minors, &majors);
+    assert!(deduplicated.iter().all(|m| m.offset != 94));
+    for minor in &deduplicated {
+        assert!(majors.iter().all(|t| t.offset != minor.offset));
+    }
+}

@@ -52,6 +52,34 @@ pub struct Tick {
     pub offset: i64,
 }
 
+/// An unlabeled intermediate tick between neighbouring major marks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MinorTick {
+    pub value: f64,
+    /// Pixels from the low-value end of the axis, in `0..length`.
+    pub offset: i64,
+}
+
+/// Minimum nominal on-screen spacing between neighbouring major marks (in
+/// logical pixels, derived from `scheme.span` and axis length) before minor
+/// ticks are inserted.
+///
+/// The threshold check applies a `1e-9` relative comparison slack so a spacing
+/// that is mathematically exactly on the threshold stays excluded. Multiples of
+/// the major step are excluded by index here; coinciding rounded offsets are
+/// removed by GUI ruler painting.
+pub const MINOR_TICK_THRESHOLD_PX: f64 = 24.0;
+
+/// Minimum nominal on-screen spacing between neighbouring minor ticks (in
+/// logical pixels, derived from `scheme.span` and axis length).
+///
+/// The qualification check applies a `1e-9` relative comparison slack so a
+/// spacing that is mathematically exactly on the minimum gap is accepted.
+pub const MINOR_TICK_MIN_GAP_PX: f64 = 10.0;
+
+/// Relative tolerance for minor-tick spacing and floor comparisons.
+const MINOR_SPACING_SLACK: f64 = 1e-9;
+
 /// One axis to lay out.
 ///
 /// `min` sits at offset 0 and `max` at offset `length - 1`, in that order, so a
@@ -337,6 +365,197 @@ pub fn tick_layout_in(
         }
     }
     empty()
+}
+
+/// Allowed subdivisions (densest first) for each whole-second clock step.
+const CLOCK_MINOR_DIVISORS: &[(f64, &[u32])] = &[
+    (1.0, &[5, 2]),
+    (2.0, &[4, 2]),
+    (5.0, &[5, 2]),
+    (10.0, &[5, 2]),
+    (15.0, &[3]),
+    (30.0, &[6, 3]),
+    (60.0, &[6, 3, 2]),
+    (120.0, &[4, 2]),
+    (300.0, &[5, 2]),
+    (600.0, &[5, 2]),
+    (900.0, &[3]),
+    (1800.0, &[6, 3, 2]),
+    (3600.0, &[6, 4, 3, 2]),
+    (7200.0, &[4, 2]),
+    (10800.0, &[6, 3]),
+    (21600.0, &[6, 3, 2]),
+    (43200.0, &[6, 4, 3, 2]),
+    (DAY, &[4, 3, 2]),
+];
+
+fn minor_divisors(kind: AxisKind, step: f64) -> &'static [u32] {
+    let uses_clock = matches!(kind, AxisKind::Time)
+        || (matches!(kind, AxisKind::PreciseTime | AxisKind::UtcTime(_)) && step >= 1.0);
+    if uses_clock {
+        if step > DAY * (1.0 + 1e-9) {
+            return &[4, 2];
+        }
+        return CLOCK_MINOR_DIVISORS
+            .iter()
+            .find(|(clock_step, _)| (step - clock_step).abs() <= clock_step * 1e-9)
+            .map_or(&[], |(_, divisors)| *divisors);
+    }
+    let exponent = step.log10().floor() as i32;
+    let mantissa = (step / 10f64.powi(exponent)).round() as u32;
+    match mantissa {
+        1 | 10 => &[5, 2],
+        2 => &[4, 2],
+        5 => &[5, 2],
+        _ => &[],
+    }
+}
+
+fn select_minor_divisor(kind: AxisKind, scheme: TickScheme, axis_length: i64) -> Option<u32> {
+    let last_px = (axis_length - 1) as f64;
+    let product = scheme.step * last_px;
+    let major_spacing = if product.is_finite() {
+        product / scheme.span
+    } else {
+        (scheme.step / scheme.span) * last_px
+    };
+    if !major_spacing.is_finite()
+        || major_spacing <= MINOR_TICK_THRESHOLD_PX * (1.0 + MINOR_SPACING_SLACK)
+    {
+        return None;
+    }
+    let is_time = matches!(
+        kind,
+        AxisKind::Time | AxisKind::PreciseTime | AxisKind::UtcTime(_) | AxisKind::Seconds
+    );
+    let sample_step = (kind == AxisKind::Samples).then_some(scheme.step as i128);
+    minor_divisors(kind, scheme.step)
+        .iter()
+        .copied()
+        .find(|&divisor| {
+            let minor_step = scheme.step / f64::from(divisor);
+            if !minor_step.is_finite() || minor_step <= 0.0 {
+                return false;
+            }
+            if is_time && minor_step < 0.001 * (1.0 - MINOR_SPACING_SLACK) {
+                return false;
+            }
+            if let Some(step_int) = sample_step
+                && step_int % i128::from(divisor) != 0
+            {
+                return false;
+            }
+            major_spacing / f64::from(divisor)
+                >= MINOR_TICK_MIN_GAP_PX * (1.0 - MINOR_SPACING_SLACK)
+        })
+}
+
+/// Unlabeled intermediate ticks for an accepted major [`TickScheme`].
+///
+/// The subdivision divisor is chosen from the nominal on-screen major spacing
+/// derived from `scheme.span` (the span `scheme.step` was selected for) and
+/// `axis.length`, when that spacing exceeds [`MINOR_TICK_THRESHOLD_PX`] and the
+/// minor spacing is at least [`MINOR_TICK_MIN_GAP_PX`] logical pixels (both
+/// comparisons apply a `1e-9` relative slack so exact-boundary ratios behave
+/// consistently; rounded pixel offsets may come one pixel closer). Using
+/// `scheme.span` keeps minor density constant while a
+/// scheme is held during panning. Marks are never emitted at a multiple of the
+/// major step; at magnitudes where `f64` spacing exceeds the minor step,
+/// distinct indices can round to one offset, and the ruler painting drops any
+/// minor mark that coincides with a placed major mark. Like [`tick_layout_in`],
+/// a mark may lie outside `[axis.min, axis.max]` by up to one pixel. For
+/// [`AxisKind::Samples`], any exact integer index that cannot be represented
+/// without loss in `f64` is skipped.
+pub fn minor_ticks(kind: AxisKind, axis: Axis, scheme: TickScheme) -> Vec<MinorTick> {
+    let span = axis.max - axis.min;
+    if axis.length < 2
+        || !axis.min.is_finite()
+        || !span.is_finite()
+        || span <= 0.0
+        || !scheme.step.is_finite()
+        || scheme.step <= 0.0
+        || !scheme.span.is_finite()
+        || scheme.span <= 0.0
+    {
+        return Vec::new();
+    }
+    if kind == AxisKind::Samples
+        && (axis.min < 0.0
+            || axis.max > u64::MAX as f64
+            || scheme.step < 1.0
+            || scheme.step.fract() != 0.0)
+    {
+        return Vec::new();
+    }
+    let Some(divisor) = select_minor_divisor(kind, scheme, axis.length) else {
+        return Vec::new();
+    };
+
+    let sample_minor_step =
+        (kind == AxisKind::Samples).then(|| scheme.step as i128 / i128::from(divisor));
+    let minor_step = sample_minor_step.map_or(scheme.step / f64::from(divisor), |s| s as f64);
+    if !minor_step.is_finite() || minor_step <= 0.0 {
+        return Vec::new();
+    }
+    let slack = |quotient: f64| (quotient.abs().max(1.0) * 8.0 * f64::EPSILON).min(1.0 / 1024.0);
+    let (lower, upper) = (axis.min / minor_step, axis.max / minor_step);
+    if !lower.is_finite() || !upper.is_finite() {
+        return Vec::new();
+    }
+    let low = (lower - slack(lower)).ceil();
+    let high = (upper + slack(upper)).floor();
+
+    const INDEX_LIMIT: f64 = 9_007_199_254_740_992.0;
+    if low.abs() > INDEX_LIMIT || high.abs() > INDEX_LIMIT {
+        return Vec::new();
+    }
+    if !(0.0..axis.length as f64).contains(&(high - low)) {
+        return Vec::new();
+    }
+
+    let (first, last) = (low as i64, high as i64);
+    let last_px = (axis.length - 1) as f64;
+    let scale = last_px / span;
+    let pixel = span / last_px;
+    let mut marks = Vec::new();
+    for k in first..=last {
+        if k.rem_euclid(i64::from(divisor)) == 0 {
+            continue;
+        }
+        let (value, delta) = match sample_minor_step {
+            Some(step_int) => {
+                let exact = i128::from(k) * step_int;
+                let value = exact as f64;
+                if !value.is_finite() || value.fract() != 0.0 || value as i128 != exact {
+                    continue;
+                }
+                let delta = if axis.min.fract() == 0.0 {
+                    (exact - axis.min as i128) as f64
+                } else {
+                    value - axis.min
+                };
+                (value, delta)
+            }
+            None => {
+                let value = k as f64 * minor_step;
+                (value, value - axis.min)
+            }
+        };
+        if !value.is_finite() || escape(value, axis) > pixel {
+            continue;
+        }
+        let pos = if scale.is_finite() {
+            delta * scale
+        } else {
+            (delta / span) * last_px
+        };
+        if !pos.is_finite() {
+            continue;
+        }
+        let offset = pos.round().clamp(0.0, last_px) as i64;
+        marks.push(MinorTick { value, offset });
+    }
+    marks
 }
 
 /// The unit this axis prints in, named once instead of on every tick.

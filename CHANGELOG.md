@@ -11,6 +11,10 @@ promise applies to.
 
 ## [Unreleased]
 
+### Added
+
+- Add short unlabeled minor ticks on GUI time and frequency rulers when major marks are far apart, keeping grid lines on the major ticks (#274).
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
