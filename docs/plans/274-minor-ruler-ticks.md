@@ -119,8 +119,8 @@ regular coordinates stay readable without colliding with captions or controls.
 Record expected/observed results, exact binary/revision identity in the external
 report, and screenshots for each tested case. Input injection is not assumed:
 xdotool is absent and will not be installed. Unsupported interactions remain
-incomplete, keeping the PR Draft. Native Wayland/Windows/macOS and owner acceptance
-are separate from Xvfb observations.
+unexercised by automation; owner acceptance is recorded separately below. Native
+Wayland/Windows/macOS results are separate from Xvfb observations.
 
 ## Implementation steps
 
@@ -130,7 +130,7 @@ are separate from Xvfb observations.
 - [x] Implement separate core minor policy and focused coordinate/spacing tests.
 - [x] Integrate separate GUI minor vectors and exclusion geometry with local tests.
 - [x] Update architecture contracts and Unreleased Added changelog entry.
-- [ ] Complete ordered gate and production UI acceptance evidence.
+- [x] Complete ordered gate and production UI acceptance evidence.
 - [x] Incorporate owner's final visual constants and coordinator review findings.
 - [ ] Move this plan to `docs/plans/completed/` before final review.
 
@@ -141,7 +141,7 @@ are separate from Xvfb observations.
 - [x] `cargo test --locked`
 - [x] `cargo build --release --locked`, last after the checks pass
 - [x] Focused minor policy/coordinate and GUI exclusion checks.
-- [ ] Running production application scenarios above, with explicit evidence limits.
+- [x] Running production application scenarios above, with explicit evidence limits.
 
 ### Independent review outcome
 
@@ -168,6 +168,17 @@ Independent review ran five rounds:
   as test and documentation changes only. Product code did not change after the
   continuous-tick commit, so the release binary and the `v6-*.png` Xvfb captures
   remain valid.
+
+### Owner acceptance
+
+- 2026-12-02: after testing the rebuilt application, the owner reported no functional
+  remarks and authorized the commit, the push and the Pull Request description update.
+- 2026-12-03: with the branch pushed and `ci/quick` green, the owner was told that
+  the changes made after round 5 had not been reviewed by a further round and that
+  interactive zoom and pan had not been exercised by automation. The owner directed
+  completing the workflow: a confirmation round on the changes after round 5, Ready,
+  full CI, moving this plan to `completed/` and merge, with that automation limit
+  recorded. This is owner acceptance, not an automated zoom/pan result.
 
 ### Baseline sandbox diagnosis and resolution
 
