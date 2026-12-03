@@ -1032,11 +1032,18 @@ fn minor_ticks_continue_past_last_labelled_major_beside_caption() {
         .map(|m| m.value)
         .filter(|&v| v > 3.0 && v < 4.0)
         .collect();
+    let expected_after_3s = [3.2, 3.4, 3.6, 3.8];
     assert_eq!(
-        after_3s,
-        vec![3.2, 3.4, 3.6, 3.8],
-        "Vertical: expected full time tail beside right UTC caption"
+        after_3s.len(),
+        expected_after_3s.len(),
+        "Vertical: expected full time tail beside right UTC caption, got {after_3s:?}"
     );
+    for (got, expected) in after_3s.iter().zip(expected_after_3s) {
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "Vertical: expected {expected}, got {got}"
+        );
+    }
 }
 
 #[test]
