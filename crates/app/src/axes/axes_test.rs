@@ -851,16 +851,25 @@ fn minor_ticks_run_full_ruler_without_intersecting_captions_or_corner_control() 
 }
 
 fn assert_ticks_avoid_caption_and_corner(frame: &Frame, panel_size: Size<Pixels>, scale: f32) {
+    // Mirror GPUI's half-toward-zero device-pixel edge snapping (window origin is not modelled).
+    let round_half_toward_zero = |v: f32| -> i64 {
+        if v.fract().abs() == 0.5 {
+            v.trunc() as i64
+        } else {
+            v.round() as i64
+        }
+    };
     let snap = |r: Rect| -> (i64, i64, i64, i64) {
         (
-            (r.x * scale).round() as i64,
-            (r.y * scale).round() as i64,
-            ((r.x + r.width) * scale).round() as i64,
-            ((r.y + r.height) * scale).round() as i64,
+            round_half_toward_zero(r.x * scale),
+            round_half_toward_zero(r.y * scale),
+            round_half_toward_zero((r.x + r.width) * scale),
+            round_half_toward_zero((r.y + r.height) * scale),
         )
     };
+    // Treat touching edges as an intersection so ticks must keep strict clearance.
     let intersects = |a: (i64, i64, i64, i64), b: (i64, i64, i64, i64)| -> bool {
-        a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
+        a.0 <= b.2 && a.2 >= b.0 && a.1 <= b.3 && a.3 >= b.1
     };
 
     let bottom_index = usize::from(frame.orientation.vertical());
@@ -979,7 +988,55 @@ fn minor_ticks_continue_past_last_labelled_major_beside_caption() {
             vec![920.0, 940.0, 960.0, 980.0],
             "{orientation:?}: expected full minor set past 0.9 kHz beside kHz caption"
         );
+        // In horizontal orientation the right frequency ruler increases upwards, so the
+        // bottom-right kHz caption sits beside the 0.6..0.7 kHz tail.
+        if !orientation.vertical() {
+            let below_700: Vec<f64> = frame
+                .frequency_minor
+                .iter()
+                .map(|m| m.value)
+                .filter(|&v| v > 600.0 && v < 700.0)
+                .collect();
+            assert_eq!(
+                below_700,
+                vec![620.0, 640.0, 660.0, 680.0],
+                "Horizontal: expected full frequency tail beside right kHz caption"
+            );
+        }
     }
+
+    // Vertical right time ruler: tail past the last labelled major beside the bottom-right UTC caption.
+    let utc = argand_core::RecordingTime::parse("2026-12-01T12:15:00Z").unwrap();
+    let vertical_utc = Frame::measure_view(
+        panel(360., 320.),
+        1.0,
+        Extents {
+            orientation: Mode::Vertical,
+            seconds: (0.0, 4.0),
+            time: crate::navigation::time_ruler::Ruler {
+                start: Some(utc),
+                ..HFDL.time
+            },
+            ..HFDL
+        },
+        &DejaVuSans,
+        Held {
+            time: Some(axis::TickScheme::new(1.0, 4.0)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let after_3s: Vec<f64> = vertical_utc
+        .time_minor
+        .iter()
+        .map(|m| m.value)
+        .filter(|&v| v > 3.0 && v < 4.0)
+        .collect();
+    assert_eq!(
+        after_3s,
+        vec![3.2, 3.4, 3.6, 3.8],
+        "Vertical: expected full time tail beside right UTC caption"
+    );
 }
 
 #[test]
