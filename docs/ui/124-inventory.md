@@ -33,6 +33,18 @@ No fallback is added to enabled leaves. Left/double-click title-control barriers
 Advice, title-bar and ruler-corner adapters are otherwise unchanged. The old
 version-qualified audit below remains historical evidence, not current code.
 
+The remaining owner-approved stock-row attempt uses native `PopupMenuItem` only
+for normal rows that use the menu's exact action-context binding. Explicit Plot
+registered-shortcut rows, differing action/shortcut choices and recent digits
+retain their current composition. Native keycap styling differs visibly from the
+framed special rows; matched dark/light captures and semantics are in
+[the bounded experiment report](../development/275-stock-component-experiments.md).
+Stock styled Popover demonstrably moves focus on controlled opening, so passive
+PropertyAdvice remains unchanged rather than weakening its lifecycle contract.
+The owner authorized same-PR narrow review, which found no substantive issues.
+The coordinator inspected matched captures and verified the exact snapshot.
+Final owner acceptance and Ready/merge remain separate.
+
 ## Prior 0.9.1 reassessment (#226)
 
 The dispositions below supersede the historical 0.6.6 audit that follows.

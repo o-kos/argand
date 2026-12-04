@@ -252,9 +252,10 @@ SDK removal. Product/test code remained unchanged after the reviewed snapshot.
 
 The owner authorized the remaining two audit candidates after focus delegation.
 Class A remains applicable to the issue and its overlay/focus validation. Existing
-coordinator/executor/reviewer roles continue. Keep this investigation and changes
-local; additional review routing is undecided and prior round exceptions do not
-authorize another review, push, Ready, merge, release or SDK cleanup.
+coordinator/executor/reviewer roles continue. The investigation initially stayed
+local pending review routing. The owner subsequently explicitly chose all changes
+within PR #280 and authorized the narrow same-PR review exception recorded below.
+Ready, merge, release and SDK cleanup remain outside this authorization.
 
 1. Replace normal command-row rendering with stock PopupMenuItem only where the
    dispatched action equals the displayed shortcut action and exact context,
@@ -272,9 +273,26 @@ authorize another review, push, Ready, merge, release or SDK cleanup.
 NumericEditor, CurrentCornerControl and Linux TitleBar replacements remain HOLD.
 No other toolkit/version/toolchain/SDK or data-processing changes are included.
 
-- [ ] Inspect exact stock APIs and current consumer contracts.
-- [ ] Run bounded row/Popover experiments and record before/after evidence.
-- [ ] Keep only contract-preserving production simplifications, or document
+- [x] Inspect exact stock APIs and current consumer contracts.
+- [x] Run bounded row/Popover experiments and record before/after evidence.
+- [x] Keep only contract-preserving production simplifications, or document
       concrete blockers and hand off the smallest actual owner decision.
-- [ ] Refresh affected tests, local gate, production acceptance and exact handoff
+- [x] Refresh affected tests, local gate, production acceptance and exact handoff
       before coordinator review routing.
+
+Remaining-attempt results: a two-file normal-row candidate passed the full local
+gate (1,047 tests, 641 app) and release-last. Production dark100% and light125%
+captures compare File/Edit menus, including native versus framed special keycaps.
+Grid mouse/Enter each dispatch once and restore Plot focus; disabled Save stays
+inert/open. Styled Popover's controlled opening demonstrably moves independent
+focus even without outside dismissal. PropertyAdvice therefore remains unchanged.
+Exact source, harness, identities and native limits are recorded in
+[the experiment report](../development/275-stock-component-experiments.md).
+The owner explicitly chose all changes within PR #280 and authorized one narrow
+same-PR review of these remaining attempts. The same independent reviewer checked
+the exact complete snapshot and found no substantive issues. The coordinator
+independently verified the code hash, complete patch including the new report,
+and matched Edit/View captures, finding no basis to block the subtle readable
+stock keycaps. Normal commit/push to the existing Draft is authorized. This
+review-scope decision is not final owner acceptance or Ready/merge authority.
+Product/test code is unchanged after the reviewed snapshot.
