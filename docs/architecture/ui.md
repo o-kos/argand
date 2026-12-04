@@ -38,8 +38,12 @@ invalid values remain open. The standard DatePicker retains topmost-first Enter
 for its dropdown and TimeField. The panel reuses the Reference information
 panel owner and pinned Popover. Edit → Recording metadata…, Ctrl+Alt+M (Cmd+Option+M on macOS), and a small
 standard Ghost corner Button open it. Its borderless 24px target is centered
-in the bottom-right ruler intersection cell in both orientations.
-Its content is the standard toolkit SlidersHorizontal settings icon.
+in the bottom-right ruler intersection cell in both orientations. The plot canvas
+publishes its current-prepaint geometry to the button's deferred Shell sibling,
+so resize positioning never uses the previous frame's retained `PlotView::geometry`.
+The standard Button remains in the main layout tree. A positioning-only wrapper
+applies the measured corner offset during deferred prepaint without another
+layout pass. Its content is the standard toolkit SlidersHorizontal settings icon.
 It replaces the reference-frequency status button. The rich tooltip retains
 Freq/Time plain effective-mode labels, while the accessible label names
 the effective modes in screen order. Ruler captions carry display state: the

@@ -106,6 +106,7 @@ pub(in crate::shell) enum FrequencyIntent {
 pub(in crate::shell) struct PlotView {
     pub(in crate::shell) focus: FocusHandle,
     pub(in crate::shell) snapshot: Option<PlotSnapshot>,
+    pub(in crate::shell) reference_geometry: std::rc::Rc<std::cell::Cell<Option<PlotGeometry>>>,
     pub(in crate::shell) ruler_text_owner: Option<gpui_kit::WeakEntity<Shell>>,
     pub(in crate::shell) pointer: Option<gpui_kit::Point<Pixels>>,
     pub(in crate::shell) pan: Option<Pan>,
@@ -145,6 +146,7 @@ impl PlotView {
         Self {
             focus,
             snapshot: None,
+            reference_geometry: Default::default(),
             ruler_text_owner: None,
             pointer: None,
             pan: None,
