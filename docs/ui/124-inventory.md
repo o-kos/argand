@@ -21,6 +21,18 @@ IntoElement implementation on CurrentCornerControl is removed because GPUI now
 supplies it for every Element. Its positioning-only Element lifecycle is unchanged. Native
 acceptance and remaining platform limits belong in the active migration plan.
 
+The owner-approved focus follow-up replaces `keeps_focus` capture behavior with
+standard Component Button prevention on application-menu, toolbar and status
+buttons. Existing layout wrappers and IDs remain. Real-plot tests demonstrate
+that a ButtonGroup's bare frame is not a Button: Middle on that frame loses focus
+without a fallback. Orientation/selection group wrappers retain a bubble-phase
+non-left fallback when the default was not already prevented by a child. Component
+Button only supplies prevention while enabled: a real busy-conversion test also
+requires this fallback on disabled Application/Grid and File/Analysis controls.
+No fallback is added to enabled leaves. Left/double-click title-control barriers remain. Numeric, menu, tooltip,
+Advice, title-bar and ruler-corner adapters are otherwise unchanged. The old
+version-qualified audit below remains historical evidence, not current code.
+
 ## Prior 0.9.1 reassessment (#226)
 
 The dispositions below supersede the historical 0.6.6 audit that follows.

@@ -628,10 +628,10 @@ impl Shell {
             .gap_1()
             .flex_shrink_0()
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .child(title_control(
-                "title-app-control",
-                self.application_menu_popover(app, cx),
-            ))
+            .child(
+                title_control("title-app-control", self.application_menu_popover(app, cx))
+                    .when(self.conversion_active(), non_left_focus_fallback),
+            )
             // Without a document these act on nothing, and each consumes only
             // its own box, so the gaps between them stay bare title-bar pixels.
             .when(self.view.is_some(), |bar| {
@@ -640,9 +640,15 @@ impl Shell {
                 let grid = self.grid_button(cx);
                 let selection = self.selection_segments(cx);
                 bar.child(separator)
-                    .child(title_control("title-orientation-control", orientation))
-                    .child(title_control("title-grid-control", grid))
-                    .child(title_control("title-selection-control", selection))
+                    .child(title_group_control(
+                        "title-orientation-control",
+                        orientation,
+                    ))
+                    .child(
+                        title_control("title-grid-control", grid)
+                            .when(self.conversion_active(), non_left_focus_fallback),
+                    )
+                    .child(title_group_control("title-selection-control", selection))
             })
     }
 
@@ -1148,32 +1154,6 @@ pub(super) fn toolbar_accent(cx: &gpui_kit::App) -> gpui_kit::Hsla {
     }
 }
 
-/// A chrome control's box, which keeps the keyboard where it was when it is
-/// pressed with a button other than the left one. The toolkit's own
-/// left-press handler prevents the focusing default on the button itself, but
-/// the right and middle press have no such handler, and a `tab_stop(false)`
-/// button still takes focus from a click. The prevention runs in the capture
-/// phase, because the button's automatic focus transfer listens in the bubble
-/// phase and would have taken the keyboard before an ordinary handler on this
-/// box could answer. The left press is left alone there, because the pressed
-/// state that paints the control's active surface settles in a bubble
-/// listener gated on the same flag, and preventing the default for it in the
-/// capture phase would arrive before that listener and drop the highlight.
-pub(super) fn keeps_focus(
-    id: &'static str,
-    child: impl IntoElement,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
-    div()
-        .id(id)
-        .flex()
-        .capture_any_mouse_down(|event, window, _| {
-            if event.button != gpui_kit::MouseButton::Left {
-                window.prevent_default();
-            }
-        })
-        .child(child)
-}
-
 /// One toolbar control's box, which consumes its own left press and double
 /// click so neither arms the title-bar drag that the bare pixels around it,
 /// including the toolbar's gaps, fall through to.
@@ -1181,11 +1161,33 @@ pub(super) fn title_control(
     id: &'static str,
     child: impl IntoElement,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
-    keeps_focus(id, child)
+    div()
+        .id(id)
+        .flex()
+        .child(child)
         .on_mouse_down(MouseButton::Left, |_, _, cx| {
             cx.stop_propagation();
         })
         .on_double_click(|_, _, cx| cx.stop_propagation())
+}
+
+/// The group's bare frame needs protection after its Buttons handled their own pixels.
+fn title_group_control(
+    id: &'static str,
+    child: impl IntoElement,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    non_left_focus_fallback(title_control(id, child))
+}
+
+/// Disabled leaves and bare group frames have no toolkit default prevention.
+pub(super) fn non_left_focus_fallback(
+    control: gpui_kit::Stateful<gpui_kit::Div>,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    control.on_any_mouse_down(|event, window, _| {
+        if event.button != MouseButton::Left && !window.default_prevented() {
+            window.prevent_default();
+        }
+    })
 }
 
 /// The state a toolbar control is in, which decides its whole surface.

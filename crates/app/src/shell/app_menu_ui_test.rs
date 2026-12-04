@@ -472,7 +472,7 @@ fn a_right_or_middle_press_on_a_chrome_button_keeps_the_plot_focused(cx: &mut Te
     let (shell, cx) = open_window(cx);
     open_capture(cx, &shell);
     // A warned analysis makes the range item actionable, which is the only
-    // state its wrapper exists in.
+    // state its range control is actionable.
     shell.update_in(cx, |shell, _, cx| {
         let Some(file) = shell.file.as_mut() else {
             panic!("the capture never opened");
@@ -518,6 +518,10 @@ fn a_right_or_middle_press_on_a_chrome_button_keeps_the_plot_focused(cx: &mut Te
             "toggle-grid",
             "analysis-range",
             "analysis-settings",
+            "file-information",
+            "select-time",
+            "select-band",
+            "select-both",
         ] {
             let at = at(cx, id);
             cx.simulate_mouse_down(at, button, none);
@@ -528,7 +532,7 @@ fn a_right_or_middle_press_on_a_chrome_button_keeps_the_plot_focused(cx: &mut Te
         }
     }
 
-    // The left press still works through the wrapper. Grid toggles the
+    // The left press still works through the standard Button. Grid toggles the
     // grid, which is its own action, and the plot keeps the keyboard, and
     // the pressed surface itself is paint the harness cannot see, which
     // the plan records instead.
@@ -567,6 +571,116 @@ fn a_right_or_middle_press_on_a_chrome_button_keeps_the_plot_focused(cx: &mut Te
     // is that no press moves the keyboard off the target that holds it,
     // which is what the plot keys depend on.
     assert!(plot_focused(cx), "the plot has the keyboard at the end");
+}
+
+struct NonLeftFocusProbe {
+    ancestor: FocusHandle,
+    origin: FocusHandle,
+    plain: FocusHandle,
+    button: FocusHandle,
+    grouped: FocusHandle,
+    disabled: bool,
+    clicks: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl gpui_kit::Render for NonLeftFocusProbe {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let clicks = self.clicks.clone();
+        let grouped = self.clicks.clone();
+        div()
+            .flex()
+            .flex_col()
+            .track_focus(&self.ancestor)
+            .child(div().w_48().h_10().track_focus(&self.origin))
+            .child(
+                div()
+                    .id("plain-focus-target")
+                    .map(gpui_kit::TestSupportExt::test_support)
+                    .w_48()
+                    .h_10()
+                    .track_focus(&self.plain),
+            )
+            .child(
+                Button::new("standard-focus-button")
+                    .label("Button")
+                    .track_focus(&self.button)
+                    .disabled(self.disabled)
+                    .on_click(move |_, _, _| clicks.set(clicks.get() + 1)),
+            )
+            .child(
+                ButtonGroup::new("standard-focus-group")
+                    .disabled(self.disabled)
+                    .child(
+                        Button::new("standard-group-button")
+                            .label("Grouped")
+                            .track_focus(&self.grouped)
+                            .on_click(move |_, _, _| grouped.set(grouped.get() + 1)),
+                    ),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn only_enabled_standard_buttons_protect_independent_non_left_focus(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    cx.update(gpui_kit::init);
+    let (probe, cx) = cx.add_window_view(|window, cx| {
+        window.activate_window();
+        NonLeftFocusProbe {
+            ancestor: cx.focus_handle(),
+            origin: cx.focus_handle(),
+            plain: cx.focus_handle(),
+            button: cx.focus_handle(),
+            grouped: cx.focus_handle(),
+            disabled: false,
+            clicks: Default::default(),
+        }
+    });
+    for disabled in [false, true, false] {
+        probe.update(cx, |probe, cx| {
+            probe.disabled = disabled;
+            cx.notify();
+        });
+        draw(cx);
+        for button in [gpui_kit::MouseButton::Right, gpui_kit::MouseButton::Middle] {
+            for id in [
+                "plain-focus-target",
+                "standard-focus-button",
+                "standard-group-button",
+            ] {
+                cx.update(|window, cx| {
+                    let origin = probe.read(cx).origin.clone();
+                    window.focus(&origin, cx);
+                });
+                draw(cx);
+                let at = at(cx, id);
+                cx.simulate_mouse_down(at, button, Default::default());
+                draw(cx);
+                cx.update(|window, cx| {
+                    let probe = probe.read(cx);
+                    let expected = if id == "plain-focus-target" {
+                        &probe.plain
+                    } else if disabled {
+                        &probe.ancestor
+                    } else {
+                        &probe.origin
+                    };
+                    assert!(
+                        expected.is_focused(window),
+                        "{id}, {button:?}, disabled {disabled}"
+                    );
+                });
+                cx.simulate_mouse_up(at, button, Default::default());
+                draw(cx);
+            }
+        }
+        for id in ["standard-focus-button", "standard-group-button"] {
+            let before = probe.read_with(cx, |probe, _| probe.clicks.get());
+            click(cx, id);
+            let after = probe.read_with(cx, |probe, _| probe.clicks.get());
+            assert_eq!(after, before + usize::from(!disabled));
+        }
+    }
 }
 
 #[gpui_kit::test]

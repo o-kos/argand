@@ -1558,6 +1558,72 @@ fn cancellation_rejects_success_already_queued_by_the_worker(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn conversion_disabled_chrome_preserves_real_plot_focus(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, cx, dir) = converted_fixture(cx, "busy-chrome-focus");
+    shell.update_in(cx, |shell, window, cx| {
+        window.activate_window();
+        let file = shell.file.as_ref().unwrap();
+        let (job, _) = crate::processing::saving::spawn("busy-conversion-test", |_, _| (), |_| ());
+        shell.conversion.running = Some(Converting {
+            job,
+            progress: None,
+            document: file.id,
+            version: shell.editing().unwrap().version(),
+            name: "busy-converted.wav".into(),
+            directory: dir.clone(),
+            output_is_iq: true,
+            opening: argand_io::OpenHints::default(),
+            recording_start: None,
+            container: argand_io::write::Container::Wave,
+            backing: file.unsaved.as_ref().unwrap().backing.clone(),
+        });
+        cx.notify();
+    });
+    frame(cx);
+    let mut lost = Vec::new();
+    for id in [
+        "application-menu-button",
+        "toggle-grid",
+        "orientation-horizontal",
+        "select-time",
+        "file-information",
+        "analysis-settings",
+        "reference-frequency",
+    ] {
+        for button in [gpui_kit::MouseButton::Right, gpui_kit::MouseButton::Middle] {
+            shell.update_in(cx, |shell, window, cx| {
+                let focus = shell.focus_target(cx);
+                assert_ne!(focus, shell.focus);
+                window.focus(&focus, cx);
+            });
+            frame(cx);
+            let at = cx.update(|window, _| window.find(id).bounds().center());
+            cx.simulate_mouse_down(at, button, Default::default());
+            frame(cx);
+            cx.update(|window, cx| {
+                let shell = shell.read(cx);
+                if !shell.focus_target(cx).is_focused(window) {
+                    lost.push(format!("{id} {button:?}"));
+                }
+                assert!(shell.application_menu.is_none());
+            });
+            cx.simulate_mouse_up(at, button, Default::default());
+            frame(cx);
+        }
+    }
+    shell.update(cx, |shell, cx| {
+        shell.conversion.running = None;
+        cx.notify();
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+    assert!(
+        lost.is_empty(),
+        "conversion-disabled chrome lost Plot focus: {lost:?}"
+    );
+}
+
+#[gpui_kit::test]
 fn conversion_blocks_document_actions_and_close_waits_before_unsaved_prompt(
     cx: &mut TestAppContext,
 ) {

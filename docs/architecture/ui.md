@@ -131,7 +131,15 @@ two-callback release on the originating window. Backdrop and deep-preview code
 return the images they drop rather than releasing them.
 
 While a document is shown, the plot owns keyboard focus. Toolbar and status-bar
-buttons are not tab stops, and their clicks never take focus. Menus and popups
+buttons generally are not tab stops, and their pointer presses preserve focus.
+Enabled GPUI Component Button owns default-focus prevention for its own pixels,
+including right/middle presses. The old Argand capture wrapper is removed. A late
+non-left fallback remains for bare orientation/selection ButtonGroup frames and
+for disabled Application/Grid and File/Analysis status controls, only when a child
+has not already prevented the default. Real busy-conversion tests distinguish
+Plot focus from the Shell ancestor and cover those disabled routes.
+`title_control` still consumes left press/double-click, while bare toolbar gaps
+retain title dragging and zooming. Menus and popups
 take focus temporarily and return it through `Shell::focus_target`, which the
 application menu also uses to resolve keycaps. Headless GPUI tests
 (`gpui-kit` `test-support`, dev-only) cover key routing, focus isolation, window

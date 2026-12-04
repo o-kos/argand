@@ -86,11 +86,28 @@ native GPUI focus dispatch. Left activation occurs once; disabling/re-enabling,
 nested popups and gap/drag behavior stay unchanged. Verify focused automated
 scenarios and actual current production Xvfb input before fresh independent review.
 
-- [ ] Inspect and identify the redundant versus still-required guard consumers.
-- [ ] Replace only proven redundant capture with stock Button behavior and extend focused coverage.
-- [ ] Refresh the local fmt/Clippy/test gate, followed by final release build.
-- [ ] Execute isolated Xvfb positive/negative focus and left/gap scenarios.
-- [ ] Refresh exact evidence/handoff and obtain independent review.
+- [x] Inspect and identify the redundant versus still-required guard consumers.
+- [x] Replace only proven redundant capture with stock Button behavior and extend focused coverage.
+- [x] Refresh the local fmt/Clippy/test gate, followed by final release build.
+- [x] Execute isolated Xvfb positive/negative focus and left/gap scenarios.
+- [x] Refresh exact evidence/handoff and obtain independent review, including the owner-authorized targeted exception.
+
+Observed boundary: completely removing the guard fails on Middle over the bare
+orientation group frame, outside the child Button bounds. Orientation/selection
+group wrappers retain a late non-left fallback when the default was not already
+prevented. The accepted third-review correction below adds the same fallback only
+for proven disabled Application/Grid and File/Analysis controls. Ordinary title/status/actionable-range wrappers
+retain layout/IDs but no non-left capture. Left/double-click barriers are unchanged.
+
+The pre-third-review SDK-mode gate passed 1,046 tests (640 application tests), Clippy and
+formatting, followed by the final release build. Production Xvfb verified all 26
+Right/Middle cases over 13 controls/frames using the subsequent Plot-only shortcut,
+a positive Left Grid action, popup press/release/outside ownership, and positive
+bare-gap versus negative Button/frame move/zoom requests. The real X11 requests do
+not establish actual window-manager movement. See the follow-up section in
+[the validation report](../development/275-gpui-kit-validation.md). Fresh review
+of this widened accepted scope reached its third round; disposition of the
+accepted substantive finding below belongs to the coordinator, not a fourth review.
 
 Prior migration checks/reviews below remain historical evidence; this follow-up
 requires refreshed checks and UI evidence for the changed code. The same Class A
@@ -202,3 +219,31 @@ After successful new-SDK validation and completion of this Issue, remove the old
 0.9.1 SDK only under the owner's explicit authorization and after the coordinator
 checks references and running consumers. Preserve it while any application still
 uses it, throughout implementation, review and CI. Wireroom remains untouched.
+
+### Current review follow-up: conversion-disabled controls
+
+The third review identified that Component Button delegates non-left focus protection
+only while enabled. The earlier replacement-state scenario did not disable title
+controls, and the standalone probe shared its origin with the ancestor focus target.
+A real busy-conversion fixture and an independent-origin probe now distinguish
+these cases. Reproduce before changing product code; retain only proven disabled
+control fallbacks, never restore redundant capture on enabled Button leaves.
+Earlier follow-up gates/UI evidence do not validate this additional change. Refresh
+the affected gate and evidence before coordinator disposition. No push is authorized
+at that review follow-up stage; the later owner-authorized disposition below supersedes this hold.
+
+The accepted third-review fix now retains a late fallback on conversion-disabled
+Application/Grid and unavailable File/Analysis controls only. The independent-origin
+probe no longer masks ancestor focus transfer. Before-fix evidence contains six
+real Plot focus losses; all 13 focused tests pass after correction. Refreshed fmt,
+Clippy and 1,047 workspace tests (641 application tests) plus doc-tests pass, followed
+by the successful release-last build. Current production Xvfb reran all 26 enabled
+non-left cases, positive Left Grid/Range/popup activation and six gap/control move/zoom
+request checks. Busy native interaction remains unperformed, not an implied pass.
+The report binds exact binary/code identity and evidence. The third-review finding
+is accepted. The owner explicitly authorized one extra targeted review beyond the
+normal three-round limit. The same independent reviewer confirmed the corrected
+snapshot, resolved P2, and found no residual substantive issues. The coordinator
+independently verified the snapshot and gate, then authorized normal commit/push
+to the existing Draft. This exception does not authorize Ready, merge, release or
+SDK removal. Product/test code remained unchanged after the reviewed snapshot.
