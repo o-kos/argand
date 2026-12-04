@@ -154,13 +154,13 @@ def build_install(prefix):
         records = {}
         for artifact in sorted(artifacts):
             copy_artifact(artifact, libs, records)
-        identity = dict(format=1, compiler=version, target=host, kit="0.9.1",
+        identity = dict(format=1, compiler=version, target=host, kit="0.12.0",
                         lock_sha256=digest(HERE / "Cargo.lock"), artifacts=records)
         build_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         identity["build_id"] = build_id
         (staging / "manifest.json").write_text(json.dumps(identity, indent=2, sort_keys=True) + "\n")
         for name, value in [("rustc-version.txt", version), ("target.txt", host + "\n"),
-                            ("kit-version.txt", "0.9.1\n")]:
+                            ("kit-version.txt", "0.12.0\n")]:
             (staging / name).write_text(value)
         destination = prefix / build_id
         if destination.exists():
@@ -189,7 +189,7 @@ def verify(directory):
         raise ValueError("Installed SDK build identity/directory mismatch")
     if manifest["lock_sha256"] != digest(HERE / "Cargo.lock"):
         raise ValueError("Installed SDK uses another locked backend graph; build/select the approved graph")
-    if manifest["kit"] != "0.9.1":
+    if manifest["kit"] != "0.12.0":
         raise ValueError("Installed SDK does not match the approved GPUI Kit version")
     for name, checksum in manifest["artifacts"].items():
         if Path(name).name != name or digest(directory / "lib" / name) != checksum:

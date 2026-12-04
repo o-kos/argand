@@ -15,6 +15,10 @@ promise applies to.
 
 - Add short unlabeled minor ticks on GUI time and frequency rulers when major marks are far apart, keeping grid lines on the major ticks (#274).
 
+### Changed
+
+- Upgrade the GUI toolkit to GPUI Kit 0.12.0 with improved tooltips, popup focus and mouse-gesture handling. Building from source now requires Rust 1.100 or newer (#275).
+
 ### Fixed
 
 - Keep the Recording metadata corner button attached to the ruler intersection throughout window resizing in both orientations (#278).

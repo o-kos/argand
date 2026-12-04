@@ -8,7 +8,42 @@ Scope: the production application tree. The #126 compatibility fixture was remov
 stage; the `fft_scheduling` performance probe lives under `crates/app/benches`; the fixture's
 history stays in [126-compatibility](126-compatibility/).
 
-## Current 0.9.1 reassessment (#226)
+## GPUI Kit 0.12.0 migration (#275)
+
+The application now uses GPUI Kit 0.12.0 with default gpui-pre 0.3.15.
+The previous audit below remains version-qualified evidence, not a claim that
+every limitation has been re-established in 0.12.0. This migration preserves the
+existing shared controls and approved interactions rather than proactively
+removing workarounds. DatePicker keeps standard state and behavior with a jiff
+civil-date formatting boundary. Menu builders, explicit Element wrappers and
+PathBuilder call sites are checked against the new source graph. The explicit
+IntoElement implementation on CurrentCornerControl is removed because GPUI now
+supplies it for every Element. Its positioning-only Element lifecycle is unchanged. Native
+acceptance and remaining platform limits belong in the active migration plan.
+
+The owner-approved focus follow-up replaces `keeps_focus` capture behavior with
+standard Component Button prevention on application-menu, toolbar and status
+buttons. Existing layout wrappers and IDs remain. Real-plot tests demonstrate
+that a ButtonGroup's bare frame is not a Button: Middle on that frame loses focus
+without a fallback. Orientation/selection group wrappers retain a bubble-phase
+non-left fallback when the default was not already prevented by a child. Component
+Button only supplies prevention while enabled: a real busy-conversion test also
+requires this fallback on disabled Application/Grid and File/Analysis controls.
+No fallback is added to enabled leaves. Left/double-click title-control barriers remain. Numeric, menu, tooltip,
+Advice, title-bar and ruler-corner adapters are otherwise unchanged. The old
+version-qualified audit below remains historical evidence, not current code.
+
+The remaining stock-row attempt was tested and independently reviewed, then
+withdrawn by the owner's explicit visual-consistency decision. All command rows
+again use the existing Argand renderer with shared framed Kbd, preserving the
+registered Plot shortcut on disabled empty-window Cut as well as normal rows.
+Special recent rows, structural separators/submenus and stock popup infrastructure
+are unchanged. The tested native-keycap alternative and its withdrawal remain in
+[the experiment report](../development/275-stock-component-experiments.md).
+Stock styled Popover demonstrably moves focus on controlled opening, so passive
+PropertyAdvice also remains unchanged. No new widget or lifecycle is introduced.
+
+## Prior 0.9.1 reassessment (#226)
 
 The dispositions below supersede the historical 0.6.6 audit that follows.
 Source paths name the registry `gpui-component-0.9.1`, `gpui-base-0.9.1` and

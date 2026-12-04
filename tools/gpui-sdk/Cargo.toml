@@ -2,13 +2,13 @@
 name = "gpui-kit-sdk"
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.100"
 publish = false
 
 [lib]
 crate-type = ["dylib"]
 
 [dependencies]
-gpui-kit = { version = "=0.9.1", features = ["test-support"] }
+gpui-kit = { version = "=0.12.0", features = ["test-support"] }
 
 [workspace]

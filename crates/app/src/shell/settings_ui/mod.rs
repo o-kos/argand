@@ -321,9 +321,14 @@ impl Shell {
                 .interactivity()
                 .tooltip(move |_, cx| status_panel_tooltip(panel, modes, cx));
         }
-        super::app_menu_ui::keeps_focus(
-            focus,
-            hints::pinned(
+        div()
+            .id(focus)
+            .flex()
+            .when(
+                !available && panel != StatusPanel::Reference,
+                super::app_menu_ui::non_left_focus_fallback,
+            )
+            .child(hints::pinned(
                 popover,
                 &hint,
                 button,
@@ -333,9 +338,8 @@ impl Shell {
                     gpui_kit::Anchor::BottomLeft
                 },
                 cx,
-            ),
-        )
-        .into_any_element()
+            ))
+            .into_any_element()
     }
 
     pub(super) fn information_panel_backdrop(
@@ -587,15 +591,17 @@ impl Shell {
         let actionable =
             presentation.is_some_and(|presentation| presentation.next_action.is_some());
         let range_content = if actionable {
-            super::app_menu_ui::keeps_focus(
-                "analysis-range-keeps-focus",
-                status_control("analysis-range", range_label, false, cx).on_click(
-                    move |_, window, cx| {
-                        window.dispatch_action(Box::new(UseRecommendedRange), cx);
-                    },
-                ),
-            )
-            .into_any_element()
+            div()
+                .id("analysis-range-keeps-focus")
+                .flex()
+                .child(
+                    status_control("analysis-range", range_label, false, cx).on_click(
+                        move |_, window, cx| {
+                            window.dispatch_action(Box::new(UseRecommendedRange), cx);
+                        },
+                    ),
+                )
+                .into_any_element()
         } else {
             div()
                 .id("analysis-range")

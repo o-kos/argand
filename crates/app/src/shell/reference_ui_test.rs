@@ -50,6 +50,69 @@ fn editor(shell: &Entity<Shell>, cx: &gpui_kit::VisualTestContext) -> Entity<Edi
 }
 
 #[gpui_kit::test]
+fn metadata_status_buttons_preserve_real_plot_focus_without_non_left_capture(
+    cx: &mut TestAppContext,
+) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx) = opened(cx);
+    for disabled in [false, true, false] {
+        shell.update_in(cx, |shell, window, cx| {
+            shell.replacement_active = disabled;
+            window.focus(&shell.focus_target(cx), cx);
+            cx.notify();
+        });
+        frame(cx);
+        shell.read_with(cx, |shell, _| {
+            assert_eq!(shell.is_reference_editable(), !disabled);
+        });
+        let mut targets = cx.update(|window, _| {
+            [
+                "reference-frequency",
+                "file-information",
+                "analysis-settings",
+            ]
+            .map(|id| (id, window.find(id).bounds().center()))
+            .to_vec()
+        });
+        targets.extend(cx.update(|window, _| {
+            ["orientation-horizontal", "select-time"].map(|id| {
+                let bounds = window.find(id).bounds();
+                let frame = gpui_kit::point(bounds.center().x, bounds.top() - px(0.5));
+                assert!(!bounds.contains(&frame));
+                (id, frame)
+            })
+        }));
+        for (id, at) in targets {
+            for button in [MouseButton::Right, MouseButton::Middle] {
+                cx.simulate_mouse_down(at, button, Default::default());
+                frame(cx);
+                cx.update(|window, cx| {
+                    let shell = shell.read(cx);
+                    assert!(
+                        shell.focus_target(cx).is_focused(window),
+                        "{id}, {button:?}, replacement {disabled} retains real plot focus"
+                    );
+                    assert!(
+                        hints::Panel::ALL
+                            .into_iter()
+                            .all(|panel| { !shell.information_hint(panel).read(cx).is_open() })
+                    );
+                });
+                cx.simulate_mouse_up(at, button, Default::default());
+                frame(cx);
+            }
+        }
+    }
+    cx.update(|window, cx| window.click("reference-frequency", cx));
+    frame(cx);
+    shell.read_with(cx, |shell, cx| {
+        assert!(shell.reference.hint.read(cx).is_open());
+    });
+    cx.simulate_keystrokes("escape");
+    frame(cx);
+}
+
+#[gpui_kit::test]
 fn status_reference_edits_and_saves_without_changing_samples(cx: &mut TestAppContext) {
     let _cleanup = crate::test_context::cleanup(cx);
     let (shell, dir, cx) = opened(cx);
@@ -346,6 +409,16 @@ fn untouched_start_draft_preserves_precise_trim_origin_on_blur_and_escape(cx: &m
         cx.update(|window, cx| window.click("reference-frequency", cx));
         frame(cx);
         let input = editor(&shell, cx).read_with(cx, |editor, _| editor.start_input.clone());
+        let civil_start = input.read_with(cx, |input, _| {
+            input
+                .date_time()
+                .start()
+                .map(|value| value.strftime("%Y-%m-%dT%H:%M:%S%.9fZ").to_string())
+        });
+        assert_eq!(
+            civil_start.as_deref(),
+            Some("2026-11-23T12:34:56.000000000Z")
+        );
         input.update_in(cx, |input, window, cx| {
             window.focus(&input.focus_handle(cx), cx)
         });

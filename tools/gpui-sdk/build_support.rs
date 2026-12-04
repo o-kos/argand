@@ -37,7 +37,7 @@ pub fn configure() {
     );
     assert_eq!(
         read("kit-version.txt").trim(),
-        "0.9.1",
+        "0.12.0",
         "GPUI Kit SDK toolkit mismatch"
     );
     for name in ["lib/libgpui_kit_sdk.so", "manifest.json"] {
