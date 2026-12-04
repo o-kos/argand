@@ -77,7 +77,7 @@ documents, with SDK integration in `docs/development/gpui-sdk.md`.
 - [x] Obtain explicit authorization before building/installing/selecting a new SDK.
 - [x] Validate the explicitly selected new SDK with the ordinary local gate.
 - [x] Exercise current production UI on isolated Xvfb and record limitations.
-- [ ] Complete independent review and current-revision assessment.
+- [x] Complete independent review and current-revision assessment.
 - [ ] Move this plan to completed only when all required work is accepted.
 
 ## Validation
@@ -147,8 +147,21 @@ requires the full applicable local gate. Draft CI is quick-only, not full valida
   identity, scenarios, 34 captures and explicit extended/platform limits are in
   [the validation report](../development/275-gpui-kit-validation.md). No product
   code changed after the reviewed snapshot or passing gates.
-- A fresh exact-state coordinator/review assessment and owner acceptance remain
-  pending. The PR stays Draft; Ready, merge and release are not authorized.
+- Independent read-only review and coordinator assessment are complete for the
+  implementation and final SDK/UI evidence. Owner acceptance remains pending.
+  The PR stays Draft; Ready, merge and release are not authorized.
+
+## Independent review
+
+- Round 1, `gpt-6.1-sol` high: no substantive findings on the exact portable
+  implementation snapshot before SDK authorization.
+- Round 2, `gpt-6.1-sol` high: no substantive findings on the final implementation,
+  SDK and UI evidence snapshot. The reviewer independently checked exact ELF
+  linkage, SDK/test logs, scenario captures and cleared WAVE metadata/PCM.
+- No substantive findings were accepted or rejected in either round. The final
+  round is clean. The coordinator independently verified the newly selected SDK
+  and the continued presence of the old installation.
+- The owner still controls acceptance, Ready/merge and conditioned SDK cleanup.
 
 ## Post-completion
 
