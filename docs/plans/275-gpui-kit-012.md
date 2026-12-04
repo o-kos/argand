@@ -247,3 +247,34 @@ snapshot, resolved P2, and found no residual substantive issues. The coordinator
 independently verified the snapshot and gate, then authorized normal commit/push
 to the existing Draft. This exception does not authorize Ready, merge, release or
 SDK removal. Product/test code remained unchanged after the reviewed snapshot.
+
+## Approved remaining stock-component attempts
+
+The owner authorized the remaining two audit candidates after focus delegation.
+Class A remains applicable to the issue and its overlay/focus validation. Existing
+coordinator/executor/reviewer roles continue. Keep this investigation and changes
+local; additional review routing is undecided and prior round exceptions do not
+authorize another review, push, Ready, merge, release or SDK cleanup.
+
+1. Replace normal command-row rendering with stock PopupMenuItem only where the
+   dispatched action equals the displayed shortcut action and exact context,
+   keyboard/click/disabled/checked/focus/accessibility and geometry remain valid.
+   Native keycap appearance is an explicitly disclosed authorized experiment;
+   compare its concrete presentation and do not force materially inconsistent
+   mixed rows. Retain recent digits, distinct shortcut actions and special submenus
+   where required. Prefer exposed styling hooks over recreating a stock renderer.
+2. Try stock Component Popover rendering for Range and Sample Format advice.
+   Preserve close X, fresh-hover reopening, passive focus, Select suppression,
+   Range action/keycap, readable-side choice, bounded width and tooltip fallback.
+   If required hooks are absent, demonstrate exact-source/targeted limits rather
+   than adding machinery to recreate existing behavior around the stock control.
+
+NumericEditor, CurrentCornerControl and Linux TitleBar replacements remain HOLD.
+No other toolkit/version/toolchain/SDK or data-processing changes are included.
+
+- [ ] Inspect exact stock APIs and current consumer contracts.
+- [ ] Run bounded row/Popover experiments and record before/after evidence.
+- [ ] Keep only contract-preserving production simplifications, or document
+      concrete blockers and hand off the smallest actual owner decision.
+- [ ] Refresh affected tests, local gate, production acceptance and exact handoff
+      before coordinator review routing.
