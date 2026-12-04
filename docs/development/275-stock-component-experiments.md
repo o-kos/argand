@@ -210,3 +210,14 @@ captures. This restores previously approved/reviewed product/test source, with o
 documentation/evidence updates beyond that state. It is not new substantive code,
 a new reviewer round or final owner acceptance. Normal Draft commit/push is
 authorized; Ready, merge, release and SDK removal remain separate.
+
+## Final owner acceptance
+
+The owner accepted the exact current uniform command-renderer restoration and
+authorized the remaining standard #275 workflow. The coordinator had independently
+confirmed the restored reviewed source graph and current evidence. The
+[completed plan](../plans/completed/275-gpui-kit-012.md) records that acceptance
+and the full-CI/merge/cleanup boundaries. No source change or new reviewer round
+is introduced by completion documentation. Historical stock-row and passive-Popover
+experiment outcomes and the explicit native acceptance limits remain unchanged.
+Release/tag creation is not authorized; executor finalization does not remove SDKs.

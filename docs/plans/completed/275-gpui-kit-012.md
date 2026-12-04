@@ -2,6 +2,12 @@
 
 Resolves #275.
 
+**Status:** completed and accepted by the owner on 2026-12-04. The owner authorized
+the remaining standard workflow: final plan/docs push, Ready/full CI, squash merge
+and safe branch cleanup after all required exact-head checks pass. This supersedes
+earlier stage-specific Draft/acceptance holds below. No release or SDK removal is
+part of executor finalization; conditioned old-SDK cleanup is coordinated separately.
+
 ## Overview
 
 Upgrade Argand's source toolkit and standalone SDK producer from GPUI Kit 0.9.1
@@ -105,7 +111,7 @@ Right/Middle cases over 13 controls/frames using the subsequent Plot-only shortc
 a positive Left Grid action, popup press/release/outside ownership, and positive
 bare-gap versus negative Button/frame move/zoom requests. The real X11 requests do
 not establish actual window-manager movement. See the follow-up section in
-[the validation report](../development/275-gpui-kit-validation.md). Fresh review
+[the validation report](../../development/275-gpui-kit-validation.md). Fresh review
 of this widened accepted scope reached its third round; disposition of the
 accepted substantive finding below belongs to the coordinator, not a fourth review.
 
@@ -127,7 +133,7 @@ and role assignments apply. Old-SDK cleanup remains post-completion only.
 - [x] Validate the explicitly selected new SDK with the ordinary local gate.
 - [x] Exercise current production UI on isolated Xvfb and record limitations.
 - [x] Complete independent review and current-revision assessment.
-- [ ] Move this plan to completed only when all required work is accepted.
+- [x] Move this plan to completed after explicit owner acceptance of all required work.
 
 ## Validation
 
@@ -194,7 +200,7 @@ requires the full applicable local gate. Draft CI is quick-only, not full valida
   with actual date editing/clearing/save, nested popup/menu/Select interactions,
   released selection, and settled resize/orientation checks. Exact binary/SDK
   identity, scenarios, 34 captures and explicit extended/platform limits are in
-  [the validation report](../development/275-gpui-kit-validation.md). No product
+  [the validation report](../../development/275-gpui-kit-validation.md). No product
   code changed after the reviewed snapshot or passing gates.
 - Independent read-only review and coordinator assessment are complete for the
   implementation and final SDK/UI evidence. Owner acceptance remains pending.
@@ -287,7 +293,7 @@ Grid mouse/Enter each dispatch once and restore Plot focus; disabled Save stays
 inert/open. Styled Popover's controlled opening demonstrably moves independent
 focus even without outside dismissal. PropertyAdvice therefore remains unchanged.
 Exact source, harness, identities and native limits are recorded in
-[the experiment report](../development/275-stock-component-experiments.md).
+[the experiment report](../../development/275-stock-component-experiments.md).
 The owner explicitly chose all changes within PR #280 and authorized one narrow
 same-PR review of these remaining attempts. The same independent reviewer checked
 the exact complete snapshot and found no substantive issues. The coordinator
@@ -338,3 +344,20 @@ matched File/Edit captures. This is restoration of previously approved/reviewed
 product/test source plus documentation/evidence updates, not new substantive code
 or a new reviewer round. Normal commit/push to the existing Draft is authorized.
 Ready, merge, release and SDK removal remain outside this disposition.
+
+## Final owner acceptance and workflow handoff
+
+The owner accepted the latest exact uniform-menu restoration and authorized the
+remaining standard Issue workflow. All implementation and acceptance tasks above
+are complete. The final product/test graph remains identical to the independently
+reviewed focus-delegation state; only completion/acceptance documentation changes
+in this finalization commit. No new substantive source or review round is claimed.
+Current source-local and native evidence/limits remain as recorded.
+
+Normal pre-push checks precede the final push. The Ready transition requests
+current full Linux/Windows/macOS validation and ci/full; merge must wait for every
+required platform to succeed and all review conversations to be resolved on the
+exact current head with an up-to-date base. Then squash merge without bypass and
+conditionally remove only accepted Issue refs after preservation/cleanliness checks.
+Do not create a release/tag. Old SDK removal remains the coordinator's separate
+post-completion operation after Issue closure and consumer/reference verification.
