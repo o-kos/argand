@@ -68,9 +68,10 @@ scales. Its existing keyboard and panel entry paths remain unchanged.
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| The button matches the ruler corner on every painted frame during continuous resize in both orientations | A focused test forces the first resized frame with stale retained geometry; 36 production-application captures inspect settled post-resize frames at 100%, 125%, and 150% scale | First-frame test and captured frames passed | The captures do not prove every intermediate frame, flicker absence, or continuous window-manager dragging |
+| The button matches the ruler corner on every painted frame during continuous resize in both orientations | A focused test forces the first resized frame with stale retained geometry; 36 production-application captures inspect settled post-resize frames at 100%, 125%, and 150% scale, with expected geometry and a fully painted bottom border verified for every capture | First-frame test and captured frames passed | The captures do not prove every intermediate frame, flicker absence, or continuous window-manager dragging |
 | No jump or lag remains after resize ends | Inspect grow, shrink, and settled frames in both orientations | Passed for captured X11 frames | Native Wayland, Windows, and macOS were not exercised |
-| Ruler geometry, plot size, analysis requests, and cold-start behavior are unchanged | Inspect the scoped diff and run the complete workspace suite | Passed | No formal cold-start benchmark was run |
+| Ruler geometry, plot size, and analysis requests are unchanged | Inspect the scoped diff and run the complete workspace suite | Passed | No new analysis request or separate layout pass was found |
+| Cold-start and first-display performance | No timing benchmark performed | Not measured | Performance remains unverified even though the diff adds no analysis request or separate layout pass |
 | Positioning is covered at 100% and 125–150% scale | Run the production application with `GPUI_X11_SCALE_FACTOR` at 1.0, 1.25, and 1.5 | Passed for captured X11 frames | Toolkit scale factor on X11, not a compositor-controlled native Wayland scale |
 | Appearance and behavior remain unchanged | Exercise tooltip, click, pinned panel dismissal, outside click, reopening, orientation switching, and existing automated reference-control tests | Passed | Software rendering emitted DRI3 warnings on Xvfb |
 
@@ -102,11 +103,14 @@ scales. Its existing keyboard and panel entry paths remain unchanged.
   is under `target/ui-acceptance-278/final-scale-{100,125,150}/evidence/`.
   The run covered six grow/shrink window sizes in both orientations at each scale,
   tooltip and pinned-panel interactions, outside-click and Escape dismissal,
-  reopening, and `Ctrl+T` orientation switching. Each capture was taken after a
-  250 ms resize wait, pointer positioning, and a further 50 ms wait. These are
-  settled post-resize observations, not a continuous-drag or flicker recording.
-  The owner desktop was not used. Native Wayland, Windows, macOS, and
-  window-manager frame dragging remain untested.
+  reopening, and `Ctrl+T` orientation switching. Each capture sequence started
+  after a 250 ms resize wait, pointer positioning, and a further 50 ms wait.
+  Every one of the 36 resized captures was accepted only after its X11 geometry
+  matched the requested size and its complete bottom border was painted in the
+  window border color. These are settled post-resize observations, not a
+  continuous-drag or flicker recording. The owner desktop was not used. Native
+  Wayland, Windows, macOS, window-manager frame dragging, and cold-start timing
+  remain untested.
 
 ## Independent review
 
@@ -114,7 +118,12 @@ scales. Its existing keyboard and panel entry paths remain unchanged.
   subtree layout was replaced by main-tree layout plus a positioning-only
   deferred prepaint wrapper. The evidence now distinguishes forced first-frame
   regression coverage from settled X11 captures and explicitly leaves continuous
-  dragging and flicker unverified. Round 2 is pending on the revised snapshot.
+  dragging and flicker unverified.
+- Round 2, `gpt-6.2-sol` high: no positioning defects found; both P3 evidence
+  findings accepted. All application captures were retaken with expected
+  geometry and fully painted bottom-border verification for every resized frame.
+  Cold-start and first-display performance is now explicitly marked unmeasured.
+  Round 3 is pending on the revised snapshot.
 
 ## Post-completion
 
