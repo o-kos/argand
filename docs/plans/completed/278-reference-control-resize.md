@@ -50,9 +50,10 @@ scales. Its existing keyboard and panel entry paths remain unchanged.
   focus, pointer, or keyboard behavior.
 - Add focused coverage that distinguishes current-frame positioning from the
   retained previous-frame measurement.
-- Keep the branch stacked on the owner-selected local
-  `feature/274-minor-ruler-ticks` revision. Minor ruler ticks are not part of
-  this fix.
+- Start from the owner-selected local `feature/274-minor-ruler-ticks` revision.
+  Minor ruler ticks are not part of this fix. After #274 was merged, integrate
+  `main` and resolve its documentation conflicts so the final Pull Request diff
+  contains only #278 changes.
 
 ## Rejected alternatives
 
