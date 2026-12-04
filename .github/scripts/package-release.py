@@ -136,7 +136,7 @@ def rust_notices(cargo_home=None):
                           'license': metadata.get('license'), 'authors': metadata.get('authors', []),
                           'repository': metadata.get('repository'), 'readme': metadata.get('readme'),
                           'notices': sorted(notices)})
-    lucide = Path('gpui-kit-assets-0.9.1/LICENSE-LUCIDE')
+    lucide = Path('gpui-kit-assets-0.12.0/LICENSE-LUCIDE')
     if not any(relative == lucide for relative, _ in files):
         raise ValueError('missing locked GPUI Lucide/Feather asset notice')
     return files, inventory

@@ -23,16 +23,25 @@ migration is necessary. No DSP, session-schema or optional UI redesign is in sco
 - Owner-approved scope supersedes the original Issue's 0.11.0/shared-project target:
   migrate Argand only to 0.12.0. Wireroom is frozen and must not be changed.
 - Use the clean main checkout on a normal Issue branch. No additional worktree.
-- Retain installed Rust 1.98.1, pins, features outside the agreed graph, ordinary
+- The initial Rust 1.98.1 constraint was superseded after the concrete upstream
+  compiler failure: the owner explicitly authorized replacing it with stable
+  1.100.1, updating the Argand pin/minimum and removing the old installed
+  toolchain after verification. Preserve features outside the agreed graph,
   workspace-local target paths and the current machine-local SDK selection.
-- Leave the installed 0.9.1 SDK immutable. Building, installing and selecting a new
-  SDK requires the owner's explicit authorization after independent preparation.
+- Leave the installed 0.9.1 SDK immutable during implementation. After portable
+  validation and clean independent review, the owner explicitly authorized building,
+  installing and selecting the new SDK. Removal of the old SDK is conditioned on
+  successful build and completion of this Issue, with consumer/reference checks
+  coordinated separately. Do not delete it during validation.
 - The portable source path may be built now. Do not remove SDK selection merely
   to exercise source mode, which bypasses the selected SDK by feature.
 - Keep chrono/jiff conversion at the standard DatePicker string boundary without
   adding an application jiff dependency if the toolkit API permits it.
 - Apply the project UI acceptance workflow. Native runs use isolated Xvfb, never
   the owner's desktop. X11 evidence does not establish native Wayland behavior.
+- Missing-icon diagnostics are upstream debug-only, once per rendered missing
+  path. Portable source release builds gain no such warnings; SDK diagnostics
+  follow the producer profile.
 - No Ready transition, merge or release in the present authorization.
 
 ## Context
@@ -49,40 +58,102 @@ documents, with SDK integration in `docs/development/gpui-sdk.md`.
 
 | Criterion | Verification / scenario | Result | Limits |
 | --- | --- | --- | --- |
-| Reproducible 0.12.0/default 0.3.15 graph with X11 and Wayland | Both locks, feature tree, source build | Pending | No Fast or registry patch |
-| Recording start retains UTC, original fractional precision, clear/commit behavior | Existing and focused DatePicker tests plus production interaction | Pending | Headless tests are not native UI acceptance |
-| SDK producer and consumers agree and reject stale installations | SDK safety tests, build guard and explicit new-SDK validation | Pending | New SDK authorization still required |
-| UI and renderer regression checks | Tooltips, buttons, menus, popup focus, gestures, #273 rulers and #278 zoom/resize in production Xvfb | Pending | Native Wayland, Windows and macOS remain separate evidence |
-| Correct release notices | Packaging policy tests and current-graph notice collection | Pending | No publication |
+| Reproducible 0.12.0/default 0.3.15 graph with X11 and Wayland | Both locks, feature tree, source build | Portable source checks passed | No enabled Fast or registry patch; native Wayland untested |
+| Recording start retains UTC, original fractional precision, clear/commit behavior | Existing and focused DatePicker tests plus production interaction | Automated and native X11 scenarios passed | Extended platform coverage remains unperformed |
+| SDK producer and consumers agree and reject stale installations | SDK safety tests, build guard and explicit new-SDK validation | Passed on new explicitly selected SDK | Old SDK retained pending conditioned cleanup |
+| UI and renderer regression checks | Tooltips, buttons, menus, popup focus, ordinary released gesture, rulers and settled resize in production Xvfb | Local X11 scenarios passed | Native Wayland, Windows/macOS, compositor-intercepted release and continuous-drag/flicker checks remain unperformed |
+| Correct release notices | Packaging policy tests and current-graph notice collection | Passed | No publication |
 
 ## Implementation steps
 
 - [x] Inspect clean checkout, workflow, installed compiler, current SDK selection and published target APIs.
-- [ ] Update app/SDK manifests and reproducible lock files on the agreed graph.
-- [ ] Adapt DatePicker boundary only where required and preserve precision semantics.
-- [ ] Update SDK identity/verification/build guards, release notice fixtures and docs/changelog.
-- [ ] Run affected policy tests and the portable source local gate.
-- [ ] Obtain explicit authorization before building/installing/selecting a new SDK.
-- [ ] Validate the explicitly selected new SDK with the ordinary local gate.
-- [ ] Exercise current production UI on isolated Xvfb and record limitations.
+- [x] Update app/SDK manifests and reproducible lock files on the agreed graph.
+- [x] Adapt DatePicker formatting boundary only where required, with unchanged commit logic and additional second-resolution civil presentation assertion.
+- [x] ➕ Remove the redundant CurrentCornerControl IntoElement implementation after the new GPUI blanket implementation produced E0119. The Element layout/prepaint/paint wrapper is unchanged.
+- [x] ➕ Migrate the existing marker/button stacking assertion to final scene-quad positions: the new renderer batches overlapping quads at equal DrawOrder while preserving their final insertion order. Keep the click-ownership assertion and product painting unchanged.
+- [x] Update SDK identity/verification/build guards, release notice fixtures and docs/changelog.
+- [x] ➕ Replace the host Rust with owner-authorized 1.100.1, synchronize pins/minimums and remove old 1.98.1 after verification.
+- [x] Run the complete portable source local gate with the replacement compiler. Affected Python checks passed.
+- [x] Obtain explicit authorization before building/installing/selecting a new SDK.
+- [x] Validate the explicitly selected new SDK with the ordinary local gate.
+- [x] Exercise current production UI on isolated Xvfb and record limitations.
 - [ ] Complete independent review and current-revision assessment.
 - [ ] Move this plan to completed only when all required work is accepted.
 
 ## Validation
 
-- [ ] `cargo fmt --all -- --check`
-- [ ] `cargo clippy --all-targets --locked --features source-toolkit,toolkit-test-support`
-- [ ] `cargo test --locked --features source-toolkit,toolkit-test-support`
-- [ ] `cargo build --release --locked --features source-toolkit` after previous checks
-- [ ] SDK and packaging Python tests, lock-graph inclusion and feature inspection
-- [ ] Ordinary SDK Clippy/tests/release gate after authorization and explicit selection
-- [ ] Production Xvfb interactions after required checks and current release build
+- [x] `cargo fmt --all -- --check`
+- [x] `cargo clippy --all-targets --locked --features source-toolkit,toolkit-test-support`
+- [x] `cargo test --locked --features source-toolkit,toolkit-test-support`
+- [x] `cargo build --release --locked --features source-toolkit` after previous checks
+- [x] SDK and packaging Python tests, lock-graph inclusion and feature inspection
+- [x] Ordinary SDK Clippy/tests/release gate after authorization and explicit selection
+- [x] Production Xvfb interactions after required checks and current release build
 
 Initial plan-only push skips the code hook and full build gate: it changes only
 this plan and does not claim source or SDK validation. Every later code push
 requires the full applicable local gate. Draft CI is quick-only, not full validation.
 
+## Validation evidence and resolved compatibility findings
+
+- `cargo fmt --all -- --check` passed.
+- SDK safety tests passed (7), including rejection of an old 0.9.1 toolkit with a
+  correctly computed manifest identity. Packaging policy tests passed (9).
+- The SDK external locked graph is a subset of the application lock. Both enabled
+  feature trees include gpui-pre 0.3.15, X11 and Wayland with no enabled Fast.
+  Cargo retains upstream optional Fast packages in the locks, as it did before.
+- Real fetched-graph notice collection passed: 1,430 notice files across 894
+  downloaded packages, including the new 0.12.0 toolkit/assets/component notices.
+  Lucide/Feather fixture bytes are unchanged from upstream 0.12.0.
+- Portable all-target Clippy failed in upstream `gpui-pre-macros` 0.3.15,
+  `src/derive_inspector_reflection.rs:169`: `line.trim_prefix(' ')` uses unstable
+  `trim_prefix_suffix` on the approved installed Rust 1.98.1 (E0658).
+  Log: `/tmp/argand-275-clippy.log` (task-local, not a portable artifact).
+- Upstream follow-up identifies Rust 1.100 as the minimum for this graph:
+  [gpui-kit #4331](https://github.com/longbridge/gpui-kit/issues/4331) and
+  [gpui-kit #4332](https://github.com/longbridge/gpui-kit/issues/4332).
+  The coordinator verified this evidence. The owner then explicitly authorized
+  replacement of host Rust with 1.100.1 and removal of the old toolchain.
+- The replacement is complete: exact installed 1.100.1 compiler, Cargo, rustfmt,
+  Clippy and components were verified before switching default/pin. No running
+  process used the old compiler before rustup removed it. Exactly one toolchain
+  remains, active/default 1.100.1. The unrelated rustup profile, disabled automatic
+  installation and empty overrides are unchanged. Root and SDK minimums plus the
+  README badge now agree at 1.100. No backend patch or override was introduced.
+- On 1.100.1 the final formatting and all-target Clippy checks passed, followed
+  by all 1,044 workspace tests (638 application tests) and doc-tests. The final
+  portable release build passed after those checks. Cargo emits two non-failing
+  manifest warnings for existing unused workspace `gpui-kit`/`image` declarations
+  because consumers use source aliases. No Clippy suppression was added.
+- The first full application run exposed a test-oracle mismatch, not a paint
+  inversion: marker and button share DrawOrder 1 at final quad positions 192
+  and 195. The new renderer preserves tie insertion order and assigns quad GPU
+  depth from the final vector index. The migrated assertion requires strictly
+  ordered final positions and retains the click assertion. The focused scenario
+  and final full application suite pass, without product paint changes.
+- The dependency-free checkout-identity regression passed with the new compiler,
+  including live/removed previous checkout and alternate final output cases.
+- Release packaging and CLI smoke checks passed for both portable Linux archives,
+  including packaged aspec rendering the synthetic I/Q FLAC fixture. Both binaries
+  report 0.3.0. ELF dependencies contain no SDK dylib or SDK runtime path. Artifacts
+  remain under the workspace-local target; no package was published.
+- After explicit authorization the 0.12.0 SDK was built, installed and selected.
+  Ordinary SDK-mode fmt/Clippy and all 1,044 tests plus doc-tests passed, followed
+  by the final SDK-linked release build. Existing consumer build-support tests
+  passed all six cases. The old 0.9.1 SDK remains untouched pending completion.
+- Current-production Xvfb scenarios passed at 100%, 125% light and 150% dark,
+  with actual date editing/clearing/save, nested popup/menu/Select interactions,
+  released selection, and settled resize/orientation checks. Exact binary/SDK
+  identity, scenarios, 34 captures and explicit extended/platform limits are in
+  [the validation report](../development/275-gpui-kit-validation.md). No product
+  code changed after the reviewed snapshot or passing gates.
+- A fresh exact-state coordinator/review assessment and owner acceptance remain
+  pending. The PR stays Draft; Ready, merge and release are not authorized.
+
 ## Post-completion
 
 Merge, branch cleanup and release require the normal workflow and authorization.
-Retain the previous immutable SDK while any other application uses it.
+After successful new-SDK validation and completion of this Issue, remove the old
+0.9.1 SDK only under the owner's explicit authorization and after the coordinator
+checks references and running consumers. Preserve it while any application still
+uses it, throughout implementation, review and CI. Wireroom remains untouched.

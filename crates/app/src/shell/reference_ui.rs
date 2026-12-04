@@ -169,7 +169,7 @@ fn panel(owner: WeakEntity<Shell>, window: &mut Window, cx: &mut gpui_kit::App) 
                 let start = match value.start() {
                     Some(value) => {
                         let Some(start) = argand_core::RecordingTime::parse(
-                            &value.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+                            &value.strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
                         ) else {
                             editor.start_refused = true;
                             cx.notify();
@@ -790,14 +790,6 @@ impl gpui_kit::Element for CurrentCornerControl {
         if *painted {
             self.control.paint(window, cx);
         }
-    }
-}
-
-impl gpui_kit::IntoElement for CurrentCornerControl {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 

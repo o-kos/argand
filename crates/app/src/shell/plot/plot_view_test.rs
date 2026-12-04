@@ -1576,16 +1576,14 @@ fn zoom_buttons_keep_paint_and_click_ownership_over_the_paste_marker(cx: &mut Te
         let paper: gpui_kit::Background = cx.theme().background.opacity(0.55).into();
         let marker = quads
             .iter()
-            .find(|quad| quad.background == marker_ink && quad.bounds.contains(&centre))
+            .position(|quad| quad.background == marker_ink && quad.bounds.contains(&centre))
             .expect("the paste marker crosses the zoom button");
         let control = quads
             .iter()
-            .find(|quad| quad.background == paper && quad.bounds.contains(&centre))
+            .position(|quad| quad.background == paper && quad.bounds.contains(&centre))
             .expect("the standard pair paints over the marker");
-        assert!(
-            marker.order < control.order,
-            "the marker stays below the buttons"
-        );
+        // The final scene order includes insertion order within a shared draw batch.
+        assert!(marker < control, "the marker stays below the buttons");
         window.click("Zoom in time", cx);
     })
     .unwrap();

@@ -8,7 +8,20 @@ Scope: the production application tree. The #126 compatibility fixture was remov
 stage; the `fft_scheduling` performance probe lives under `crates/app/benches`; the fixture's
 history stays in [126-compatibility](126-compatibility/).
 
-## Current 0.9.1 reassessment (#226)
+## GPUI Kit 0.12.0 migration (#275)
+
+The application now uses GPUI Kit 0.12.0 with default gpui-pre 0.3.15.
+The previous audit below remains version-qualified evidence, not a claim that
+every limitation has been re-established in 0.12.0. This migration preserves the
+existing shared controls and approved interactions rather than proactively
+removing workarounds. DatePicker keeps standard state and behavior with a jiff
+civil-date formatting boundary. Menu builders, explicit Element wrappers and
+PathBuilder call sites are checked against the new source graph. The explicit
+IntoElement implementation on CurrentCornerControl is removed because GPUI now
+supplies it for every Element. Its positioning-only Element lifecycle is unchanged. Native
+acceptance and remaining platform limits belong in the active migration plan.
+
+## Prior 0.9.1 reassessment (#226)
 
 The dispositions below supersede the historical 0.6.6 audit that follows.
 Source paths name the registry `gpui-component-0.9.1`, `gpui-base-0.9.1` and

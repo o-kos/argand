@@ -346,6 +346,16 @@ fn untouched_start_draft_preserves_precise_trim_origin_on_blur_and_escape(cx: &m
         cx.update(|window, cx| window.click("reference-frequency", cx));
         frame(cx);
         let input = editor(&shell, cx).read_with(cx, |editor, _| editor.start_input.clone());
+        let civil_start = input.read_with(cx, |input, _| {
+            input
+                .date_time()
+                .start()
+                .map(|value| value.strftime("%Y-%m-%dT%H:%M:%S%.9fZ").to_string())
+        });
+        assert_eq!(
+            civil_start.as_deref(),
+            Some("2026-11-23T12:34:56.000000000Z")
+        );
         input.update_in(cx, |input, window, cx| {
             window.focus(&input.focus_handle(cx), cx)
         });
