@@ -1,5 +1,10 @@
 # GPUI Kit 0.12 stock-component experiments (#275)
 
+**Current disposition:** the stock normal-row implementation below is a historical
+tested alternative, explicitly withdrawn by the owner for consistent framed File/Edit
+keycaps. All command rows use the existing Argand renderer again. The styled
+Popover substitution remains rejected for passive-focus incompatibility.
+
 ## Scope and baseline
 
 The owner authorized the two remaining audit attempts after focus delegation:
@@ -93,7 +98,7 @@ Two pre-existing unused-workspace-dependency warnings remain, with no suppressio
 
 - Two-file product/test patch SHA-256:
   `4e016f8c1c9f9c75fcce57f74a3cf1aff7b4dc8c92d5ae04e953d490468b9b4b`.
-- Current production binary SHA-256:
+- Tested stock-alternative production binary SHA-256:
   `a4ee42a8a310572c140e8e321687ddba8eda814f574f83d3f98d72d538957625`.
 - Before: `target/ui-acceptance-275-stock-before/evidence/01-file-before.png`
   and `02-edit-before.png`, using the unchanged baseline binary named above.
@@ -140,3 +145,68 @@ disposition documentation changed after review; product/test code is unchanged.
 This scope/review choice is not final acceptance, Ready, merge, release or old-SDK
 removal authority. The Popover experiment remains a rejected substitution with
 PropertyAdvice product behavior unchanged, not a claim of native balloon migration.
+
+## Owner decision: restore uniform framed command rows
+
+After discussing the visible File/Edit difference and preserving Ctrl+X on disabled
+Cut, the owner explicitly chose the existing Argand renderer for all command rows.
+The two affected product/test files were restored byte-for-byte from the previously
+reviewed focus-delegation revision. A complete tracked non-documentation comparison
+to that revision passes, not just a comparison of the two touched files. There is
+no new product/test graph difference relative to that reviewed state. Typed actions,
+contexts, disabled/checked semantics, stock menu dispatch/focus infrastructure,
+separators/submenus and specialized recent rows are unchanged.
+
+The clean narrow stock-row review above remains a factual historical result, not
+acceptance of that appearance after the owner's reversal. The earlier mixed native
+File/Edit captures are the before comparison. Refreshed current gate and framed
+production evidence follow below. Coordinator assesses this exact restoration and
+its documentation/evidence without assuming another product-review exception.
+The subsequent coordinator assessment below authorizes normal Draft commit/push. Ready, merge, release and SDK cleanup
+remain outside this step.
+
+### Current uniform-renderer evidence
+
+- Entire tracked non-documentation graph compares equal to reviewed revision
+  `0588edce5a6881098ef77b4248109c8f81c125d4`. Both restored source files are
+  byte-identical. This is restoration of previously reviewed product behavior,
+  not a new renderer. The normal-row experiment is withdrawn for visual consistency.
+- Current `cargo fmt --all --check`, all-target workspace Clippy with `-D warnings`,
+  all 1,047 workspace tests (641 app) plus doc-tests pass, followed by release-last
+  in 1m22s. Raw logs: `/tmp/argand-275-uniform-{clippy,tests,release}.log`.
+- Current binary SHA-256:
+  `4ff49968a61bff69af54b9862834540b17be9abb5fa8376c96b50f2a7b9007b8`.
+  ELF requires the same immutable selected SDK and retains its c2b91a… RUNPATH.
+- `target/ui-acceptance-275-uniform/evidence/01-file-framed.png`,
+  `02-edit-framed-idle.png`, `03-view-framed.png` show matched current menu rows
+  with uniformly framed shortcuts. `04-edit-selection.png` shows a complete
+  released time selection enabling Cut/Copy; `05-copy-restored-plot.png` shows
+  Copy dismissing the menu while preserving the selection. `semantics.json` and
+  its log assert Grid mouse and focused-submenu Enter each toggle once, and
+  subsequent Plot-only Ctrl+T works/restores orientation after each and after Copy.
+- `target/ui-acceptance-275-uniform-empty/evidence/01-empty-edit-cut-shortcut.png`
+  shows disabled Cut retaining framed Ctrl+X with no file loaded. Its
+  `02-empty-cut-stays-disabled.png` shows an actual Cut click leaves the empty
+  window unchanged and the menu open.
+- `target/ui-acceptance-275-uniform-light/evidence/01-file-light-small.png` and
+  `02-edit-light-small.png` show matched framed File/Edit rows at 125% light and
+  800x500 physical (640x400 logical). Every row fits and remains readable.
+- All nine current captures were inspected. Driver process records bind exact
+  source/binary/environment and child PIDs. Explicit isolated Xvfb :275, private
+  XDG directories, unset Wayland/DBus and unchanged HOME protect the user's session.
+  All task-owned application/Xvfb groups were stopped. No SDK change occurred.
+
+Earlier ignored target screenshot/driver directories from the stock comparison
+were absent during this restoration. Their paths above describe historical
+observations, not currently guaranteed retained artifacts. No withdrawn-stock
+version was rebuilt and no old screenshots were reconstructed. Current conclusions
+use fresh uniform-renderer evidence plus exact reviewed-source equality. Native
+Wayland/Windows/macOS, busy conversion and every input route/intermediate frame
+remain unperformed in this refresh. Earlier platform limits are not promoted to
+passing results. Coordinator assessment of this restoration's documentation and
+evidence is complete: the coordinator independently confirmed full tracked
+non-documentation graph equality, the exact restoration patch and matched File/Edit
+captures. This restores previously approved/reviewed product/test source, with only
+documentation/evidence updates beyond that state. It is not new substantive code,
+a new reviewer round or final owner acceptance. Normal Draft commit/push is
+authorized; Ready, merge, release and SDK removal remain separate.

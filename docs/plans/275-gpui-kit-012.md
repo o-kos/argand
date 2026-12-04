@@ -318,6 +318,23 @@ diff; any divergence must be reported before push, without assuming another revi
 exception. Only a later normal Draft push is in scope after assessment. Ready,
 merge, release and old-SDK cleanup remain pending final owner acceptance.
 
-- [ ] Restore exact prior product/test source and verify graph equality.
-- [ ] Refresh normal gate and current production native scenarios.
-- [ ] Record alternative withdrawal and exact evidence for coordinator assessment.
+- [x] Restore exact prior product/test source and verify graph equality.
+- [x] Refresh normal gate and current production native scenarios.
+- [x] Record alternative withdrawal and exact evidence for coordinator assessment.
+
+Uniform restoration result: the two source files exactly match the reviewed
+focus-delegation revision; the complete tracked non-documentation graph also
+compares equal. Current fmt/Clippy, all 1,047 tests (641 app) plus doc-tests and
+release-last pass. Nine inspected current Xvfb captures show consistently framed
+File/Edit/View rows, disabled empty-window Cut with Ctrl+X before/after its inert
+click, real released selection enabling Cut/Copy, Copy dismissal with Plot focus,
+and 125% light File/Edit at the supported 640x400 logical minimum. Grid mouse and
+focused Enter each toggle once and restore Plot shortcuts. Exact current binary
+and artifacts are recorded in the experiment report. Earlier ignored screenshot
+paths may no longer exist and were not reconstructed or used as current evidence.
+The coordinator independently confirmed the exact complete snapshot, byte equality
+of the entire non-documentation graph to the previously reviewed revision, and
+matched File/Edit captures. This is restoration of previously approved/reviewed
+product/test source plus documentation/evidence updates, not new substantive code
+or a new reviewer round. Normal commit/push to the existing Draft is authorized.
+Ready, merge, release and SDK removal remain outside this disposition.

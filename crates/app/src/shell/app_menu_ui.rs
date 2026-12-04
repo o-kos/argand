@@ -1001,7 +1001,12 @@ fn open_from(owner: &WeakEntity<Shell>, open: bool, window: &mut Window, cx: &mu
     });
 }
 
-/// A command row using the menu's stock action-context keycap rendering.
+/// A command row that keeps the stock dispatch and carries the shared keycap.
+///
+/// The stock menu paints its own keycaps, borderless and transparent, where every
+/// other shortcut in the application uses the framed one. The row is an element
+/// for that reason alone, and keeps `.action(..)` and `.checked(..)` so the menu
+/// still dispatches, checks, selects and navigates it.
 fn action_row<A: command::Command>(
     label: &str,
     action: A,
@@ -1030,14 +1035,6 @@ pub(in crate::shell) fn command_row<A: command::Command>(
     shortcut_context: Option<&'static str>,
     commands: command::Availability,
 ) -> PopupMenuItem {
-    if shortcut_context.is_none() {
-        return commands.item(
-            action,
-            PopupMenuItem::new(label.to_owned()).checked(checked),
-        );
-    }
-    // Explicit registered-context shortcuts can remain visible without that
-    // context in the current focus path, unlike stock menu keycap resolution.
     let shortcut = Some(action.boxed_clone());
     command_row_with_shortcut(
         label,

@@ -901,7 +901,7 @@ const ORIENTATION_ROW: u64 = 2;
 const FILE_SEPARATOR: u64 = 1;
 
 #[gpui_kit::test]
-fn a_stock_action_row_draws_its_keycap_when_its_binding_resolves(cx: &mut TestAppContext) {
+fn an_action_row_draws_the_shared_keycap_when_its_binding_resolves(cx: &mut TestAppContext) {
     let _cleanup = crate::test_context::cleanup(cx);
     let (shell, cx) = open_window(cx);
     open_capture(cx, &shell);
@@ -924,7 +924,7 @@ fn a_stock_action_row_draws_its_keycap_when_its_binding_resolves(cx: &mut TestAp
     let capped = row_width(cx, ORIENTATION_ROW);
     assert!(
         capped > bare,
-        "the row grew to hold the stock keycap, {bare} then {capped}"
+        "the row grew to hold the framed keycap, {bare} then {capped}"
     );
     press(cx, "enter");
     assert!(!menu_open(cx, &shell), "and the row still dispatches once");
