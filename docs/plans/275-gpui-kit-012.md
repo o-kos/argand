@@ -8,7 +8,8 @@ Upgrade Argand's source toolkit and standalone SDK producer from GPUI Kit 0.9.1
 to 0.12.0, using its ordinary default gpui-pre 0.3.15 backend with X11 and Wayland.
 Preserve recording-start UTC, precision, clearing and commit semantics. Retain the
 current renderer workarounds and application controls unless compilation proves a
-migration is necessary. No DSP, session-schema or optional UI redesign is in scope.
+migration is necessary, with the separately approved focus-guard follow-up below.
+No DSP, session-schema or optional UI redesign is in scope.
 
 ## Roles and risk
 
@@ -63,6 +64,37 @@ documents, with SDK integration in `docs/development/gpui-sdk.md`.
 | SDK producer and consumers agree and reject stale installations | SDK safety tests, build guard and explicit new-SDK validation | Passed on new explicitly selected SDK | Old SDK retained pending conditioned cleanup |
 | UI and renderer regression checks | Tooltips, buttons, menus, popup focus, ordinary released gesture, rulers and settled resize in production Xvfb | Local X11 scenarios passed | Native Wayland, Windows/macOS, compositor-intercepted release and continuous-drag/flicker checks remain unperformed |
 | Correct release notices | Packaging policy tests and current-graph notice collection | Passed | No publication |
+
+## Approved follow-up: delegate Button focus protection
+
+After the read-only stock-control audit, the owner approved only the first
+candidate: remove redundant right/middle `keeps_focus` capture where standard
+GPUI Component 0.12.0 Button already prevents default mouse focus. Preserve
+existing left activation, styles, identities, popup ownership and title drag.
+No menu-row, Advice, numeric, shortcut, title-bar or corner redesign is authorized.
+
+The covering controls are the application menu button, both orientation and
+selection groups, Grid, About, File information, Recording metadata, Analysis
+settings and actionable range. Inspect enabled and disabled Button/Group/Popover
+paths separately; retain a narrow guard wherever a non-Button or unprotected
+structural case genuinely requires it. `title_control` keeps its left-press and
+double-click propagation barriers, and bare toolbar gaps retain title dragging.
+
+Expected behavior: Right/Middle neither changes the previous focus nor activates
+commands/panels. An ordinary focusable non-Button remains a positive control for
+native GPUI focus dispatch. Left activation occurs once; disabling/re-enabling,
+nested popups and gap/drag behavior stay unchanged. Verify focused automated
+scenarios and actual current production Xvfb input before fresh independent review.
+
+- [ ] Inspect and identify the redundant versus still-required guard consumers.
+- [ ] Replace only proven redundant capture with stock Button behavior and extend focused coverage.
+- [ ] Refresh the local fmt/Clippy/test gate, followed by final release build.
+- [ ] Execute isolated Xvfb positive/negative focus and left/gap scenarios.
+- [ ] Refresh exact evidence/handoff and obtain independent review.
+
+Prior migration checks/reviews below remain historical evidence; this follow-up
+requires refreshed checks and UI evidence for the changed code. The same Class A
+and role assignments apply. Old-SDK cleanup remains post-completion only.
 
 ## Implementation steps
 
