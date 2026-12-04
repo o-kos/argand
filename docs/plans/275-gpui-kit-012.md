@@ -296,3 +296,28 @@ and matched Edit/View captures, finding no basis to block the subtle readable
 stock keycaps. Normal commit/push to the existing Draft is authorized. This
 review-scope decision is not final owner acceptance or Ready/merge authority.
 Product/test code is unchanged after the reviewed snapshot.
+
+## Owner decision: unify command-item presentation
+
+The owner explicitly chose the existing Argand command-row renderer for all
+command rows, restoring uniform framed keycaps between File and Edit while
+retaining registered Ctrl+X on disabled Cut. The tested stock-row alternative is
+withdrawn for visual consistency, not because its normal-row dispatch failed.
+Restore the two affected product/test files exactly to the independently reviewed
+and tested focus-delegation revision, if comparison confirms no other required
+behavior would be lost. Keep action/context/disabled/checked semantics, stock
+popup infrastructure, separators/submenus and specialized recent rows unchanged.
+No tooltip or other-widget edits, toolkit/SDK change or Wireroom work.
+
+The issue remains Class A with existing role assignments. First verify the entire
+tracked product/test graph equals that reviewed revision, then run the current
+normal gate and isolated production File/Edit comparisons, including disabled
+Cut with no file, selection/focus/activation and scaled small-window geometry.
+Coordinator scopes the evidence/documentation review if there is no new product
+diff; any divergence must be reported before push, without assuming another review
+exception. Only a later normal Draft push is in scope after assessment. Ready,
+merge, release and old-SDK cleanup remain pending final owner acceptance.
+
+- [ ] Restore exact prior product/test source and verify graph equality.
+- [ ] Refresh normal gate and current production native scenarios.
+- [ ] Record alternative withdrawal and exact evidence for coordinator assessment.
