@@ -22,6 +22,7 @@ promise applies to.
 ### Fixed
 
 - Keep the Recording metadata corner button attached to the ruler intersection throughout window resizing in both orientations (#278).
+- Improve readability of rotated vertical ruler labels by applying perceptual contrast and gamma correction matching GPUI's monochrome text rendering (#273).
 
 ## [0.3.0] - 2026-11-30
 

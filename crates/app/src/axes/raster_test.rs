@@ -108,7 +108,6 @@ fn request() -> Request {
     Request {
         scale: 1.,
         dilation: 0,
-        correction: TextCorrection::Corrected,
         color: gpui_kit::rgb(0xabcdef).into(),
         lines: vec![Line {
             text: "−12,5".into(),
@@ -150,9 +149,6 @@ fn request_identity_tracks_shaping_generation_style_and_device_scale() {
     assert!(!original.same(&changed));
     changed = original.clone();
     changed.lines[0].text.push('0');
-    assert!(!original.same(&changed));
-    changed = original.clone();
-    changed.correction = TextCorrection::Raw;
     assert!(!original.same(&changed));
 }
 
@@ -204,7 +200,7 @@ fn contrast_and_gamma_transfer_matches_endpoints_and_boosts_edges() {
 }
 
 #[test]
-fn alpha_lut_respects_color_opacity_and_toggle() {
+fn alpha_lut_respects_color_opacity_and_platform_policy() {
     let params = GammaParameters::from_settings(1.8, 1.0);
     let semi = Rgba {
         r: 0.7,
@@ -215,6 +211,11 @@ fn alpha_lut_respects_color_opacity_and_toggle() {
     let lut = alpha_lut_with_gamma(semi, true, params);
     assert_eq!(lut[0], 0);
     assert_eq!(lut[255], 128);
-    assert_eq!(TextCorrection::Corrected.toggle(), TextCorrection::Raw);
-    assert_eq!(TextCorrection::Raw.toggle(), TextCorrection::Corrected);
+
+    let platform_lut = alpha_lut(gpui_kit::rgb(0x9ca3af), params);
+    if cfg!(target_os = "macos") {
+        assert_eq!(platform_lut[128], 128);
+    } else {
+        assert!(platform_lut[128] > 128 + 20);
+    }
 }

@@ -22,7 +22,6 @@ fn invalidated_batch_cannot_reenter_a_captured_snapshot() {
         lines: vec![],
         scale: 1.,
         dilation: 0,
-        correction: raster::TextCorrection::Corrected,
         color: gpui_kit::rgb(0).into(),
     };
     let batch = Rc::new(Prepared {
@@ -54,7 +53,6 @@ fn actual_batch_backpressure_retries_and_accounts_until_originating_window_relea
         scale: 1.,
         color: gpui_kit::rgb(0).into(),
         dilation: 0,
-        correction: raster::TextCorrection::Corrected,
     };
     let buffer = image::RgbaImage::from_pixel(512, 512, image::Rgba([0, 0, 0, 255]));
     let entry = Arc::new(Entry {
@@ -62,7 +60,6 @@ fn actual_batch_backpressure_retries_and_accounts_until_originating_window_relea
         scale: 1.,
         color: request.color,
         dilation: 0,
-        correction: raster::TextCorrection::Corrected,
         image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
         offset: point(px(0.), px(0.)),
         bytes: MAX_ACTIVE_BYTES,
@@ -128,14 +125,12 @@ fn partial_current_views_preserve_static_ink_but_never_old_cursor_style_or_gener
         scale: 1.,
         color: ink,
         dilation: 0,
-        correction: raster::TextCorrection::Corrected,
     };
     let entry = Arc::new(Entry {
         line: line.clone(),
         scale: 1.,
         color: ink,
         dilation: 0,
-        correction: raster::TextCorrection::Corrected,
         image: Arc::new(RenderImage::new(vec![image::Frame::new(
             image::RgbaImage::new(2, 2),
         )])),
@@ -232,7 +227,7 @@ impl PlatformTextSystem for FixedGlyphTextSystem {
 }
 
 #[gpui_kit::test]
-fn correction_mode_switch_rebuilds_entries_and_retires_old_batch_after_two_frames(
+fn corrected_batch_publishes_per_glyph_alpha_and_retires_replaced_images_after_two_frames(
     cx: &mut gpui_kit::TestAppContext,
 ) {
     let _cleanup = crate::test_context::cleanup(cx);
@@ -241,7 +236,8 @@ fn correction_mode_switch_rebuilds_entries_and_retires_old_batch_after_two_frame
         inner: gpui_kit::NoopTextSystem::new(),
         mask: vec![0, 128, 255, 64],
     });
-    let ink: Hsla = gpui_kit::rgb(0x9ca3af).into();
+    let light_ink: Hsla = gpui_kit::rgb(0x9ca3af).into();
+    let dark_ink: Hsla = gpui_kit::rgb(0x374151).into();
     let layout = Arc::new(gpui_kit::LineLayout {
         font_size: px(11.),
         width: px(8.),
@@ -264,128 +260,70 @@ fn correction_mode_switch_rebuilds_entries_and_retires_old_batch_after_two_frame
         top: -8.,
         style: None,
     };
-    let corrected_request = Request {
+    let first_request = Request {
         lines: vec![line],
         scale: 1.,
-        color: ink,
+        color: light_ink,
         dilation: 0,
-        correction: raster::TextCorrection::Corrected,
     };
-    let raw_request = Request {
-        correction: raster::TextCorrection::Raw,
-        ..corrected_request.clone()
+    let second_request = Request {
+        color: dark_ink,
+        ..first_request.clone()
     };
 
-    let mut cache =
-        Cache::new(platform).with_gamma(raster::GammaParameters::from_settings(1.8, 1.0));
+    let params = raster::GammaParameters::from_settings(1.8, 1.0);
+    let mut cache = Cache::new(platform).with_gamma(params);
     let cx = cx.add_empty_window();
     cx.update(|window, cx| {
-        assert!(cache.update(corrected_request.clone(), window, cx));
-        let corrected_batch = cache.prepared().unwrap();
-        assert!(corrected_batch.matches(&corrected_request));
+        assert!(cache.update(first_request.clone(), window, cx));
+        let first_batch = cache.prepared().unwrap();
+        assert!(first_batch.matches(&first_request));
         assert!(
-            corrected_batch
-                .matching(&raw_request)
+            first_batch
+                .matching(&second_request)
                 .unwrap()
                 .entries
                 .is_empty(),
-            "switched correction mode must not reuse entries from the old mode"
+            "changed color must not reuse entries from the old batch"
         );
-        let corrected_bytes = corrected_batch.entries[0].image.as_bytes(0).unwrap();
-        let corrected_mid_alpha = corrected_bytes[3]; // pixel (0, 0) after -90 rotation is raw 128
-        assert_eq!(cache.pending_bytes.get(), 0);
-
-        assert!(cache.update(raw_request.clone(), window, cx));
-        assert!(!corrected_batch.valid.get());
-        let raw_batch = cache.prepared().unwrap();
-        assert!(raw_batch.matches(&raw_request));
-        let raw_bytes = raw_batch.entries[0].image.as_bytes(0).unwrap();
-        let raw_alphas: Vec<u8> = raw_bytes
+        let first_alphas: Vec<u8> = first_batch.entries[0]
+            .image
+            .as_bytes(0)
+            .unwrap()
             .as_chunks::<4>()
             .0
             .iter()
             .map(|px| px[3])
             .collect();
-        assert_eq!(raw_alphas, vec![128, 64, 0, 255]);
+        let expected_lut = raster::alpha_lut(light_ink.into(), params);
+        assert_eq!(
+            first_alphas,
+            vec![
+                expected_lut[128],
+                expected_lut[64],
+                expected_lut[0],
+                expected_lut[255]
+            ]
+        );
         if cfg!(target_os = "macos") {
-            assert_eq!(corrected_mid_alpha, 128);
+            assert_eq!(first_alphas[0], 128);
         } else {
-            assert!(corrected_mid_alpha > 128 + 20);
+            assert!(first_alphas[0] > 128 + 20);
         }
+        assert_eq!(cache.pending_bytes.get(), 0);
 
+        // Unchanged request reuses the exact batch without re-rasterizing or retiring.
+        assert!(!cache.update(first_request.clone(), window, cx));
+        assert!(Rc::ptr_eq(&cache.prepared().unwrap(), &first_batch));
+
+        // Color change rebuilds and retires the replaced batch after two frames.
+        assert!(cache.update(second_request.clone(), window, cx));
+        assert!(!first_batch.valid.get());
         assert_eq!(cache.pending_bytes.get(), 16);
         window.simulate_next_frame(cx);
         assert_eq!(cache.pending_bytes.get(), 16);
         window.render_frame(cx);
         window.simulate_next_frame(cx);
         assert_eq!(cache.pending_bytes.get(), 0);
-    });
-}
-
-#[gpui_kit::test]
-fn shortcut_toggles_ruler_text_correction_without_clearing_spectral_analysis(
-    cx: &mut gpui_kit::TestAppContext,
-) {
-    let _cleanup = crate::test_context::cleanup(cx);
-    let (shell, cx) = crate::shell::replace_ui::tests::open_window(cx);
-    let shortcut = if cfg!(target_os = "macos") {
-        "cmd-alt-g"
-    } else {
-        "ctrl-alt-g"
-    };
-    shell.update(cx, |shell, _| {
-        shell.ruler_text = Some(Cache::new(Arc::new(gpui_kit::NoopTextSystem::new())));
-    });
-    // Inert before a document is open.
-    cx.simulate_keystrokes(shortcut);
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, _| {
-        assert_eq!(
-            shell.ruler_text.as_ref().unwrap().correction(),
-            raster::TextCorrection::Corrected
-        );
-    });
-
-    let dir = argand_io::testutil::TempDir::new("ruler-text-toggle");
-    let path = dir.join("capture.wav");
-    crate::shell::replace_ui::tests::write_wave(&path, 2400);
-    shell.update_in(cx, |shell, window, cx| {
-        shell.open(crate::document::Origin::new(path), window, cx)
-    });
-    crate::shell::replace_ui::tests::wait_until(cx, &shell, "document ready", |shell| {
-        shell.view.is_some() && shell.texture.is_some()
-    });
-    let before_texture = shell.read_with(cx, |shell, _| shell.texture.clone().unwrap());
-
-    cx.simulate_keystrokes(shortcut);
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
-        assert_eq!(
-            shell.ruler_text.as_ref().unwrap().correction(),
-            raster::TextCorrection::Raw
-        );
-        assert!(!shell.upload_pending);
-        assert!(Arc::ptr_eq(
-            shell.texture.as_ref().unwrap(),
-            &before_texture
-        ));
-        let plot = shell.file.as_ref().unwrap().plot.as_ref().unwrap();
-        assert!(plot.view.read(cx).snapshot.is_some());
-    });
-
-    cx.simulate_keystrokes(shortcut);
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
-        assert_eq!(
-            shell.ruler_text.as_ref().unwrap().correction(),
-            raster::TextCorrection::Corrected
-        );
-        assert!(!shell.upload_pending);
-        assert!(Arc::ptr_eq(
-            shell.texture.as_ref().unwrap(),
-            &before_texture
-        ));
-        let plot = shell.file.as_ref().unwrap().plot.as_ref().unwrap();
-        assert!(plot.view.read(cx).snapshot.is_some());
     });
 }

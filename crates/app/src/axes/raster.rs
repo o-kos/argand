@@ -10,22 +10,6 @@ const MAX_PIXELS: usize = 262_144;
 const DEFAULT_GAMMA: f32 = 1.8;
 const DEFAULT_GRAYSCALE_ENHANCED_CONTRAST: f32 = 1.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum TextCorrection {
-    #[default]
-    Corrected,
-    Raw,
-}
-
-impl TextCorrection {
-    pub(crate) fn toggle(self) -> Self {
-        match self {
-            Self::Corrected => Self::Raw,
-            Self::Raw => Self::Corrected,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GammaParameters {
     gamma_ratios: [f32; 4],
@@ -103,15 +87,10 @@ pub(crate) fn apply_contrast_and_gamma(sample: f32, rgb: [f32; 3], params: Gamma
     (contrasted + contrasted * (1.0 - contrasted) * correction).clamp(0.0, 1.0)
 }
 
-pub(crate) fn alpha_lut(
-    color: Rgba,
-    correction: TextCorrection,
-    params: GammaParameters,
-) -> [u8; 256] {
+pub(crate) fn alpha_lut(color: Rgba, params: GammaParameters) -> [u8; 256] {
     // Metal's monochrome sprite shader applies no gamma/contrast correction;
     // CoreGraphics handles stroke weighting via `glyph_dilation_for_color`.
-    let apply_gamma = correction == TextCorrection::Corrected && !cfg!(target_os = "macos");
-    alpha_lut_with_gamma(color, apply_gamma, params)
+    alpha_lut_with_gamma(color, !cfg!(target_os = "macos"), params)
 }
 
 pub(crate) fn alpha_lut_with_gamma(
@@ -145,7 +124,6 @@ pub(crate) struct Request {
     pub scale: f32,
     pub color: Hsla,
     pub dilation: u8,
-    pub correction: TextCorrection,
 }
 impl Request {
     pub fn new(frame: &Frame, labels: &Labels, scale: f32, color: Hsla, dilation: u8) -> Self {
@@ -184,7 +162,6 @@ impl Request {
             scale,
             color,
             dilation,
-            correction: TextCorrection::Corrected,
         }
     }
     pub fn push(&mut self, text: &str, labels: &Labels, color: Hsla, dilation: u8) {
@@ -217,7 +194,6 @@ impl Request {
         self.scale == other.scale
             && self.color == other.color
             && self.dilation == other.dilation
-            && self.correction == other.correction
             && self.lines.len() == other.lines.len()
             && self.lines.iter().zip(&other.lines).all(|(a, b)| {
                 a.text == b.text
@@ -311,7 +287,6 @@ pub(crate) fn raster(
     platform: &dyn PlatformTextSystem,
     scale: f32,
     color: Hsla,
-    correction: TextCorrection,
     params: GammaParameters,
 ) -> anyhow::Result<Bitmap> {
     anyhow::ensure!(
@@ -388,7 +363,7 @@ pub(crate) fn raster(
             });
         }
     }
-    let lut = alpha_lut(color.into(), correction, params);
+    let lut = alpha_lut(color.into(), params);
     compose(&masks, &lut)
 }
 

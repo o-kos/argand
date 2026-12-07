@@ -86,8 +86,7 @@ actions!(
         ConvertCapture,
         EditAnalysis,
         EditReference,
-        UseRecommendedRange,
-        ToggleRulerTextCorrection
+        UseRecommendedRange
     ]
 );
 
@@ -115,15 +114,6 @@ pub(super) fn window_keys(cx: &mut gpui_kit::App) {
                 "ctrl-alt-m"
             },
             EditReference,
-            Some("Shell"),
-        ),
-        command::binding(
-            if cfg!(target_os = "macos") {
-                "cmd-alt-g"
-            } else {
-                "ctrl-alt-g"
-            },
-            ToggleRulerTextCorrection,
             Some("Shell"),
         ),
         KeyBinding::new(
@@ -1595,21 +1585,6 @@ impl Shell {
         });
     }
 
-    /// Temporary #273 comparison toggle between perceptual gamma/contrast
-    /// correction and raw linear coverage for rotated vertical ruler labels.
-    fn toggle_ruler_text_correction(
-        &mut self,
-        _: &ToggleRulerTextCorrection,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(cache) = self.ruler_text.as_mut() {
-            let mode = cache.toggle_correction();
-            tracing::info!(?mode, "toggled rotated ruler text rendering mode");
-            cx.notify();
-        }
-    }
-
     /// Adapter for [`Self::bind_choose_file`]: carries the action the
     /// deferred dispatch already knows into [`Self::edit_analysis`].
     fn deferred_edit_analysis(shell: &mut Shell, window: &mut Window, cx: &mut Context<Self>) {
@@ -2205,7 +2180,6 @@ impl Render for Shell {
                 .on_action(cx.listener(Self::open_recent))
                 .on_action(command::listener(cx, Self::edit_analysis))
                 .on_action(command::listener(cx, Self::edit_reference))
-                .on_action(command::listener(cx, Self::toggle_ruler_text_correction))
                 .on_action(cx.listener(|shell, _: &UseRecommendedRange, _, cx| {
                     shell.use_recommended_range(cx)
                 }))

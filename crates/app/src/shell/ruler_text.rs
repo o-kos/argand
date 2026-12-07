@@ -19,25 +19,16 @@ struct Entry {
     scale: f32,
     color: Hsla,
     dilation: u8,
-    correction: raster::TextCorrection,
     image: Arc<RenderImage>,
     offset: gpui_kit::Point<gpui_kit::Pixels>,
     bytes: usize,
 }
 
 impl Entry {
-    fn matches(
-        &self,
-        line: &raster::Line,
-        scale: f32,
-        color: Hsla,
-        dilation: u8,
-        correction: raster::TextCorrection,
-    ) -> bool {
+    fn matches(&self, line: &raster::Line, scale: f32, color: Hsla, dilation: u8) -> bool {
         self.scale == scale
             && self.color == color
             && self.dilation == dilation
-            && self.correction == correction
             && self.line.text == line.text
             && self.line.top == line.top
             && Arc::ptr_eq(&self.line.layout, &line.layout)
@@ -66,9 +57,7 @@ impl Prepared {
                 let (color, dilation) = request.style(line);
                 self.entries
                     .iter()
-                    .find(|entry| {
-                        entry.matches(line, request.scale, color, dilation, request.correction)
-                    })
+                    .find(|entry| entry.matches(line, request.scale, color, dilation))
                     .cloned()
             })
             .collect();
@@ -148,7 +137,6 @@ impl Candidate {
             line: self.line,
             scale: request.scale,
             dilation,
-            correction: request.correction,
             image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
             offset: self.offset,
             bytes: count,
@@ -158,7 +146,6 @@ impl Candidate {
 
 pub(super) struct Cache {
     platform: Arc<dyn PlatformTextSystem>,
-    correction: raster::TextCorrection,
     gamma: raster::GammaParameters,
     current: Option<Rc<Prepared>>,
     pending_bytes: Rc<Cell<usize>>,
@@ -172,7 +159,6 @@ impl Cache {
     pub fn new(platform: Arc<dyn PlatformTextSystem>) -> Self {
         Self {
             platform,
-            correction: raster::TextCorrection::Corrected,
             gamma: *raster::GammaParameters::platform_default(),
             current: None,
             pending_bytes: Rc::new(Cell::new(0)),
@@ -183,13 +169,6 @@ impl Cache {
     fn with_gamma(mut self, gamma: raster::GammaParameters) -> Self {
         self.gamma = gamma;
         self
-    }
-    pub fn correction(&self) -> raster::TextCorrection {
-        self.correction
-    }
-    pub fn toggle_correction(&mut self) -> raster::TextCorrection {
-        self.correction = self.correction.toggle();
-        self.correction
     }
     pub fn prepared(&self) -> Option<Rc<Prepared>> {
         self.current.clone()
@@ -207,7 +186,6 @@ impl Cache {
             self.platform.as_ref(),
             request.scale,
             request.style(line).0,
-            request.correction,
             self.gamma,
         )?;
         let offset = point(
@@ -245,15 +223,9 @@ impl Cache {
         let mut active = 0usize;
         for line in &request.lines {
             let (color, line_dilation) = request.style(line);
-            let entry = old.iter().find(|entry| {
-                entry.matches(
-                    line,
-                    request.scale,
-                    color,
-                    line_dilation,
-                    request.correction,
-                )
-            });
+            let entry = old
+                .iter()
+                .find(|entry| entry.matches(line, request.scale, color, line_dilation));
             if let Some(entry) = entry {
                 active += entry.bytes;
                 reused.push(entry.clone());
@@ -324,12 +296,11 @@ impl Shell {
     /// No notification or analysis intent is produced by label publication.
     pub(super) fn prepare_ruler_text(
         &mut self,
-        mut request: Request,
+        request: Request,
         window: &mut Window,
         cx: &mut gpui_kit::App,
     ) -> Option<Rc<Prepared>> {
         let cache = self.ruler_text.as_mut()?;
-        request.correction = cache.correction();
         cache.update(request.clone(), window, cx);
         cache.prepared()?.matching(&request)
     }
