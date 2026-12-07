@@ -53,33 +53,34 @@ each Issue. A different role assignment requires the owner's agreement.
 
 | Role | Model and reasoning effort | Responsibility |
 | --- | --- | --- |
-| Coordinator (primary) | `gpt-6.1-sol` medium | Discuss decisions and scope with the owner, delegate execution, relay owner input, track progress, and assess exact results, critical invariants and validation limits. Does not write product code. |
-| Executor | `gpt-6.1-sol` medium | Own the assigned task end to end: investigation, plan, implementation, tests, and Pull Request preparation and operations within the authorized scope. |
-| Reviewer | `gpt-6.1-sol` high | Review read-only in a fresh, separate context when review is required. |
+| Primary (coordinator and executor) | `Gemini 4 Neon` high | Discuss decisions and scope directly with the owner and own the assigned task end to end: investigation, plan, implementation, tests, Pull Request preparation and operations within the authorized scope, and final assessment of exact results, critical invariants and validation limits. |
+| Reviewer | `gpt-6.2-sol` high | Review read-only in a fresh, separate context when review is required. |
 | Consultant | `gpt-6.2-astra` high | Give targeted advice on difficult architecture, DSP, data safety or unresolved technical disagreements. |
 
-Run Astra consultations through the user-installed Codex CLI with `codex exec`,
-`--model gpt-6.2-astra` and `-c 'model_reasoning_effort="high"'`, using the
-read-only sandbox (`-s read-only`). Do not use built-in subagent delegation for
-Astra or silently substitute another model or reasoning effort if unavailable.
+Run Reviewer (`gpt-6.2-sol`) and Consultant (`gpt-6.2-astra`) sessions through
+the user-installed Codex CLI with `codex exec`, `--model <model>` and
+`-c 'model_reasoning_effort="high"'`, using the read-only sandbox
+(`-s read-only`). Do not use built-in subagent delegation for Reviewer or
+Consultant, or silently substitute another model or reasoning effort if
+unavailable.
 
-The owner-facing coordinator delegates implementation to an executor rather than
-writing code. In repository instructions, "primary agent" means the coordinator.
-The executor maintains the task's plan and artifacts, makes ordinary technical
-choices autonomously, reports progress, and escalates blockers or decisions reserved
-for the owner. The coordinator evaluates the submitted results, review findings,
-critical invariants and evidence for the exact current revision.
+The primary agent acts directly as both coordinator and executor, owning an
+ordinary task end to end rather than delegating implementation through a
+mandatory coordinator/executor relay. In repository instructions, "primary
+agent", "coordinator" and "executor" refer to this agent unless the owner
+explicitly authorizes separate parallel tasks. It maintains the task's plan and
+artifacts, makes ordinary technical choices autonomously, escalates blockers or
+decisions reserved for the owner, and evaluates review findings, critical
+invariants and evidence for the exact current revision.
 
-Conversation with the coordinator does not pause background execution. Relay
-relevant owner corrections and decisions to the executor promptly; pause affected
-work when the owner requests it or a blocking decision requires it. Distinct,
-independent tasks may have separate executors only in owner-authorized directories
-or worktrees. Coordinate use of running applications and UI acceptance between
-executors so one task cannot disturb another's session, processes or evidence.
-Parallel execution does not authorize creating worktrees or sharing build artifacts.
+Distinct, independent tasks may run in parallel only in owner-authorized
+directories or worktrees. Coordinate use of running applications and UI
+acceptance between tasks so one cannot disturb another's session, processes or
+evidence. Parallel execution does not authorize creating worktrees or sharing
+build artifacts.
 
-The coordinator decides whether consultation is needed after focused investigation
-leaves a concrete uncertainty or technical disagreement unresolved.
+The primary agent decides whether consultation is needed after focused
+investigation leaves a concrete uncertainty or technical disagreement unresolved.
 Before calling the consultant, briefly tell the owner what remains unclear and
 the specific question to be asked. No extra approval is needed under these defaults
 unless the owner requests it. Class A alone does not trigger consultation, which
