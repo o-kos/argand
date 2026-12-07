@@ -125,7 +125,7 @@ toggle after the owner accepted the corrected rendering.
 - [x] Synchronize `docs/architecture/analysis-rendering.md` and `CHANGELOG.md`.
 - [x] Run full local gate (`fmt`, `clippy --all-targets --locked`, `test --locked`, `build --release --locked` last) and final isolated Xvfb check on `target/release/argand` (`6e9cb849…`).
 - [x] Complete final independent read-only review (`gpt-6.2-sol` high) of the toggle-free final diff (zero code/test/architecture/changelog findings; two plan-wording clarifications applied above).
-- [ ] Move this plan to `docs/plans/completed/` before final merge.
+- [x] Move this plan to `docs/plans/completed/` before final merge.
 
 ## Validation
 
