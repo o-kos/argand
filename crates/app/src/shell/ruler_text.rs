@@ -19,16 +19,25 @@ struct Entry {
     scale: f32,
     color: Hsla,
     dilation: u8,
+    correction: raster::TextCorrection,
     image: Arc<RenderImage>,
     offset: gpui_kit::Point<gpui_kit::Pixels>,
     bytes: usize,
 }
 
 impl Entry {
-    fn matches(&self, line: &raster::Line, scale: f32, color: Hsla, dilation: u8) -> bool {
+    fn matches(
+        &self,
+        line: &raster::Line,
+        scale: f32,
+        color: Hsla,
+        dilation: u8,
+        correction: raster::TextCorrection,
+    ) -> bool {
         self.scale == scale
             && self.color == color
             && self.dilation == dilation
+            && self.correction == correction
             && self.line.text == line.text
             && self.line.top == line.top
             && Arc::ptr_eq(&self.line.layout, &line.layout)
@@ -57,7 +66,9 @@ impl Prepared {
                 let (color, dilation) = request.style(line);
                 self.entries
                     .iter()
-                    .find(|entry| entry.matches(line, request.scale, color, dilation))
+                    .find(|entry| {
+                        entry.matches(line, request.scale, color, dilation, request.correction)
+                    })
                     .cloned()
             })
             .collect();
@@ -118,29 +129,26 @@ struct Candidate {
 impl Candidate {
     fn publish(self, request: &Request, dilation: u8) -> Entry {
         let color: gpui_kit::Rgba = request.style(&self.line).0.into();
+        let b = (color.b * 255.).round() as u8;
+        let g = (color.g * 255.).round() as u8;
+        let r = (color.r * 255.).round() as u8;
         // RenderImage consumes straight BGRA; the image shader applies alpha.
         let bytes = self
             .bitmap
-            .coverage
+            .alpha
             .iter()
-            .flat_map(|alpha| {
-                [
-                    (color.b * 255.).round() as u8,
-                    (color.g * 255.).round() as u8,
-                    (color.r * 255.).round() as u8,
-                    (f32::from(*alpha) * color.a).round() as u8,
-                ]
-            })
+            .flat_map(|alpha| [b, g, r, *alpha])
             .collect::<Vec<_>>();
         let count = bytes.len();
         let buffer =
             image::RgbaImage::from_raw(self.bitmap.width as u32, self.bitmap.height as u32, bytes)
-                .expect("bounded coverage has exactly one byte per pixel");
+                .expect("bounded alpha has exactly one byte per pixel");
         Entry {
             color: request.style(&self.line).0,
             line: self.line,
             scale: request.scale,
             dilation,
+            correction: request.correction,
             image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
             offset: self.offset,
             bytes: count,
@@ -150,6 +158,8 @@ impl Candidate {
 
 pub(super) struct Cache {
     platform: Arc<dyn PlatformTextSystem>,
+    correction: raster::TextCorrection,
+    gamma: raster::GammaParameters,
     current: Option<Rc<Prepared>>,
     pending_bytes: Rc<Cell<usize>>,
     rejected: Option<Request>,
@@ -162,10 +172,24 @@ impl Cache {
     pub fn new(platform: Arc<dyn PlatformTextSystem>) -> Self {
         Self {
             platform,
+            correction: raster::TextCorrection::Corrected,
+            gamma: *raster::GammaParameters::platform_default(),
             current: None,
             pending_bytes: Rc::new(Cell::new(0)),
             rejected: None,
         }
+    }
+    #[cfg(test)]
+    fn with_gamma(mut self, gamma: raster::GammaParameters) -> Self {
+        self.gamma = gamma;
+        self
+    }
+    pub fn correction(&self) -> raster::TextCorrection {
+        self.correction
+    }
+    pub fn toggle_correction(&mut self) -> raster::TextCorrection {
+        self.correction = self.correction.toggle();
+        self.correction
     }
     pub fn prepared(&self) -> Option<Rc<Prepared>> {
         self.current.clone()
@@ -183,6 +207,8 @@ impl Cache {
             self.platform.as_ref(),
             request.scale,
             request.style(line).0,
+            request.correction,
+            self.gamma,
         )?;
         let offset = point(
             px(bitmap.y as f32 / request.scale + line.top),
@@ -219,9 +245,15 @@ impl Cache {
         let mut active = 0usize;
         for line in &request.lines {
             let (color, line_dilation) = request.style(line);
-            let entry = old
-                .iter()
-                .find(|entry| entry.matches(line, request.scale, color, line_dilation));
+            let entry = old.iter().find(|entry| {
+                entry.matches(
+                    line,
+                    request.scale,
+                    color,
+                    line_dilation,
+                    request.correction,
+                )
+            });
             if let Some(entry) = entry {
                 active += entry.bytes;
                 reused.push(entry.clone());
@@ -232,7 +264,7 @@ impl Cache {
                         return self.reject(&request, &format!("{}: {error:#}", line.text));
                     }
                 };
-                active += candidate.bitmap.coverage.len() * 4;
+                active += candidate.bitmap.alpha.len() * 4;
                 if active > MAX_ACTIVE_BYTES {
                     return self.reject(&request, "active image bytes exceed bound");
                 }
@@ -292,11 +324,12 @@ impl Shell {
     /// No notification or analysis intent is produced by label publication.
     pub(super) fn prepare_ruler_text(
         &mut self,
-        request: Request,
+        mut request: Request,
         window: &mut Window,
         cx: &mut gpui_kit::App,
     ) -> Option<Rc<Prepared>> {
         let cache = self.ruler_text.as_mut()?;
+        request.correction = cache.correction();
         cache.update(request.clone(), window, cx);
         cache.prepared()?.matching(&request)
     }

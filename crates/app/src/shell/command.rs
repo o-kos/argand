@@ -28,6 +28,7 @@ commands! {
     editing_ui::InvertSpectrum => |s| s.edit.invert, editing_ui::NormalizeLevel => |s| s.edit.normalize,
     editing_ui::EditSelection => |s| s.selection,
     ToggleGrid => |s| s.document,
+    ToggleRulerTextCorrection => |s| s.document,
     ToggleScaleUi => |s| s.document, ToggleOrientation => |s| s.document,
     FitCapture => |s| s.document, FitFrequency => |s| s.document,
     RelativeTime => |s| s.document, AbsoluteTime => |s| s.timestamp,

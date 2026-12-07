@@ -1,9 +1,136 @@
 //! CPU-only adapter for glyphs shaped by the window's existing text service.
 //! GPU images and retirement belong exclusively to Shell.
 use super::{Frame, LABEL_SIZE, LINE_HEIGHT, Labels};
-use gpui_kit::{Hsla, LineLayout, PlatformTextSystem, RenderGlyphParams, TextRun, point, px};
-use std::sync::Arc;
+use gpui_kit::{
+    Hsla, LineLayout, PlatformTextSystem, RenderGlyphParams, Rgba, TextRun,
+    get_gamma_correction_ratios, point, px,
+};
+use std::sync::{Arc, OnceLock};
 const MAX_PIXELS: usize = 262_144;
+const DEFAULT_GAMMA: f32 = 1.8;
+const DEFAULT_GRAYSCALE_ENHANCED_CONTRAST: f32 = 1.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum TextCorrection {
+    #[default]
+    Corrected,
+    Raw,
+}
+
+impl TextCorrection {
+    pub(crate) fn toggle(self) -> Self {
+        match self {
+            Self::Corrected => Self::Raw,
+            Self::Raw => Self::Corrected,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct GammaParameters {
+    gamma_ratios: [f32; 4],
+    grayscale_enhanced_contrast: f32,
+}
+
+impl GammaParameters {
+    pub(crate) fn from_settings(gamma: f32, grayscale_enhanced_contrast: f32) -> Self {
+        let gamma = if gamma.is_finite() {
+            gamma.clamp(1.0, 2.2)
+        } else {
+            DEFAULT_GAMMA
+        };
+        let contrast = if grayscale_enhanced_contrast.is_finite() {
+            grayscale_enhanced_contrast.max(0.0)
+        } else {
+            DEFAULT_GRAYSCALE_ENHANCED_CONTRAST
+        };
+        Self {
+            gamma_ratios: get_gamma_correction_ratios(gamma),
+            grayscale_enhanced_contrast: contrast,
+        }
+    }
+
+    pub(crate) fn platform_default() -> &'static Self {
+        static PARAMS: OnceLock<GammaParameters> = OnceLock::new();
+        PARAMS.get_or_init(Self::load_platform_default)
+    }
+
+    fn load_platform_default() -> Self {
+        #[cfg(target_os = "linux")]
+        {
+            let gamma = std::env::var("ZED_FONTS_GAMMA")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(DEFAULT_GAMMA);
+            let contrast = std::env::var("ZED_FONTS_GRAYSCALE_ENHANCED_CONTRAST")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(DEFAULT_GRAYSCALE_ENHANCED_CONTRAST);
+            Self::from_settings(gamma, contrast)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Self::from_settings(DEFAULT_GAMMA, DEFAULT_GRAYSCALE_ENHANCED_CONTRAST)
+        }
+    }
+}
+
+/// Perceptual contrast and gamma transfer matching GPUI's monochrome sprite shader
+/// on wgpu (Linux) and DirectX (Windows).
+pub(crate) fn apply_contrast_and_gamma(sample: f32, rgb: [f32; 3], params: GammaParameters) -> f32 {
+    if sample <= 0.0 {
+        return 0.0;
+    }
+    if sample >= 1.0 {
+        return 1.0;
+    }
+    let brightness = 0.30 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
+    let multiplier = (4.0 * (0.75 - brightness)).clamp(0.0, 1.0);
+    let contrast = params.grayscale_enhanced_contrast * multiplier;
+    let contrasted = if contrast == 0.0 {
+        sample
+    } else {
+        let denom = sample * contrast + 1.0;
+        if denom.is_finite() && (contrast + 1.0).is_finite() {
+            sample * (contrast + 1.0) / denom
+        } else {
+            1.0
+        }
+    };
+    let g = params.gamma_ratios;
+    let brightness_adjustment = g[0] * brightness + g[1];
+    let correction = brightness_adjustment * contrasted + (g[2] * brightness + g[3]);
+    (contrasted + contrasted * (1.0 - contrasted) * correction).clamp(0.0, 1.0)
+}
+
+pub(crate) fn alpha_lut(
+    color: Rgba,
+    correction: TextCorrection,
+    params: GammaParameters,
+) -> [u8; 256] {
+    // Metal's monochrome sprite shader applies no gamma/contrast correction;
+    // CoreGraphics handles stroke weighting via `glyph_dilation_for_color`.
+    let apply_gamma = correction == TextCorrection::Corrected && !cfg!(target_os = "macos");
+    alpha_lut_with_gamma(color, apply_gamma, params)
+}
+
+pub(crate) fn alpha_lut_with_gamma(
+    color: Rgba,
+    apply_gamma: bool,
+    params: GammaParameters,
+) -> [u8; 256] {
+    let mut lut = [0u8; 256];
+    for (index, slot) in lut.iter_mut().enumerate() {
+        let sample = index as f32 / 255.0;
+        let coverage = if apply_gamma {
+            apply_contrast_and_gamma(sample, [color.r, color.g, color.b], params)
+        } else {
+            sample
+        };
+        *slot = (coverage * color.a * 255.0).clamp(0.0, 255.0).round() as u8;
+    }
+    lut
+}
 
 #[derive(Clone)]
 pub(crate) struct Line {
@@ -18,6 +145,7 @@ pub(crate) struct Request {
     pub scale: f32,
     pub color: Hsla,
     pub dilation: u8,
+    pub correction: TextCorrection,
 }
 impl Request {
     pub fn new(frame: &Frame, labels: &Labels, scale: f32, color: Hsla, dilation: u8) -> Self {
@@ -56,6 +184,7 @@ impl Request {
             scale,
             color,
             dilation,
+            correction: TextCorrection::Corrected,
         }
     }
     pub fn push(&mut self, text: &str, labels: &Labels, color: Hsla, dilation: u8) {
@@ -88,6 +217,7 @@ impl Request {
         self.scale == other.scale
             && self.color == other.color
             && self.dilation == other.dilation
+            && self.correction == other.correction
             && self.lines.len() == other.lines.len()
             && self.lines.iter().zip(&other.lines).all(|(a, b)| {
                 a.text == b.text
@@ -110,10 +240,10 @@ pub(crate) struct Bitmap {
     pub y: i32,
     pub width: usize,
     pub height: usize,
-    pub coverage: Vec<u8>,
+    pub alpha: Vec<u8>,
 }
 
-fn compose(masks: &[Mask]) -> anyhow::Result<Bitmap> {
+fn compose(masks: &[Mask], alpha_lut: &[u8; 256]) -> anyhow::Result<Bitmap> {
     anyhow::ensure!(!masks.is_empty(), "empty line ink");
     let x = masks.iter().map(|m| m.x).min().unwrap_or(0);
     let y = masks.iter().map(|m| m.y).min().unwrap_or(0);
@@ -133,7 +263,7 @@ fn compose(masks: &[Mask]) -> anyhow::Result<Bitmap> {
         .checked_mul(height)
         .filter(|n| *n <= MAX_PIXELS)
         .ok_or_else(|| anyhow::anyhow!("line exceeds pixel bound"))?;
-    let mut coverage = vec![0u8; count];
+    let mut alpha = vec![0u8; count];
     for mask in masks {
         anyhow::ensure!(
             mask.bytes.len() == mask.width.checked_mul(mask.height).unwrap_or(0),
@@ -143,9 +273,10 @@ fn compose(masks: &[Mask]) -> anyhow::Result<Bitmap> {
             for col in 0..mask.width {
                 let target =
                     (mask.y - y) as usize * width + row * width + (mask.x - x) as usize + col;
-                let src = u16::from(mask.bytes[row * mask.width + col]);
-                let dst = u16::from(coverage[target]);
-                coverage[target] = (src + (dst * (255 - src) + 127) / 255) as u8;
+                let raw = mask.bytes[row * mask.width + col];
+                let src = u16::from(alpha_lut[usize::from(raw)]);
+                let dst = u16::from(alpha[target]);
+                alpha[target] = (src + (dst * (255 - src) + 127) / 255) as u8;
             }
         }
     }
@@ -154,16 +285,15 @@ fn compose(masks: &[Mask]) -> anyhow::Result<Bitmap> {
         y,
         width,
         height,
-        coverage,
+        alpha,
     })
 }
 
 pub(crate) fn rotate(bitmap: &Bitmap) -> Bitmap {
-    let mut coverage = vec![0; bitmap.coverage.len()];
+    let mut alpha = vec![0; bitmap.alpha.len()];
     for y in 0..bitmap.height {
         for x in 0..bitmap.width {
-            coverage[(bitmap.width - 1 - x) * bitmap.height + y] =
-                bitmap.coverage[y * bitmap.width + x];
+            alpha[(bitmap.width - 1 - x) * bitmap.height + y] = bitmap.alpha[y * bitmap.width + x];
         }
     }
     // Pixel-center anchor transformed with the bitmap, not just its dimensions.
@@ -172,7 +302,7 @@ pub(crate) fn rotate(bitmap: &Bitmap) -> Bitmap {
         y: -bitmap.x - bitmap.width as i32,
         width: bitmap.height,
         height: bitmap.width,
-        coverage,
+        alpha,
     }
 }
 
@@ -181,6 +311,8 @@ pub(crate) fn raster(
     platform: &dyn PlatformTextSystem,
     scale: f32,
     color: Hsla,
+    correction: TextCorrection,
+    params: GammaParameters,
 ) -> anyhow::Result<Bitmap> {
     anyhow::ensure!(
         scale.is_finite() && scale > 0. && scale <= 8.,
@@ -256,7 +388,8 @@ pub(crate) fn raster(
             });
         }
     }
-    compose(&masks)
+    let lut = alpha_lut(color.into(), correction, params);
+    compose(&masks, &lut)
 }
 
 #[cfg(test)]
