@@ -58,15 +58,15 @@ continue to require editing and verify the cleared recording timestamp.
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| The clear-save wait tolerates temporarily absent editing state | Inspect the predicate and run `creation_default_is_clean_and_saved_clear_does_not_resurrect` | Pending | Local Linux cannot reproduce the observed Windows timing deterministically |
-| Completion still requires a present, clean rebound editing state | Predicate inspection and retained post-wait assertions | Pending | The original transient timing is covered by the condition, not a new deterministic scheduling hook |
+| The clear-save wait tolerates temporarily absent editing state | Inspect the predicate and run `creation_default_is_clean_and_saved_clear_does_not_resurrect` | Focused test passed on Linux | Local Linux cannot reproduce the observed Windows timing deterministically |
+| Completion still requires a present, clean rebound editing state | Predicate inspection and retained post-wait assertions | Observed in the final predicate and unchanged assertions | The original transient timing is covered by the condition, not a new deterministic scheduling hook |
 | No regression in the Rust workspace | Full local gate and independent review | Pending | Windows and macOS require remote CI for platform-specific confirmation |
 
 ## Implementation steps
 
 - [x] Confirm the Windows CI failure and compare sibling save-rebind predicates.
-- [ ] Make the affected wait tolerate the transient absent editing state.
-- [ ] Run the focused reference UI test.
+- [x] Make the affected wait tolerate the transient absent editing state.
+- [x] Run the focused reference UI test.
 - [ ] Complete independent read-only review of the exact diff.
 - [ ] Complete the full local validation gate.
 - [ ] Move this plan to `docs/plans/completed/` before final review.
@@ -77,7 +77,7 @@ continue to require editing and verify the cleared recording timestamp.
 - [ ] `cargo clippy --all-targets --locked` (warnings are denied in `[workspace.lints]`)
 - [ ] `cargo test --locked`
 - [ ] `cargo build --release --locked`, after the checks above pass
-- [ ] Focused `creation_default_is_clean_and_saved_clear_does_not_resurrect` test
+- [x] Focused `creation_default_is_clean_and_saved_clear_does_not_resurrect` test (1 passed on Linux)
 - [ ] Independent review with no unresolved substantive findings
 
 ## Post-completion

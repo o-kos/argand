@@ -714,7 +714,7 @@ fn creation_default_is_clean_and_saved_clear_does_not_resurrect(cx: &mut TestApp
         "ctrl-s"
     });
     wait_until(cx, &shell, "clear save", |shell| {
-        shell.saving.is_none() && !shell.editing().unwrap().is_dirty()
+        shell.saving.is_none() && shell.editing().is_some_and(|editing| !editing.is_dirty())
     });
     shell.read_with(cx, |shell, _| {
         assert_eq!(shell.editing().unwrap().recording_start(), None)
