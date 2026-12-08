@@ -60,7 +60,7 @@ continue to require editing and verify the cleared recording timestamp.
 | --- | --- | --- | --- |
 | The clear-save wait tolerates temporarily absent editing state | Inspect the predicate and run `creation_default_is_clean_and_saved_clear_does_not_resurrect` | Focused test passed on Linux | Local Linux cannot reproduce the observed Windows timing deterministically |
 | Completion still requires a present, clean rebound editing state | Predicate inspection and retained post-wait assertions | Observed in the final predicate and unchanged assertions | The original transient timing is covered by the condition, not a new deterministic scheduling hook |
-| No regression in the Rust workspace | Full local gate and independent review | Pending | Windows and macOS require remote CI for platform-specific confirmation |
+| No regression in the Rust workspace | Full local gate and independent review | Full local gate passed with 1051 tests; independent review pending | Windows and macOS require remote CI for platform-specific confirmation |
 
 ## Implementation steps
 
@@ -68,15 +68,15 @@ continue to require editing and verify the cleared recording timestamp.
 - [x] Make the affected wait tolerate the transient absent editing state.
 - [x] Run the focused reference UI test.
 - [ ] Complete independent read-only review of the exact diff.
-- [ ] Complete the full local validation gate.
+- [x] Complete the full local validation gate.
 - [ ] Move this plan to `docs/plans/completed/` before final review.
 
 ## Validation
 
-- [ ] `cargo fmt --all -- --check`
-- [ ] `cargo clippy --all-targets --locked` (warnings are denied in `[workspace.lints]`)
-- [ ] `cargo test --locked`
-- [ ] `cargo build --release --locked`, after the checks above pass
+- [x] `cargo fmt --all -- --check`
+- [x] `cargo clippy --all-targets --locked` (warnings are denied in `[workspace.lints]`)
+- [x] `cargo test --locked` (1051 passed, 0 failed, 0 ignored)
+- [x] `cargo build --release --locked`, after the checks above pass
 - [x] Focused `creation_default_is_clean_and_saved_clear_does_not_resurrect` test (1 passed on Linux)
 - [ ] Independent review with no unresolved substantive findings
 
