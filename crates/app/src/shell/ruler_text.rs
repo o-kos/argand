@@ -118,24 +118,20 @@ struct Candidate {
 impl Candidate {
     fn publish(self, request: &Request, dilation: u8) -> Entry {
         let color: gpui_kit::Rgba = request.style(&self.line).0.into();
+        let b = (color.b * 255.).round() as u8;
+        let g = (color.g * 255.).round() as u8;
+        let r = (color.r * 255.).round() as u8;
         // RenderImage consumes straight BGRA; the image shader applies alpha.
         let bytes = self
             .bitmap
-            .coverage
+            .alpha
             .iter()
-            .flat_map(|alpha| {
-                [
-                    (color.b * 255.).round() as u8,
-                    (color.g * 255.).round() as u8,
-                    (color.r * 255.).round() as u8,
-                    (f32::from(*alpha) * color.a).round() as u8,
-                ]
-            })
+            .flat_map(|alpha| [b, g, r, *alpha])
             .collect::<Vec<_>>();
         let count = bytes.len();
         let buffer =
             image::RgbaImage::from_raw(self.bitmap.width as u32, self.bitmap.height as u32, bytes)
-                .expect("bounded coverage has exactly one byte per pixel");
+                .expect("bounded alpha has exactly one byte per pixel");
         Entry {
             color: request.style(&self.line).0,
             line: self.line,
@@ -150,6 +146,7 @@ impl Candidate {
 
 pub(super) struct Cache {
     platform: Arc<dyn PlatformTextSystem>,
+    gamma: raster::GammaParameters,
     current: Option<Rc<Prepared>>,
     pending_bytes: Rc<Cell<usize>>,
     rejected: Option<Request>,
@@ -162,10 +159,16 @@ impl Cache {
     pub fn new(platform: Arc<dyn PlatformTextSystem>) -> Self {
         Self {
             platform,
+            gamma: *raster::GammaParameters::platform_default(),
             current: None,
             pending_bytes: Rc::new(Cell::new(0)),
             rejected: None,
         }
+    }
+    #[cfg(test)]
+    fn with_gamma(mut self, gamma: raster::GammaParameters) -> Self {
+        self.gamma = gamma;
+        self
     }
     pub fn prepared(&self) -> Option<Rc<Prepared>> {
         self.current.clone()
@@ -183,6 +186,7 @@ impl Cache {
             self.platform.as_ref(),
             request.scale,
             request.style(line).0,
+            self.gamma,
         )?;
         let offset = point(
             px(bitmap.y as f32 / request.scale + line.top),
@@ -232,7 +236,7 @@ impl Cache {
                         return self.reject(&request, &format!("{}: {error:#}", line.text));
                     }
                 };
-                active += candidate.bitmap.coverage.len() * 4;
+                active += candidate.bitmap.alpha.len() * 4;
                 if active > MAX_ACTIVE_BYTES {
                     return self.reject(&request, "active image bytes exceed bound");
                 }

@@ -8,18 +8,17 @@ changes. Repository content and all GitHub communication must be in English.
 [Agent roles and model selection](AGENTS.md#agent-roles-and-model-selection) is the
 source of truth for role assignments and risk classes. The approved defaults need
 no repeated per-Issue approval.
-The primary agent is the owner-facing coordinator. It discusses decisions and scope,
-delegates implementation, relays owner input, tracks progress and assesses exact
-results and validation limits without writing product code. The executor owns the
-assigned task end to end: investigation, plan, implementation, tests, and Pull Request
-preparation and operations within the authorized scope. It makes ordinary technical
-choices autonomously, reports progress and escalates blockers or owner decisions.
-Conversation with the coordinator does not pause background execution; relay relevant
-corrections promptly. Follow the role defaults for optional targeted consultation.
-The reviewer reads the assigned material without changing it. Changes to product
-behaviour, UX or acceptance criteria require the owner's decision.
+The primary agent acts directly as both coordinator and executor. It discusses
+decisions and scope directly with the owner and owns the assigned task end to
+end: investigation, plan, implementation, tests, Pull Request preparation and
+operations within the authorized scope, and final assessment of exact results
+and validation limits. It makes ordinary technical choices autonomously, reports
+progress and escalates blockers or owner decisions. Follow the role defaults for
+optional targeted consultation. The reviewer reads the assigned material without
+changing it. Changes to product behaviour, UX or acceptance criteria require the
+owner's decision.
 
-Separate executors may work on distinct independent tasks only in owner-authorized
+Distinct, independent tasks may run in parallel only in owner-authorized
 directories or worktrees. Coordinate running applications and UI acceptance so
 tasks do not interfere. This arrangement grants no additional worktree, toolchain,
 SDK, dependency, artifact-sharing, merge, release or owner-acceptance authority.
@@ -244,10 +243,10 @@ assuming that a local field's success establishes the shared contract.
 
 ### UI acceptance
 
-For UI work, the executor includes acceptance in the plan and follows the
+For UI work, the primary agent includes acceptance in the plan, follows the
 repository-local [UI acceptance skill](.agents/skills/argand-ui-acceptance/SKILL.md)
-without waiting for the owner to invoke it by name. The coordinator coordinates
-acceptance runs between executors and assesses the exact results and their limits.
+without waiting for the owner to invoke it by name, coordinates acceptance runs
+across any parallel tasks and assesses the exact results and their limits.
 The reviewer independently assesses the evidence. This section remains the
 canonical acceptance policy.
 
@@ -453,7 +452,7 @@ artifacts rather than the whole conversation history. The primary agent prepares
 the prompt and runs a fresh review context, for example:
 
 ```sh
-codex exec -s read-only --model gpt-6.1-sol \
+codex exec -s read-only --model gpt-6.2-sol \
   -c 'model_reasoning_effort="high"' \
   -C "$(git rev-parse --show-toplevel)" "$(cat /tmp/argand-review-prompt.md)" < /dev/null
 ```

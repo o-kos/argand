@@ -9,10 +9,9 @@ Describe the problem, desired outcome, and boundaries of the change.
 ## Roles and risk
 
 - Class: A / B / C, with a brief risk rationale (see `AGENTS.md`).
-- Coordinator (primary): `gpt-6.1-sol` medium, owner communication and final assessment.
-- Executor: `gpt-6.1-sol` medium, assigned investigation, plan, implementation, validation and Pull Request operations.
-- Consultant: `gpt-6-astra` medium only for a justified, targeted question; otherwise none.
-- Reviewer: `gpt-6.1-sol` high in a separate agent and context.
+- Primary (coordinator and executor): `Gemini 4 Neon` high, owner communication, investigation, plan, implementation, validation, Pull Request operations and final assessment.
+- Consultant: `gpt-6.2-astra` high via `codex exec -s read-only` only for a justified, targeted question; otherwise none.
+- Reviewer: `gpt-6.2-sol` high via `codex exec -s read-only` in a fresh, separate context.
 
 These defaults are owner-approved. Record any owner-approved deviation. For work
 without code, record the primary agent's workflow and validation decisions when a
