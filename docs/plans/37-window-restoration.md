@@ -18,10 +18,12 @@ Persist the current display UUID with the rectangle and state, resolve it at
 startup, and pass the matching display identifier to `WindowOptions`. Treat
 ordinary rectangles as a short-lived report-sequence candidate so transient
 backend reports cannot overwrite the size to restore to. Hidden reports do not
-create candidates, and the first visible report at the maximized rectangle after
-hiding is ignored. A visible display change commits its ordinary rectangle with
-the new UUID before a later state change. Promote other stable candidates after
-settling or during shutdown. Preserve existing Wayland behaviour.
+create candidates. On X11, visible reports at the maximized rectangle remain
+ignored after hiding until the maximized property returns or the rectangle
+changes. Other backends commit a hidden change to ordinary state without
+replacing its rectangle. A display UUID changes only with a settled ordinary
+rectangle. Promote surviving candidates after settling or during shutdown.
+Preserve existing Wayland behaviour.
 
 ## Roles and risk
 
@@ -62,22 +64,29 @@ and window state.
   rectangle is a candidate until a short settling interval expires. A following
   maximized/fullscreen report cancels the transient candidate. A hidden ordinary
   report does not create a candidate and preserves an existing ordinary candidate
-  for settling or shutdown. After a maximized window was hidden, the first visible
-  ordinary report at the same maximized rectangle is ignored because X11 can send
-  it before restoring the maximized property. Other visible ordinary reports
-  remain valid even when their rectangle equals the maximized rectangle, which
-  preserves Wayland unmaximize and display-sized ordinary resizes.
-- Observe visibility and display identity as well as bounds. A visible ordinary
-  report with a new display UUID commits its rectangle and UUID immediately. This
-  keeps the pair consistent if fullscreen or maximize follows before the ordinary
-  settling interval expires. The display observer runs after GPUI updates its
-  cached display ID, preventing new-screen coordinates from retaining the previous
-  display UUID.
+  for settling or shutdown. The actual backend comes from GPUI's compositor name.
+  On X11, visible ordinary reports at the maximized rectangle remain ignored
+  after hiding until a maximized report arrives or the rectangle changes. This
+  also rejects repeated configure reports between `MapNotify` and the restored
+  maximized property. Other visible ordinary reports remain valid even when their
+  rectangle equals the maximized rectangle, which preserves Wayland unmaximize
+  and display-sized ordinary resizes.
+- Outside X11, a hidden ordinary report after maximize or fullscreen commits the
+  ordinary state without replacing the rectangle. This preserves Wayland state
+  changes delivered while suspended without mistaking X11 minimization for an
+  ordinary window.
+- Observe visibility and display identity as well as bounds. A new display UUID
+  becomes settled only when its ordinary rectangle settles. If maximize or
+  fullscreen cancels that candidate first, retain the previous settled UUID and
+  ordinary rectangle rather than pairing the new UUID with the old rectangle. An
+  immediate display move followed by maximize can therefore retain the previous
+  display until an ordinary report on the new display settles. The display
+  observer runs after GPUI updates its cached display ID.
 - Cancel stale settling callbacks by generation without letting one clear the
   newer timer handle. Flush a surviving candidate before the session writer's
   final shutdown flush.
-- Keep Wayland's state and placement handling unchanged. Do not implement a
-  compositor protocol in Argand or infer placement from display geometry.
+- Keep Wayland's placement handling unchanged. Do not implement a compositor
+  protocol in Argand or infer placement from display geometry.
 
 ## Rejected alternatives
 
@@ -92,18 +101,23 @@ and window state.
   both when maximized follows within the settling interval because the backend
   reports alone cannot distinguish them. This timing case remains a limitation
   of the agreed heuristic, not a claim that every possible resize is preserved.
+- Commit a new display UUID immediately with its first ordinary rectangle. A
+  delayed display callback can deliver that rectangle during a maximize
+  animation, so the immediate commit bypasses the same transient-report
+  protection. Settling the complete rectangle/UUID pair is required instead.
 
 ## Acceptance criteria and evidence
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| X11 maximize, minimize and restart preserve the pre-maximize ordinary rectangle | Visibility/report-sequence tests plus isolated production X11/Xvfb restart scenario | Incomplete: repeated hidden-report, hidden-to-visible ordering and sequence tests pass; native maximize/minimize is unperformed | Xvfb has no X11 window manager; installed GNOME Shell has no `--x11` mode. Manual property injection did not establish the native transition and is not accepted as evidence |
-| macOS maximize animation does not replace the ordinary rectangle | Synthetic ordinary-frame/maximized sequences and code-path review | Automated sequence tests pass | No local macOS host or maximize-animation acceptance is available. A genuine resize followed by maximize within the settling interval is indistinguishable from an animation frame and is discarded by the agreed burst policy |
-| Ordinary resize survives, including display-sized geometry | Settling, shutdown-flush, visible same-rectangle and changed-rectangle tests; isolated X11 resize | Passed automated tests and production X11 `ConfigureNotify`, immediate-close flush and restart at `900×650` | X11 resize used `XMoveResizeWindow`, not a pointer drag; display-sized native resize was not separately exercised |
-| Wayland behaviour is unchanged | Visible `Maximized(R) → Normal(R)` sequence tests and unchanged platform placement fallback | Automated fallback and sequence tests pass | No local Wayland native acceptance is available |
-| A macOS secondary display is selected by persisted UUID | UUID resolution/window-options unit tests and display-observer source-path review | Positive UUID-selection tests are macOS-only and have not run locally; cross-platform stale-UUID fallback tests pass on Linux | No local macOS host, second-display acceptance or macOS CI run is available in Draft |
+| X11 maximize, minimize and restart preserve the pre-maximize ordinary rectangle | Visibility/report-sequence tests plus native owner acceptance | The owner's native X11 scenario passed before the third-round fixes; repeated visible-report and state-restoration tests pass on the current code | Native acceptance needs refreshing after the third-round fixes. The agent's Xvfb run had no window manager |
+| macOS maximize animation does not replace the ordinary rectangle | Synthetic same-display and changed-UUID ordinary-frame/maximized sequences and code-path review | Automated sequence tests pass; the owner accepts the behavior without native verification | No macOS host or maximize-animation observation is available. A genuine resize followed by maximize within the settling interval is indistinguishable from an animation frame and is discarded by the agreed burst policy |
+| Ordinary resize survives, including display-sized geometry | Settling, shutdown-flush, visible same-rectangle and changed-rectangle tests; isolated and native X11 resize | Current automated tests pass. Production immediate-close flush/restart and the owner's native display-sized scenario passed before the third-round fixes | The agent's isolated resize used `XMoveResizeWindow`, not a pointer drag. Current native evidence needs refreshing |
+| Wayland behaviour is unchanged | Visible and hidden `Maximized(R) → Normal(R)` sequence tests, unchanged platform placement fallback and owner acceptance | Current visible/hidden sequence tests pass. The owner's native size/state scenario passed before the third-round fixes | Window position remains unrestored as the known upstream toolkit limitation. Current native evidence needs refreshing |
+| A macOS secondary display is selected by persisted UUID | UUID resolution/window-options unit tests, settled display-change tests and display-observer source-path review | The owner accepts the behavior without native verification; cross-platform stale-UUID fallback and settled-pair tests pass on Linux | No macOS host, second-display observation or macOS CI run is available in Draft. Positive UUID-selection tests are macOS-only and have not run locally. An immediate move followed by maximize retains the previous settled pair |
 | Missing/stale UUIDs, old sessions and X11/Windows placement retain their fallbacks | Compatibility, merge and placement unit tests | Passed | Windows native acceptance is not available |
-| Stale timer callbacks cannot publish an old candidate or clear a newer timer | Generation/cancellation tests and shutdown ordering review | Passed automated tests; production immediate-close flush confirms teardown ordering | Independent final-round review pending |
+| Stale timer callbacks cannot publish an old candidate or clear a newer timer | Generation/cancellation tests and shutdown ordering review | Passed automated tests; production immediate-close flush confirms teardown ordering | The third independent review found no defect in this category |
+| Third-round X11, macOS and Wayland findings | Focused repeated-report, changed-UUID, nonnormal-display and hidden-Wayland sequences | All four findings have corrections and passing focused tests on the current code | The three-round review limit is exhausted, so these corrections have no fourth independent review |
 
 ## Implementation steps
 
@@ -112,11 +126,15 @@ and window state.
 - [x] Add the toolkit-neutral report-sequence/settling model and focused tests.
 - [x] Integrate cancellable settling and final candidate promotion into Shell.
 - [x] Update architecture documentation and the user-visible changelog.
-- ⚠️ Complete automated validation and isolated production X11 acceptance;
-  record unavailable macOS and Wayland observations explicitly. Automated gate
-  and ordinary resize/restart passed. Native maximize/minimize remains blocked
-  by the absence of an X11 window manager; macOS and Wayland hosts are unavailable.
-- [ ] Complete independent review of the exact revision.
+- ⚠️ Complete automated validation and X11 acceptance; record macOS and Wayland
+  observations explicitly. The automated gate, isolated production checks and
+  owner-provided native observations passed before the third-round fixes. The
+  current focused tests and full gate pass, while native evidence needs
+  refreshing. The owner accepts the unobserved macOS behavior without native
+  verification.
+- [x] Complete three independent review rounds and address the third-round
+  findings with focused corrections and tests. The third round was not clean;
+  the review-policy limit prevents a fourth round on these corrections.
 - [ ] Move this plan to `docs/plans/completed/` before final review if all
   required acceptance evidence is available; otherwise keep the Pull Request in
   Draft and record the blocker.
@@ -127,10 +145,15 @@ and window state.
 - [x] `cargo clippy --all-targets --locked` (warnings are denied in `[workspace.lints]`)
 - [x] `cargo test --locked`
 - [x] `cargo build --release --locked`, after the checks above pass
-- ⚠️ Isolated Xvfb/X11 production resize and maximize/minimize/restart checks.
-  Ordinary resize, immediate-close flush and restart passed. Native
-  maximize/minimize could not run without an X11 window manager.
-- [ ] Independent review with exact base/head and current patch.
+- [ ] Refresh isolated Xvfb/X11 production resize checks and owner-provided
+  native acceptance after the third-round fixes. The previous isolated ordinary
+  resize, immediate-close flush and restart passed, as did the owner's native
+  X11 display-sized resize and Wayland size/state checks. Wayland position
+  remains unrestored by design, and macOS remains unobserved but accepted by the
+  owner.
+- [x] Three independent review rounds with exact base/head and patches. The
+  third-round findings have focused corrections and tests, with no fourth round
+  permitted by the review policy.
 
 ## Post-completion
 

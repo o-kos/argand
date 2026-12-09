@@ -630,6 +630,15 @@ impl Shell {
         (bounds, visibility, display)
     }
 
+    fn window_reports(saved: &Session, cx: &gpui_kit::App) -> WindowReports {
+        let settled_display_uuid = if cfg!(target_os = "macos") {
+            saved.display_uuid.clone()
+        } else {
+            None
+        };
+        WindowReports::new(settled_display_uuid, cx.compositor_name() == "X11")
+    }
+
     fn new(
         config: Config,
         writer: Option<Saver>,
@@ -663,7 +672,7 @@ impl Shell {
         });
         let selection_pinned = cx.subscribe(&selection_hint, Self::selection_hint_changed);
         let reference = reference_ui::State::new(window, cx);
-        let window_reports = WindowReports::new(saved.display_uuid.clone());
+        let window_reports = Self::window_reports(&saved, cx);
         Self::observe_close(window, cx);
         Self {
             settings,

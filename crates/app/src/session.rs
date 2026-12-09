@@ -1079,10 +1079,11 @@ pub enum ReportAction {
 ///
 /// Ordinary rectangles wait for a settling callback. A maximized/fullscreen
 /// report cancels the candidate. Hidden ordinary reports do not create one, but
-/// preserve a genuine ordinary candidate. The first visible ordinary report at
-/// the maximized rectangle after hiding is ignored because X11 can expose it
-/// before restoring the maximized property. Visible Wayland unmaximize does not
-/// pass this guard.
+/// preserve a genuine ordinary candidate. On X11, visible ordinary reports at
+/// the maximized rectangle remain ignored after hiding until the backend
+/// restores the maximized property or reports a different rectangle. Other
+/// backends commit a hidden change to ordinary state without replacing the
+/// rectangle. A display UUID changes only with a settled ordinary rectangle.
 #[derive(Default)]
 pub struct WindowReports {
     candidate: Option<Placement>,
@@ -1091,14 +1092,16 @@ pub struct WindowReports {
     maximized_geometry: Option<Geometry>,
     hidden: bool,
     settled_display_uuid: Option<String>,
+    x11: bool,
 }
 
 impl WindowReports {
     pub const SETTLING: Duration = Duration::from_millis(250);
 
-    pub fn new(settled_display_uuid: Option<String>) -> Self {
+    pub fn new(settled_display_uuid: Option<String>, x11: bool) -> Self {
         Self {
             settled_display_uuid,
+            x11,
             ..Self::default()
         }
     }
@@ -1110,33 +1113,30 @@ impl WindowReports {
             self.maximized = true;
             self.maximized_geometry = Some(report.geometry);
             self.hidden = !report.visible;
-            self.settled_display_uuid = report.display_uuid.clone();
             return ReportAction::Commit(Placement {
                 geometry: None,
                 state: report.state,
-                display_uuid: report.display_uuid,
+                display_uuid: self.settled_display_uuid.clone(),
             });
         }
 
-        if report.visible
+        if self.x11
+            && report.visible
             && self.maximized
             && self.hidden
             && self.maximized_geometry == Some(report.geometry)
         {
             self.candidate = None;
-            self.hidden = false;
             return ReportAction::Settle(self.generation);
         }
 
-        if report.visible && report.display_uuid != self.settled_display_uuid {
-            self.candidate = None;
+        if !self.x11 && !report.visible && self.maximized {
             self.maximized = false;
-            self.hidden = false;
-            self.settled_display_uuid = report.display_uuid.clone();
+            self.hidden = true;
             return ReportAction::Commit(Placement {
-                geometry: Some(report.geometry),
+                geometry: None,
                 state: WindowState::Normal,
-                display_uuid: report.display_uuid,
+                display_uuid: self.settled_display_uuid.clone(),
             });
         }
 
