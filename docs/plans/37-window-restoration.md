@@ -17,10 +17,11 @@ display because no display identity is persisted or supplied to GPUI.
 Persist the current display UUID with the rectangle and state, resolve it at
 startup, and pass the matching display identifier to `WindowOptions`. Treat
 ordinary rectangles as a short-lived report-sequence candidate so transient
-backend reports cannot overwrite the size to restore to. Ignore hidden ordinary
-reports, refresh a candidate when display identity or visibility changes, and
-promote a stable candidate after settling or during shutdown. Preserve existing
-Wayland behaviour.
+backend reports cannot overwrite the size to restore to. Hidden reports do not
+create candidates, and the first visible report at the maximized rectangle after
+hiding is ignored. A visible display change commits its ordinary rectangle with
+the new UUID before a later state change. Promote other stable candidates after
+settling or during shutdown. Preserve existing Wayland behaviour.
 
 ## Roles and risk
 
@@ -60,15 +61,18 @@ and window state.
 - Use a toolkit-neutral report-sequence state machine for #38. A visible normal
   rectangle is a candidate until a short settling interval expires. A following
   maximized/fullscreen report cancels the transient candidate. A hidden ordinary
-  report is ignored because X11 minimizes a maximized window into exactly that
-  report. A visible ordinary report remains valid even when its rectangle equals
-  the maximized rectangle, which preserves Wayland unmaximize and display-sized
-  ordinary resizes.
-- Observe visibility and display identity as well as bounds. The visibility
-  observer cancels an ordinary candidate if X11 sends its bounds callback before
-  the hidden notification. The display observer replaces a macOS candidate after
-  GPUI updates its cached display ID, preventing new-screen coordinates from
-  being paired with the previous display UUID.
+  report does not create a candidate and preserves an existing ordinary candidate
+  for settling or shutdown. After a maximized window was hidden, the first visible
+  ordinary report at the same maximized rectangle is ignored because X11 can send
+  it before restoring the maximized property. Other visible ordinary reports
+  remain valid even when their rectangle equals the maximized rectangle, which
+  preserves Wayland unmaximize and display-sized ordinary resizes.
+- Observe visibility and display identity as well as bounds. A visible ordinary
+  report with a new display UUID commits its rectangle and UUID immediately. This
+  keeps the pair consistent if fullscreen or maximize follows before the ordinary
+  settling interval expires. The display observer runs after GPUI updates its
+  cached display ID, preventing new-screen coordinates from retaining the previous
+  display UUID.
 - Cancel stale settling callbacks by generation without letting one clear the
   newer timer handle. Flush a surviving candidate before the session writer's
   final shutdown flush.
@@ -93,13 +97,13 @@ and window state.
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| X11 maximize, minimize and restart preserve the pre-maximize ordinary rectangle | Visibility/report-sequence tests plus isolated production X11/Xvfb restart scenario | Incomplete: repeated hidden-report and sequence tests pass; native maximize/minimize is unperformed | Xvfb has no X11 window manager; installed GNOME Shell has no `--x11` mode. Manual property injection did not establish the native transition and is not accepted as evidence |
+| X11 maximize, minimize and restart preserve the pre-maximize ordinary rectangle | Visibility/report-sequence tests plus isolated production X11/Xvfb restart scenario | Incomplete: repeated hidden-report, hidden-to-visible ordering and sequence tests pass; native maximize/minimize is unperformed | Xvfb has no X11 window manager; installed GNOME Shell has no `--x11` mode. Manual property injection did not establish the native transition and is not accepted as evidence |
 | macOS maximize animation does not replace the ordinary rectangle | Synthetic ordinary-frame/maximized sequences and code-path review | Automated sequence tests pass | No local macOS host or maximize-animation acceptance is available. A genuine resize followed by maximize within the settling interval is indistinguishable from an animation frame and is discarded by the agreed burst policy |
 | Ordinary resize survives, including display-sized geometry | Settling, shutdown-flush, visible same-rectangle and changed-rectangle tests; isolated X11 resize | Passed automated tests and production X11 `ConfigureNotify`, immediate-close flush and restart at `900×650` | X11 resize used `XMoveResizeWindow`, not a pointer drag; display-sized native resize was not separately exercised |
 | Wayland behaviour is unchanged | Visible `Maximized(R) → Normal(R)` sequence tests and unchanged platform placement fallback | Automated fallback and sequence tests pass | No local Wayland native acceptance is available |
-| A macOS secondary display is selected by persisted UUID | UUID resolution/window-options unit tests and display-observer source-path review | Automated tests pass on Linux; macOS-only tests require macOS CI | No local macOS host or second-display acceptance is available |
+| A macOS secondary display is selected by persisted UUID | UUID resolution/window-options unit tests and display-observer source-path review | Positive UUID-selection tests are macOS-only and have not run locally; cross-platform stale-UUID fallback tests pass on Linux | No local macOS host, second-display acceptance or macOS CI run is available in Draft |
 | Missing/stale UUIDs, old sessions and X11/Windows placement retain their fallbacks | Compatibility, merge and placement unit tests | Passed | Windows native acceptance is not available |
-| Stale timer callbacks cannot publish an old candidate or clear a newer timer | Generation/cancellation tests and shutdown ordering review | Passed automated tests; production immediate-close flush confirms teardown ordering | Independent second-round review pending |
+| Stale timer callbacks cannot publish an old candidate or clear a newer timer | Generation/cancellation tests and shutdown ordering review | Passed automated tests; production immediate-close flush confirms teardown ordering | Independent final-round review pending |
 
 ## Implementation steps
 

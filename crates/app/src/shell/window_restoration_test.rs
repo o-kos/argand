@@ -30,7 +30,9 @@ fn window_options_select_the_saved_display_and_keep_its_relative_rectangle() {
 
 #[test]
 fn window_options_keep_the_platform_fallback_without_a_matching_uuid() {
+    let geometry = Geometry::new(40.0, 10.0, 1000.0, 700.0);
     let saved = Session {
+        geometry: Some(geometry),
         display_uuid: Some("00000000-0000-0000-0000-000000000000".to_owned()),
         ..Session::default()
     };
@@ -43,5 +45,5 @@ fn window_options_keep_the_platform_fallback_without_a_matching_uuid() {
     let options = window_options(&saved, &displays);
 
     assert!(options.display_id.is_none());
-    assert!(options.window_bounds.is_none());
+    assert!(options.window_bounds == Some(WindowBounds::Windowed(to_bounds(geometry))));
 }

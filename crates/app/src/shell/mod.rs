@@ -663,6 +663,7 @@ impl Shell {
         });
         let selection_pinned = cx.subscribe(&selection_hint, Self::selection_hint_changed);
         let reference = reference_ui::State::new(window, cx);
+        let window_reports = WindowReports::new(saved.display_uuid.clone());
         Self::observe_close(window, cx);
         Self {
             settings,
@@ -688,7 +689,7 @@ impl Shell {
             writer,
             recent_files: RecentFiles::new(&saved.recent),
             session: saved,
-            window_reports: WindowReports::default(),
+            window_reports,
             window_settling: None,
             file: None,
             plot: None,

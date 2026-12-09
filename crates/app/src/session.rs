@@ -1078,22 +1078,39 @@ pub enum ReportAction {
 /// Sequence-aware filtering for backends that transiently misreport state.
 ///
 /// Ordinary rectangles wait for a settling callback. A maximized/fullscreen
-/// report cancels the candidate. Hidden ordinary reports also cancel it: X11
-/// reports a minimized maximized window as ordinary, while Wayland reports an
-/// ordinary restore with the same rectangle but still visible.
+/// report cancels the candidate. Hidden ordinary reports do not create one, but
+/// preserve a genuine ordinary candidate. The first visible ordinary report at
+/// the maximized rectangle after hiding is ignored because X11 can expose it
+/// before restoring the maximized property. Visible Wayland unmaximize does not
+/// pass this guard.
 #[derive(Default)]
 pub struct WindowReports {
     candidate: Option<Placement>,
     generation: u64,
+    maximized: bool,
+    maximized_geometry: Option<Geometry>,
+    hidden: bool,
+    settled_display_uuid: Option<String>,
 }
 
 impl WindowReports {
     pub const SETTLING: Duration = Duration::from_millis(250);
 
+    pub fn new(settled_display_uuid: Option<String>) -> Self {
+        Self {
+            settled_display_uuid,
+            ..Self::default()
+        }
+    }
+
     pub fn observe(&mut self, report: WindowReport) -> ReportAction {
         self.generation = self.generation.wrapping_add(1);
         if report.state != WindowState::Normal {
             self.candidate = None;
+            self.maximized = true;
+            self.maximized_geometry = Some(report.geometry);
+            self.hidden = !report.visible;
+            self.settled_display_uuid = report.display_uuid.clone();
             return ReportAction::Commit(Placement {
                 geometry: None,
                 state: report.state,
@@ -1101,11 +1118,37 @@ impl WindowReports {
             });
         }
 
-        self.candidate = report.visible.then_some(Placement {
-            geometry: Some(report.geometry),
-            state: WindowState::Normal,
-            display_uuid: report.display_uuid,
-        });
+        if report.visible
+            && self.maximized
+            && self.hidden
+            && self.maximized_geometry == Some(report.geometry)
+        {
+            self.candidate = None;
+            self.hidden = false;
+            return ReportAction::Settle(self.generation);
+        }
+
+        if report.visible && report.display_uuid != self.settled_display_uuid {
+            self.candidate = None;
+            self.maximized = false;
+            self.hidden = false;
+            self.settled_display_uuid = report.display_uuid.clone();
+            return ReportAction::Commit(Placement {
+                geometry: Some(report.geometry),
+                state: WindowState::Normal,
+                display_uuid: report.display_uuid,
+            });
+        }
+
+        if report.visible {
+            self.candidate = Some(Placement {
+                geometry: Some(report.geometry),
+                state: WindowState::Normal,
+                display_uuid: report.display_uuid,
+            });
+            self.maximized = false;
+        }
+        self.hidden = !report.visible;
         ReportAction::Settle(self.generation)
     }
 
@@ -1116,15 +1159,24 @@ impl WindowReports {
 
     /// Promote the candidate if this callback still belongs to the latest burst.
     pub fn settle(&mut self, generation: u64) -> Option<Placement> {
-        self.is_current(generation)
+        let placement = self
+            .is_current(generation)
             .then(|| self.candidate.take())
-            .flatten()
+            .flatten();
+        if let Some(placement) = &placement {
+            self.settled_display_uuid = placement.display_uuid.clone();
+        }
+        placement
     }
 
     /// Save a stable ordinary resize during teardown, before the writer closes.
     pub fn flush(&mut self) -> Option<Placement> {
         self.generation = self.generation.wrapping_add(1);
-        self.candidate.take()
+        let placement = self.candidate.take();
+        if let Some(placement) = &placement {
+            self.settled_display_uuid = placement.display_uuid.clone();
+        }
+        placement
     }
 }
 
