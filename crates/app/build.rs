@@ -1,5 +1,7 @@
 #[path = "src/build_metadata.rs"]
 mod build_metadata;
+#[path = "src/build_resources.rs"]
+mod build_resources;
 
 #[path = "../../tools/gpui-sdk/build_support.rs"]
 mod sdk;
@@ -19,5 +21,27 @@ fn main() {
         ("TAG", metadata.tag),
     ] {
         println!("cargo:rustc-env=ARGAND_GIT_{name}={value}");
+    }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        embed_windows_resources(&manifest);
+    }
+}
+
+/// Windows reads an application's icon and version from its executable, and
+/// nothing else supplies them there.
+fn embed_windows_resources(manifest: &std::path::Path) {
+    let script =
+        std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default()).join("argand.rc");
+    let text = build_resources::resource_script(
+        &manifest.join("assets").join("icons").join("argand.ico"),
+        &build_resources::Version::package(),
+        &std::env::var("CARGO_PKG_DESCRIPTION").unwrap_or_default(),
+    );
+    if let Err(error) = std::fs::write(&script, text) {
+        panic!("cannot write {}: {error}", script.display());
+    }
+    let compiled = embed_resource::compile(&script, embed_resource::NONE).manifest_required();
+    if let Err(failure) = compiled {
+        panic!("cannot compile the Windows resources: {failure}");
     }
 }
