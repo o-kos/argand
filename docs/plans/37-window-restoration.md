@@ -80,23 +80,25 @@ and window state.
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| X11 maximize, minimize and restart preserve the pre-maximize ordinary rectangle | Report-sequence tests plus isolated production X11/Xvfb restart scenario | Pending | Native desktop evidence still required |
-| macOS maximize animation does not replace the ordinary rectangle | Synthetic ordinary-frame/maximized sequences and code-path review | Pending | No local macOS host or maximize-animation acceptance is available |
-| Ordinary resize survives, including display-sized geometry | Settling, shutdown-flush and changed-rectangle tests; isolated X11 resize | Pending | Display-sized native scenario where supported by Xvfb |
-| Wayland behaviour is unchanged | Platform-independent sequence tests and unchanged platform placement fallback | Pending | No local Wayland native acceptance is available |
-| A macOS secondary display is selected by persisted UUID | UUID resolution/window-options unit tests | Pending | No local macOS host or second-display acceptance is available |
-| Missing/stale UUIDs, old sessions and X11/Windows placement retain their fallbacks | Compatibility, merge and placement unit tests | Pending | Windows native acceptance is not available |
-| Stale timer callbacks cannot publish an old candidate | Generation/cancellation tests and shutdown ordering review | Pending | To be assessed in independent review |
+| X11 maximize, minimize and restart preserve the pre-maximize ordinary rectangle | Report-sequence tests plus isolated production X11/Xvfb restart scenario | Incomplete: sequence tests pass; native maximize/minimize is unperformed | Xvfb has no X11 window manager; installed GNOME Shell has no `--x11` mode. Manual property injection did not establish the native transition and is not accepted as evidence |
+| macOS maximize animation does not replace the ordinary rectangle | Synthetic ordinary-frame/maximized sequences and code-path review | Automated sequence tests pass | No local macOS host or maximize-animation acceptance is available |
+| Ordinary resize survives, including display-sized geometry | Settling, shutdown-flush and changed-rectangle tests; isolated X11 resize | Passed automated tests and production X11 `ConfigureNotify`, immediate-close flush and restart at `900×650` | X11 resize used `XMoveResizeWindow`, not a pointer drag; display-sized native resize was not separately exercised |
+| Wayland behaviour is unchanged | Platform-independent sequence tests and unchanged platform placement fallback | Automated fallback and sequence tests pass | No local Wayland native acceptance is available |
+| A macOS secondary display is selected by persisted UUID | UUID resolution/window-options unit tests | Passed | No local macOS host or second-display acceptance is available |
+| Missing/stale UUIDs, old sessions and X11/Windows placement retain their fallbacks | Compatibility, merge and placement unit tests | Passed | Windows native acceptance is not available |
+| Stale timer callbacks cannot publish an old candidate | Generation/cancellation tests and shutdown ordering review | Passed automated tests; production immediate-close flush confirms teardown ordering | Independent review pending |
 
 ## Implementation steps
 
-- [ ] Add version-14 display identity persistence, atomic merge semantics and
+- [x] Add version-14 display identity persistence, atomic merge semantics and
   UUID-based startup display selection.
-- [ ] Add the toolkit-neutral report-sequence/settling model and focused tests.
-- [ ] Integrate cancellable settling and final candidate promotion into Shell.
-- [ ] Update architecture documentation and the user-visible changelog.
-- [ ] Complete automated validation and isolated production X11 acceptance;
-  record unavailable macOS and Wayland observations explicitly.
+- [x] Add the toolkit-neutral report-sequence/settling model and focused tests.
+- [x] Integrate cancellable settling and final candidate promotion into Shell.
+- [x] Update architecture documentation and the user-visible changelog.
+- ⚠️ Complete automated validation and isolated production X11 acceptance;
+  record unavailable macOS and Wayland observations explicitly. Automated gate
+  and ordinary resize/restart passed. Native maximize/minimize remains blocked
+  by the absence of an X11 window manager; macOS and Wayland hosts are unavailable.
 - [ ] Complete independent review of the exact revision.
 - [ ] Move this plan to `docs/plans/completed/` before final review if all
   required acceptance evidence is available; otherwise keep the Pull Request in
@@ -104,11 +106,13 @@ and window state.
 
 ## Validation
 
-- [ ] `cargo fmt --all -- --check`
-- [ ] `cargo clippy --all-targets --locked` (warnings are denied in `[workspace.lints]`)
-- [ ] `cargo test --locked`
-- [ ] `cargo build --release --locked`, after the checks above pass
-- [ ] Isolated Xvfb/X11 production resize and maximize/minimize/restart checks.
+- [x] `cargo fmt --all -- --check`
+- [x] `cargo clippy --all-targets --locked` (warnings are denied in `[workspace.lints]`)
+- [x] `cargo test --locked`
+- [x] `cargo build --release --locked`, after the checks above pass
+- ⚠️ Isolated Xvfb/X11 production resize and maximize/minimize/restart checks.
+  Ordinary resize, immediate-close flush and restart passed. Native
+  maximize/minimize could not run without an X11 window manager.
 - [ ] Independent review with exact base/head and current patch.
 
 ## Post-completion

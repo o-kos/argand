@@ -32,6 +32,23 @@ impl Drop for TempDir {
 /// A single 1920x1080 display with its origin at zero.
 const PRIMARY: Geometry = Geometry::new(0.0, 0.0, 1920.0, 1080.0);
 
+#[cfg(target_os = "macos")]
+#[test]
+fn a_saved_uuid_selects_its_display_even_when_all_origins_are_zero() {
+    let small = Geometry::new(0.0, 0.0, 1280.0, 720.0);
+    let saved = Geometry::new(40.0, 10.0, 1000.0, 700.0);
+    let displays = vec![Some("display-a".to_owned()), Some("display-b".to_owned())];
+    let selected = matching_display(Some("display-b"), &displays);
+
+    assert_eq!(selected, Some(1));
+    assert_eq!(
+        place_with_display(Some(saved), &[PRIMARY, small], selected),
+        Some(saved)
+    );
+    assert_eq!(matching_display(Some("disconnected"), &displays), None);
+    assert_eq!(matching_display(None, &displays), None);
+}
+
 #[test]
 fn a_window_left_on_a_display_that_is_gone_comes_back_where_it_can_be_seen() {
     // Saved on the second screen, which is no longer attached.
@@ -119,6 +136,7 @@ fn a_session_survives_the_round_trip() {
         frequency_mode: crate::navigation::time_ruler::FrequencyMode::Baseband,
         geometry: Some(Geometry::new(12.0, 34.0, 1280.0, 800.0)),
         window_state: WindowState::Maximized,
+        display_uuid: Some("display-a".to_owned()),
         recent: Vec::new(),
     };
 
@@ -178,6 +196,7 @@ fn a_save_interrupted_partway_leaves_the_previous_session_readable() {
         frequency_mode: Default::default(),
         geometry: Some(Geometry::new(0.0, 0.0, 800.0, 600.0)),
         window_state: WindowState::Normal,
+        display_uuid: None,
         recent: Vec::new(),
     };
     first.save(&path);
@@ -242,6 +261,7 @@ fn a_drag_writes_a_few_times_rather_than_once_a_frame() {
         frequency_mode: Default::default(),
         geometry: Some(Geometry::new(x, 0.0, 1280.0, 800.0)),
         window_state: WindowState::Normal,
+        display_uuid: None,
         recent: Vec::new(),
     };
 
@@ -306,6 +326,7 @@ fn a_position_that_has_not_changed_is_not_written_again() {
         frequency_mode: Default::default(),
         geometry: Some(Geometry::new(10.0, 20.0, 1280.0, 800.0)),
         window_state: WindowState::Normal,
+        display_uuid: None,
         recent: Vec::new(),
     };
 
@@ -342,6 +363,7 @@ fn the_last_position_survives_even_if_the_schedule_would_have_skipped_it() {
         frequency_mode: Default::default(),
         geometry: Some(Geometry::new(x, 0.0, 1280.0, 800.0)),
         window_state: WindowState::Normal,
+        display_uuid: None,
         recent: Vec::new(),
     };
 
@@ -377,6 +399,7 @@ fn a_position_the_window_has_already_left_is_not_the_one_written() {
         frequency_mode: Default::default(),
         geometry: Some(Geometry::new(x, 0.0, 1280.0, 800.0)),
         window_state: WindowState::Normal,
+        display_uuid: None,
         recent: Vec::new(),
     };
 
@@ -421,6 +444,7 @@ fn a_write_that_failed_is_tried_again_rather_than_forgotten() {
         frequency_mode: Default::default(),
         geometry: Some(Geometry::new(10.0, 20.0, 1280.0, 800.0)),
         window_state: WindowState::Normal,
+        display_uuid: None,
         recent: Vec::new(),
     };
     let start = Instant::now();
@@ -481,6 +505,7 @@ fn a_failure_that_persists_does_not_retry_on_every_frame() {
         frequency_mode: Default::default(),
         geometry: Some(Geometry::new(x, 0.0, 1280.0, 800.0)),
         window_state: WindowState::Normal,
+        display_uuid: None,
         recent: Vec::new(),
     };
 
@@ -569,25 +594,116 @@ something_this_version_never_heard_of = true
     );
 }
 
+fn report(geometry: Geometry, state: WindowState) -> WindowReport {
+    WindowReport {
+        geometry,
+        state,
+        display_uuid: Some("display-a".to_owned()),
+    }
+}
+
+fn settling_generation(action: ReportAction) -> u64 {
+    match action {
+        ReportAction::Settle(generation) => generation,
+        other => panic!("expected a settling wait, got {other:?}"),
+    }
+}
+
 #[test]
-fn only_an_ordinary_window_says_what_size_to_come_back_to() {
+fn an_ordinary_rectangle_is_saved_only_after_it_settles() {
     let ordinary = Geometry::new(100.0, 80.0, 1000.0, 700.0);
+    let mut reports = WindowReports::default();
+    let generation = settling_generation(reports.observe(report(ordinary, WindowState::Normal)));
+
     assert_eq!(
-        restore_rectangle(ordinary, WindowState::Normal),
+        reports.settle(generation),
+        Some(Placement {
+            geometry: Some(ordinary),
+            state: WindowState::Normal,
+            display_uuid: Some("display-a".to_owned()),
+        })
+    );
+    assert_eq!(reports.settle(generation), None);
+}
+
+#[test]
+fn a_maximize_animation_cancels_its_transient_ordinary_frames() {
+    let mut reports = WindowReports::default();
+    let first = Geometry::new(100.0, 80.0, 1000.0, 700.0);
+    let intermediate = Geometry::new(40.0, 30.0, 1500.0, 900.0);
+    let maximized = Geometry::new(0.0, 0.0, 1920.0, 1040.0);
+    settling_generation(reports.observe(report(first, WindowState::Normal)));
+    let stale = settling_generation(reports.observe(report(intermediate, WindowState::Normal)));
+
+    assert_eq!(
+        reports.observe(report(maximized, WindowState::Maximized)),
+        ReportAction::Commit(Placement {
+            geometry: None,
+            state: WindowState::Maximized,
+            display_uuid: Some("display-a".to_owned()),
+        })
+    );
+    assert_eq!(reports.settle(stale), None);
+}
+
+#[test]
+fn a_minimized_maximized_report_does_not_replace_the_return_rectangle() {
+    let maximized = Geometry::new(0.0, 0.0, 1920.0, 1080.0);
+    let ordinary = Geometry::new(100.0, 80.0, 1000.0, 700.0);
+    let mut reports = WindowReports::default();
+    reports.observe(report(maximized, WindowState::Maximized));
+
+    let ambiguous = settling_generation(reports.observe(report(maximized, WindowState::Normal)));
+    assert_eq!(reports.settle(ambiguous), None);
+
+    let restored = settling_generation(reports.observe(report(ordinary, WindowState::Normal)));
+    assert_eq!(
+        reports.settle(restored).and_then(|update| update.geometry),
         Some(ordinary)
     );
+}
 
-    // A maximized or fullscreen window reports the screen it covers, which is
-    // not the size it would return to, so it says nothing here.
-    for state in [WindowState::Maximized, WindowState::Fullscreen] {
-        assert_eq!(restore_rectangle(ordinary, state), None);
-    }
+#[test]
+fn only_the_latest_settling_callback_can_publish_a_candidate() {
+    let first = Geometry::new(100.0, 80.0, 1000.0, 700.0);
+    let second = Geometry::new(120.0, 90.0, 1100.0, 720.0);
+    let mut reports = WindowReports::default();
+    let stale = settling_generation(reports.observe(report(first, WindowState::Normal)));
+    let current = settling_generation(reports.observe(report(second, WindowState::Normal)));
 
-    // A window that is genuinely the size of a display is still an ordinary
-    // window. Refusing it on its size alone was tried and withdrawn: a display
-    // it does not sit on is no evidence about it, and the resize would be lost.
+    assert_eq!(reports.settle(stale), None);
+    assert_eq!(
+        reports.settle(current).and_then(|update| update.geometry),
+        Some(second)
+    );
+}
+
+#[test]
+fn shutdown_promotes_an_ordinary_candidate_without_waiting() {
+    let ordinary = Geometry::new(0.0, 0.0, PRIMARY.width, PRIMARY.height);
+    let mut reports = WindowReports::default();
+    let generation = settling_generation(reports.observe(report(ordinary, WindowState::Normal)));
+
+    assert_eq!(
+        reports.flush().and_then(|update| update.geometry),
+        Some(ordinary)
+    );
+    assert_eq!(reports.settle(generation), None);
+}
+
+#[test]
+fn a_display_sized_ordinary_resize_after_an_ambiguous_burst_is_not_lost() {
     let large = Geometry::new(0.0, 0.0, PRIMARY.width, PRIMARY.height);
-    assert_eq!(restore_rectangle(large, WindowState::Normal), Some(large));
+    let mut reports = WindowReports::default();
+    reports.observe(report(large, WindowState::Maximized));
+    let ambiguous = settling_generation(reports.observe(report(large, WindowState::Normal)));
+    assert_eq!(reports.settle(ambiguous), None);
+
+    let ordinary = settling_generation(reports.observe(report(large, WindowState::Normal)));
+    assert_eq!(
+        reports.settle(ordinary).and_then(|update| update.geometry),
+        Some(large)
+    );
 }
 
 /// The hints a headerless capture needs, as the command line would give them.
@@ -720,6 +836,7 @@ fn a_session_from_before_the_recent_list_is_read_and_brought_forward() {
         "a window left by the previous layout should still come back"
     );
     assert!(restored.session.recent.is_empty());
+    assert_eq!(restored.session.display_uuid, None);
     assert_eq!(
         restored.session.version, VERSION,
         "it is written back at the version this binary writes"
@@ -844,6 +961,7 @@ fn a_setting_one_instance_changed_survives_the_other_writing_its_own() {
     first.offer(a.clone(), now);
     b.geometry = Some(Geometry::new(40.0, 30.0, 900.0, 700.0));
     b.window_state = WindowState::Maximized;
+    b.display_uuid = Some("display-b".to_owned());
     second.offer(b.clone(), now);
 
     let stored = Session::load(&path).session;
@@ -851,12 +969,14 @@ fn a_setting_one_instance_changed_survives_the_other_writing_its_own() {
     assert_eq!(stored.theme, Some(crate::config::Theme::Dark));
     assert_eq!(stored.geometry, b.geometry);
     assert_eq!(stored.window_state, WindowState::Maximized);
+    assert_eq!(stored.display_uuid, b.display_uuid);
 
     // The first instance writing again must not take back what the second changed.
     a.show_scale_ui = false;
     first.offer(a.clone(), now + Writer::INTERVAL);
     let stored = Session::load(&path).session;
     assert_eq!(stored.geometry, b.geometry);
+    assert_eq!(stored.display_uuid, b.display_uuid);
     assert!(!stored.show_scale_ui && !stored.show_grid);
 }
 

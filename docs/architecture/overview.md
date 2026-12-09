@@ -72,7 +72,7 @@ nested scope. These exceptions do not redirect production module layout.
 
 - `crates/app/assets/argand.toml` is the single complete, commented default configuration for distribution. Keep it synchronized with `Config::default()` and all supported keys; its test parses without repairs. Package delivery is tracked in #86. Installations must preserve existing user configuration and must not place a default beside a system-installed executable, which would shadow the user file under the portable-first search policy.
 
-`session.toml` is shared by every running instance (#43). `session::Writer` writes it as a read-modify-write under `session.toml.lock`, taken with `File::try_lock` and never waited for except for a bounded retry at the final flush; a filesystem without locks still gets the merge. The writer runs on its own thread (`session::Saver`, #175): the shell offers the session through a one-slot mailbox without waiting, a held-back offer is written when its interval ends, and dropping the `Saver` waits for the final flush at most one second. `session::merge` takes a setting from this instance only where it changed it since its last read or write, keeps the window rectangle and state together, and puts the files this instance opened at the head of the file's recent list. A newer-version file found at write time stops this run's writes. A running instance does not show files another opened until it restarts.
+`session.toml` is shared by every running instance (#43). `session::Writer` writes it as a read-modify-write under `session.toml.lock`, taken with `File::try_lock` and never waited for except for a bounded retry at the final flush; a filesystem without locks still gets the merge. The writer runs on its own thread (`session::Saver`, #175): the shell offers the session through a one-slot mailbox without waiting, a held-back offer is written when its interval ends, and dropping the `Saver` waits for the final flush at most one second. `session::merge` takes a setting from this instance only where it changed it since its last read or write, keeps the window rectangle, state and display UUID together, and puts the files this instance opened at the head of the file's recent list. A newer-version file found at write time stops this run's writes. A running instance does not show files another opened until it restarts.
 
 ## Application identity and delivery
 
@@ -80,7 +80,7 @@ The B0 application icon uses closed cyan/coral I/Q ribbons. The selected full-si
 
 The name and icon assets live in `crates/app/assets/icons/`, beside the desktop entry that names them. The set includes `argand.svg`, `argand.ico`, `argand.icns`, PNG sizes, and a monochrome glyph. A desktop environment learns the application's name and icon from `crates/app/assets/io.github.o_kos.argand.desktop`, matched against the window's application id; `install-desktop-entry.sh` beside it installs both into the user's own directories for a development build.
 
-The window's size and state are restored wherever the toolkit reports the window state reliably; X11 and macOS both report a window as ordinary while it is not, which can cost the size a maximized window returns to (Issue #38). Its position is restored only where the toolkit reports enough to restore it: not on Wayland, where plain xdg-shell gives a client no absolute position, and not across displays on macOS, where gpui reports every display's origin as zero and opens on the primary one (Issue #37; its macOS half needs nothing gpui does not already provide).
+The window's size and state survive transient ordinary-state reports during X11 minimization and the macOS maximize animation (#38). `session::WindowReports` holds an ordinary rectangle as a generation-tagged candidate for a short settling period, cancels it if maximized or fullscreen follows, treats an unchanged rectangle immediately after maximization as ambiguous, and promotes a surviving candidate at shutdown. A display-sized ordinary resize is therefore still valid. Session version 14 also records the display UUID with that placement. Startup resolves the UUID against connected displays and supplies `WindowOptions::display_id`, which restores macOS windows across displays even though gpui reports every macOS display origin as zero (#37). Missing or disconnected UUIDs retain the previous overlap and primary-display fallbacks, so X11 and Windows placement is otherwise unchanged. Wayland absolute positioning remains compositor-owned: plain xdg-shell has no absolute position and locked gpui does not implement `xdg-session-management-v1`, so that part of #37 is archived as upstream-blocked.
 
 The current implementation focus is display, editing, and spectrum analysis: phases 0 through 6 in [roadmap](../plans/IMPLEMENTATION_PLAN.md).
 
@@ -112,3 +112,12 @@ the saved frequency preference, matching the missing-start time fallback.
 The previously removed version-12 `baseband_frequencies` field remains ignored.
 Recording-start metadata belongs to the versioned document and its saved recording,
 not Recent overrides or presentation session state.
+
+### Window placement session state (#37, #38)
+
+Session version 14 adds the optional display UUID. Versions 1–13 remain readable
+with no saved display identity. Rectangle, state and UUID merge as one placement
+unit so a concurrent instance cannot combine another display's identity with this
+instance's rectangle. Ordinary rectangles are saved only after the report
+sequence settles, or during Shell teardown before the writer's final flush.
+Generation checks reject stale settling callbacks.

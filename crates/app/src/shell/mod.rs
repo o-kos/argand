@@ -20,12 +20,12 @@ use gpui_kit::component::{
     ActiveTheme, Colorize, InteractiveElementExt, Root, Sizable, ThemeMode, TitleBar,
 };
 use gpui_kit::{
-    Action, AppContext, Bounds, Context, Corners, Entity, ExternalPaths, FocusHandle, FontWeight,
-    InteractiveElement, IntoElement, KeyBinding, MouseButton, ParentElement, PathPromptOptions,
-    Pixels, Render, RenderImage, StatefulInteractiveElement, Styled, Subscription, Task,
-    TitlebarOptions, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowDecorations, WindowOptions, actions, canvas, div, point, prelude::FluentBuilder, px,
-    size,
+    Action, AppContext, Bounds, Context, Corners, DisplayId, Entity, ExternalPaths, FocusHandle,
+    FontWeight, InteractiveElement, IntoElement, KeyBinding, MouseButton, ParentElement,
+    PathPromptOptions, Pixels, Render, RenderImage, StatefulInteractiveElement, Styled,
+    Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBackgroundAppearance,
+    WindowBounds, WindowDecorations, WindowOptions, actions, canvas, div, point,
+    prelude::FluentBuilder, px, size,
 };
 
 use self::plot::selection_panel;
@@ -65,7 +65,12 @@ use crate::chrome;
 use crate::config::{Aggregation, Config, Theme};
 use crate::document::{Document, Effect, MetadataHint, Origin, Status};
 use crate::recent::RecentFiles;
-use crate::session::{Geometry, Saver, Session, WindowState, place, restore_rectangle};
+#[cfg(target_os = "macos")]
+use crate::session::matching_display;
+use crate::session::{
+    Geometry, Placement, ReportAction, Saver, Session, WindowReport, WindowReports, WindowState,
+    place, place_with_display,
+};
 use crate::spectrogram;
 use crate::{panels, waveform};
 
@@ -177,6 +182,44 @@ pub(super) fn window_keys(cx: &mut gpui_kit::App) {
     );
 }
 
+/// A connected display in the form startup placement needs.
+struct Display {
+    id: DisplayId,
+    geometry: Geometry,
+    #[cfg(target_os = "macos")]
+    uuid: Option<String>,
+}
+
+impl Display {
+    fn new(id: DisplayId, geometry: Geometry, uuid: Option<String>) -> Self {
+        #[cfg(not(target_os = "macos"))]
+        let _ = uuid;
+        Self {
+            id,
+            geometry,
+            #[cfg(target_os = "macos")]
+            uuid,
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn stable_display_uuid(display: &dyn gpui_kit::PlatformDisplay) -> Option<String> {
+    display
+        .uuid()
+        .map(|uuid| uuid.to_string())
+        .map_err(|error| {
+            tracing::debug!(%error, "display has no stable UUID");
+        })
+        .ok()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn stable_display_uuid(display: &dyn gpui_kit::PlatformDisplay) -> Option<String> {
+    let _ = display;
+    None
+}
+
 /// Open the window and run until it closes.
 pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Option<Origin>) {
     let platform = gpui_kit::platform::current_platform(false);
@@ -205,10 +248,16 @@ pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Optio
             // the toolkit's own examples and gives the platform a turn of its event
             // loop first.
             cx.spawn(async move |cx| {
-                let displays: Vec<Geometry> = cx.update(|cx| {
+                let displays: Vec<Display> = cx.update(|cx| {
                     cx.displays()
                         .iter()
-                        .map(|display| from_bounds(display.bounds()))
+                        .map(|display| {
+                            Display::new(
+                                display.id(),
+                                from_bounds(display.bounds()),
+                                stable_display_uuid(display.as_ref()),
+                            )
+                        })
                         .collect()
                 });
                 let options = window_options(&saved, &displays);
@@ -260,8 +309,23 @@ fn build_shell(
 }
 
 /// Where and how the window opens.
-fn window_options(saved: &Session, displays: &[Geometry]) -> WindowOptions {
-    let bounds = place(saved.geometry, displays).map(to_bounds);
+fn window_options(saved: &Session, displays: &[Display]) -> WindowOptions {
+    let geometries: Vec<_> = displays.iter().map(|display| display.geometry).collect();
+    #[cfg(target_os = "macos")]
+    let uuids: Vec<_> = displays
+        .iter()
+        .map(|display| display.uuid.clone())
+        .collect();
+    #[cfg(target_os = "macos")]
+    let display = matching_display(saved.display_uuid.as_deref(), &uuids);
+    #[cfg(not(target_os = "macos"))]
+    let display: Option<usize> = None;
+    let bounds = match display {
+        Some(index) => place_with_display(saved.geometry, &geometries, Some(index)),
+        None => place(saved.geometry, &geometries),
+    }
+    .map(to_bounds);
+    let display_id = display.map(|index| displays[index].id);
     let window_bounds = bounds.map(|bounds| match saved.window_state {
         WindowState::Normal => WindowBounds::Windowed(bounds),
         WindowState::Maximized => WindowBounds::Maximized(bounds),
@@ -272,6 +336,7 @@ fn window_options(saved: &Session, displays: &[Geometry]) -> WindowOptions {
         // `None` leaves the placement to the platform, which is what a first
         // run and a rectangle with nowhere to go both want.
         window_bounds,
+        display_id,
         // The application draws its own title bar, so it asks to draw the rest
         // of the frame too. Left unset, gpui requests *server-side*
         // decorations, and the desktop then draws a title bar of its own above
@@ -458,10 +523,13 @@ struct Shell {
     /// event set, and macOS reads the live window frame. Both are the screen
     /// while the window covers it. Saving that would restore a maximized
     /// window correctly and then un-maximize it to the size of the display, so
-    /// the last rectangle reported by an ordinary window is kept instead.
-    /// [`restore_rectangle`] says which those are, and what a backend that
-    /// misreports the state costs.
+    /// the last settled ordinary rectangle is kept instead. [`WindowReports`]
+    /// rejects transient animation and minimize reports without judging a
+    /// legitimate resize by its size.
     session: Session,
+    /// Recent window reports and the ordinary rectangle awaiting settling.
+    window_reports: WindowReports,
+    window_settling: Option<Task<()>>,
     /// The file on screen, or `None` for a window nobody has opened anything
     /// in yet.
     file: Option<OpenFile>,
@@ -556,7 +624,9 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         window.set_window_title(TITLE);
-        let bounds = cx.observe_window_bounds(window, |shell, window, _| shell.remember(window));
+        let bounds = cx.observe_window_bounds(window, |shell, window, cx| {
+            shell.remember(window, cx);
+        });
         let activation = cx.observe_window_activation(window, Self::activation_changed);
         sync_theme(saved.theme.unwrap_or(config.theme), window, cx);
         let appearance = cx.observe_window_appearance(window, Self::appearance_changed);
@@ -602,6 +672,8 @@ impl Shell {
             writer,
             recent_files: RecentFiles::new(&saved.recent),
             session: saved,
+            window_reports: WindowReports::default(),
+            window_settling: None,
             file: None,
             plot: None,
             view: None,
@@ -1491,7 +1563,7 @@ impl Shell {
     }
 
     /// Record where the window is and what state it is in.
-    fn remember(&mut self, window: &Window) {
+    fn remember(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.writer.is_none() {
             return;
         }
@@ -1515,13 +1587,53 @@ impl Shell {
             } else {
                 WindowState::Normal
             };
-        self.session.window_state = window_state;
-        // Only some reports say anything about the rectangle to come back to;
-        // the rest leave the last one that did.
-        if let Some(rectangle) = restore_rectangle(from_bounds(bounds.get_bounds()), window_state) {
-            self.session.geometry = Some(rectangle);
+        let display_uuid = window
+            .display(cx)
+            .and_then(|display| stable_display_uuid(display.as_ref()));
+        let report = WindowReport {
+            geometry: from_bounds(bounds.get_bounds()),
+            state: window_state,
+            display_uuid,
+        };
+        match self.window_reports.observe(report) {
+            ReportAction::Commit(placement) => {
+                self.window_settling = None;
+                self.commit_placement(placement);
+            }
+            ReportAction::Settle(generation) => self.settle_placement(generation, window, cx),
         }
+    }
+
+    fn settle_placement(&mut self, generation: u64, window: &Window, cx: &mut Context<Self>) {
+        self.window_settling = Some(cx.spawn_in(window, async move |shell, cx| {
+            cx.background_executor()
+                .timer(WindowReports::SETTLING)
+                .await;
+            let _ = shell.update_in(cx, |shell, _, _| {
+                shell.window_settling = None;
+                if let Some(placement) = shell.window_reports.settle(generation) {
+                    shell.commit_placement(placement);
+                }
+            });
+        }));
+    }
+
+    fn commit_placement(&mut self, placement: Placement) {
+        if let Some(geometry) = placement.geometry {
+            self.session.geometry = Some(geometry);
+        }
+        self.session.window_state = placement.state;
+        self.session.display_uuid = placement.display_uuid;
         self.save();
+    }
+}
+
+impl Drop for Shell {
+    fn drop(&mut self) {
+        self.window_settling = None;
+        if let Some(placement) = self.window_reports.flush() {
+            self.commit_placement(placement);
+        }
     }
 }
 
@@ -2461,6 +2573,10 @@ fn device_size(plot: axes::Rect, scale: f32) -> PlotSize {
         height: edge(plot.height),
     }
 }
+
+#[cfg(test)]
+#[path = "window_restoration_test.rs"]
+mod window_restoration_tests;
 
 #[cfg(test)]
 #[path = "shell_analysis_hint_test.rs"]

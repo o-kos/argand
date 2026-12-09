@@ -39,7 +39,7 @@ Goal: launch an empty GPUI window on Linux, Windows, and macOS and read configur
 
 - Add the Cargo workspace crates described in `AGENTS.md`, initially as empty scaffolds.
 - Add the `argand` application with a GPUI and gpui-component window, a base theme, and dock placeholders for waveform, spectrogram, and panels.
-- Persist window size and position between sessions, as far as the toolkit reports them: see Issues #37 and #38 for where it does not.
+- Persist window size and position between sessions, as far as the toolkit reports them. Wayland absolute placement remains compositor-owned until GPUI supports `xdg-session-management-v1` (#37).
 - Take GPUI and gpui-component from crates.io and let `Cargo.lock` fix the graph; see `AGENTS.md` for why this is not the Git pinning it used to be.
 - Load `argand.toml` through serde and TOML and initialize tracing logs.
 - Add CI builds for Linux, Windows, and macOS.

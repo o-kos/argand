@@ -74,15 +74,15 @@ pub const RECENT_LIMIT: usize = 10;
 /// whatever that version was recording. The number goes up whenever the layout
 /// gains something, so that an older binary sees a number it does not know and
 /// leaves the file rather than quietly rewriting it without what it could not
-/// read. Version 2 added the recent list, version 3 the panel split, version 4 the analysis settings, and version 5 stopped persisting file-specific range, and version 6 added per-file time views, now ignored on load. Version 7 adds the time-ruler presentation; version 8 adds grid visibility; version 9 adds orientation; version 10 adds scale UI visibility; version 11 adds the interface theme chosen in the menu.
-pub const VERSION: u32 = 13;
+/// read. Version 2 added the recent list, version 3 the panel split, version 4 the analysis settings, and version 5 stopped persisting file-specific range, and version 6 added per-file time views, now ignored on load. Version 7 adds the time-ruler presentation; version 8 adds grid visibility; version 9 adds orientation; version 10 adds scale UI visibility; version 11 adds the interface theme chosen in the menu; version 13 adds scale presentation; version 14 adds the window's display UUID.
+pub const VERSION: u32 = 14;
 
 /// Every layout this program can read, oldest first.
 ///
 /// An older file is read into the current shape and written back at
 /// [`VERSION`]: missing fields have defaults; legacy dynamic range values are ignored.
 // Version 12 only added the removed, unreleased baseband preference.
-const READABLE: [u32; 13] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, VERSION];
+const READABLE: [u32; 14] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, VERSION];
 
 /// A window rectangle in logical pixels, as the platform reports them.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -274,6 +274,9 @@ pub struct Session {
     pub version: u32,
     pub geometry: Option<Geometry>,
     pub window_state: WindowState,
+    /// Stable identity of the display on which the rectangle was measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_uuid: Option<String>,
     /// Most recently opened first, at most [`RECENT_LIMIT`] of them.
     #[serde(default)]
     pub recent: Vec<Recent>,
@@ -301,6 +304,7 @@ impl Default for Session {
             analysis_settings: None,
             geometry: None,
             window_state: WindowState::default(),
+            display_uuid: None,
             recent: Vec::new(),
         }
     }
@@ -522,18 +526,19 @@ pub fn normalize_recent_path(path: &Path) -> PathBuf {
 /// `base` is the session this instance last read or wrote, `mine` is what it
 /// holds now and `theirs` is the file as it stands. A setting comes from `mine`
 /// only where `mine` changed it since `base`, so a setting another instance
-/// changed meanwhile survives unless this one changed it too. The window
-/// rectangle and its state travel as one, because a rectangle belongs to the
-/// state it was measured in.
+/// changed meanwhile survives unless this one changed it too.
+///
+/// The window rectangle, state and display identity travel as one, because a
+/// rectangle belongs to the state and display it was measured in.
 ///
 /// The recent list is merged by entry rather than taken whole: the files this
 /// instance opened since `base` go to the head of the file's list, in the order
 /// it opened them, and the rest of that list follows.
 pub fn merge(base: &Session, mine: &Session, theirs: &Session) -> Session {
     let window = pick(
-        &(base.geometry, base.window_state),
-        &(mine.geometry, mine.window_state),
-        &(theirs.geometry, theirs.window_state),
+        &(base.geometry, base.window_state, &base.display_uuid),
+        &(mine.geometry, mine.window_state, &mine.display_uuid),
+        &(theirs.geometry, theirs.window_state, &theirs.display_uuid),
     );
     let opened = &mine.recent[..opened_since(&base.recent, &mine.recent)];
     let mut recent = opened.to_vec();
@@ -565,6 +570,7 @@ pub fn merge(base: &Session, mine: &Session, theirs: &Session) -> Session {
         version: VERSION,
         geometry: window.0,
         window_state: window.1,
+        display_uuid: window.2.clone(),
         recent,
     }
 }
@@ -984,6 +990,18 @@ impl Mailbox {
 /// The displays arrive as plain rectangles rather than as anything the toolkit
 /// owns, which is what lets every rule here be tested without a window.
 pub fn place(saved: Option<Geometry>, displays: &[Geometry]) -> Option<Geometry> {
+    place_with_display(saved, displays, None)
+}
+
+/// Place a rectangle with an optionally resolved display identity.
+///
+/// A resolved display is authoritative on macOS, where every display reports a
+/// zero origin and overlap cannot identify the one that owns the rectangle.
+pub fn place_with_display(
+    saved: Option<Geometry>,
+    displays: &[Geometry],
+    display: Option<usize>,
+) -> Option<Geometry> {
     let saved = saved.filter(|g| g.is_usable())?;
     if displays.is_empty() {
         // Nothing to clamp against, which is what the first window sees on
@@ -999,9 +1017,14 @@ pub fn place(saved: Option<Geometry>, displays: &[Geometry]) -> Option<Geometry>
         return Some(saved.capped(UNVERIFIED_MAX_DIMENSION));
     }
 
-    // The display it belongs to is the one it covers most of. Overlap rather
-    // than the nearest centre: a window dragged half off a screen belongs to
-    // the screen holding the other half, whatever its midpoint says.
+    if let Some(home) = display.and_then(|index| displays.get(index)).copied() {
+        return Some(fit(saved, home));
+    }
+
+    // Without a display identity, the display it belongs to is the one it
+    // covers most of. Overlap rather than the nearest centre: a window dragged
+    // half off a screen belongs to the screen holding the other half, whatever
+    // its midpoint says.
     let home = displays
         .iter()
         .copied()
@@ -1019,22 +1042,94 @@ pub fn place(saved: Option<Geometry>, displays: &[Geometry]) -> Option<Geometry>
     Some(fit(saved, fallback))
 }
 
-/// The rectangle to come back to, given what the window reports now.
+/// The connected display whose stable UUID was saved with the window.
+#[cfg(target_os = "macos")]
+pub fn matching_display(saved: Option<&str>, displays: &[Option<String>]) -> Option<usize> {
+    let saved = saved?;
+    displays
+        .iter()
+        .position(|uuid| uuid.as_deref() == Some(saved))
+}
+
+/// One report of the window's current placement.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowReport {
+    pub geometry: Geometry,
+    pub state: WindowState,
+    pub display_uuid: Option<String>,
+}
+
+/// A placement update to persist. `None` geometry preserves the ordinary size.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Placement {
+    pub geometry: Option<Geometry>,
+    pub state: WindowState,
+    pub display_uuid: Option<String>,
+}
+
+/// What the shell should do after a window report.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReportAction {
+    Commit(Placement),
+    Settle(u64),
+}
+
+/// Sequence-aware filtering for backends that transiently misreport state.
 ///
-/// `None` where this report says nothing about it -- a maximized or fullscreen
-/// window reports the screen it covers, not the size it would return to -- and
-/// the caller keeps whatever it had.
-///
-/// A backend that misreports the state defeats this, and two do: X11 answers
-/// `is_maximized()` with false while a maximized window is minimized, and macOS
-/// calls a window maximized only once its size matches the visible frame
-/// exactly, so the frames of a maximize animation arrive as ordinary. gpui
-/// exposes neither a minimized nor a transitional predicate, and filtering on
-/// geometry instead was tried and withdrawn: a window merely the size of some
-/// other display is not a maximized one, and refusing it loses an ordinary
-/// resize outright. Issue #38 carries the analysis and what would work.
-pub fn restore_rectangle(reported: Geometry, state: WindowState) -> Option<Geometry> {
-    (state == WindowState::Normal).then_some(reported)
+/// Ordinary rectangles wait for a settling callback. A maximized/fullscreen
+/// report cancels the candidate. An unchanged ordinary rectangle immediately
+/// after a maximized report is ambiguous, so it only starts a settling wait;
+/// once that wait expires, a later ordinary report of the same size is accepted.
+#[derive(Default)]
+pub struct WindowReports {
+    candidate: Option<Placement>,
+    maximized: Option<Geometry>,
+    generation: u64,
+}
+
+impl WindowReports {
+    pub const SETTLING: Duration = Duration::from_millis(250);
+
+    pub fn observe(&mut self, report: WindowReport) -> ReportAction {
+        self.generation = self.generation.wrapping_add(1);
+        if report.state != WindowState::Normal {
+            self.candidate = None;
+            self.maximized = (report.state == WindowState::Maximized).then_some(report.geometry);
+            return ReportAction::Commit(Placement {
+                geometry: None,
+                state: report.state,
+                display_uuid: report.display_uuid,
+            });
+        }
+
+        if self.maximized == Some(report.geometry) {
+            self.candidate = None;
+            return ReportAction::Settle(self.generation);
+        }
+
+        self.candidate = Some(Placement {
+            geometry: Some(report.geometry),
+            state: WindowState::Normal,
+            display_uuid: report.display_uuid,
+        });
+        ReportAction::Settle(self.generation)
+    }
+
+    /// Promote the candidate if this callback still belongs to the latest burst.
+    pub fn settle(&mut self, generation: u64) -> Option<Placement> {
+        if generation != self.generation {
+            return None;
+        }
+        self.maximized = None;
+        self.candidate.take()
+    }
+
+    /// Save a stable ordinary resize during teardown, before the writer closes.
+    pub fn flush(&mut self) -> Option<Placement> {
+        self.generation = self.generation.wrapping_add(1);
+        self.maximized = None;
+        self.candidate.take()
+    }
 }
 
 /// Shrink and shift a rectangle until it lies inside `display`.
