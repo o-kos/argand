@@ -593,6 +593,8 @@ struct Shell {
     /// Kept because dropping it stops the notifications.
     _bounds: Subscription,
     _activation: Subscription,
+    _visibility: Subscription,
+    _display: Subscription,
     _appearance: Subscription,
     _keystrokes: Subscription,
     _pinned: Subscription,
@@ -612,6 +614,22 @@ impl Shell {
         });
     }
 
+    fn observe_placement(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Subscription, Subscription, Subscription) {
+        let bounds = cx.observe_window_bounds(window, |shell, window, cx| {
+            shell.remember(window, cx);
+        });
+        let visibility = cx.observe_window_visibility(window, |shell, _, window, cx| {
+            shell.remember(window, cx);
+        });
+        let display = cx.observe_window_display(window, |shell, window, cx| {
+            shell.remember(window, cx);
+        });
+        (bounds, visibility, display)
+    }
+
     fn new(
         config: Config,
         writer: Option<Saver>,
@@ -624,9 +642,7 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         window.set_window_title(TITLE);
-        let bounds = cx.observe_window_bounds(window, |shell, window, cx| {
-            shell.remember(window, cx);
-        });
+        let (bounds, visibility, display) = Self::observe_placement(window, cx);
         let activation = cx.observe_window_activation(window, Self::activation_changed);
         sync_theme(saved.theme.unwrap_or(config.theme), window, cx);
         let appearance = cx.observe_window_appearance(window, Self::appearance_changed);
@@ -716,6 +732,8 @@ impl Shell {
             recent_updates: None,
             _bounds: bounds,
             _activation: activation,
+            _visibility: visibility,
+            _display: display,
             _appearance: appearance,
             _keystrokes: keystrokes,
             _pinned: pinned,
@@ -1594,6 +1612,7 @@ impl Shell {
             geometry: from_bounds(bounds.get_bounds()),
             state: window_state,
             display_uuid,
+            visible: window.is_visible(),
         };
         match self.window_reports.observe(report) {
             ReportAction::Commit(placement) => {
@@ -1610,6 +1629,9 @@ impl Shell {
                 .timer(WindowReports::SETTLING)
                 .await;
             let _ = shell.update_in(cx, |shell, _, _| {
+                if !shell.window_reports.is_current(generation) {
+                    return;
+                }
                 shell.window_settling = None;
                 if let Some(placement) = shell.window_reports.settle(generation) {
                     shell.commit_placement(placement);

@@ -1057,6 +1057,7 @@ pub struct WindowReport {
     pub geometry: Geometry,
     pub state: WindowState,
     pub display_uuid: Option<String>,
+    pub visible: bool,
 }
 
 /// A placement update to persist. `None` geometry preserves the ordinary size.
@@ -1077,13 +1078,12 @@ pub enum ReportAction {
 /// Sequence-aware filtering for backends that transiently misreport state.
 ///
 /// Ordinary rectangles wait for a settling callback. A maximized/fullscreen
-/// report cancels the candidate. An unchanged ordinary rectangle immediately
-/// after a maximized report is ambiguous, so it only starts a settling wait;
-/// once that wait expires, a later ordinary report of the same size is accepted.
+/// report cancels the candidate. Hidden ordinary reports also cancel it: X11
+/// reports a minimized maximized window as ordinary, while Wayland reports an
+/// ordinary restore with the same rectangle but still visible.
 #[derive(Default)]
 pub struct WindowReports {
     candidate: Option<Placement>,
-    maximized: Option<Geometry>,
     generation: u64,
 }
 
@@ -1094,7 +1094,6 @@ impl WindowReports {
         self.generation = self.generation.wrapping_add(1);
         if report.state != WindowState::Normal {
             self.candidate = None;
-            self.maximized = (report.state == WindowState::Maximized).then_some(report.geometry);
             return ReportAction::Commit(Placement {
                 geometry: None,
                 state: report.state,
@@ -1102,12 +1101,7 @@ impl WindowReports {
             });
         }
 
-        if self.maximized == Some(report.geometry) {
-            self.candidate = None;
-            return ReportAction::Settle(self.generation);
-        }
-
-        self.candidate = Some(Placement {
+        self.candidate = report.visible.then_some(Placement {
             geometry: Some(report.geometry),
             state: WindowState::Normal,
             display_uuid: report.display_uuid,
@@ -1115,19 +1109,21 @@ impl WindowReports {
         ReportAction::Settle(self.generation)
     }
 
+    /// Whether this callback still belongs to the latest burst.
+    pub fn is_current(&self, generation: u64) -> bool {
+        generation == self.generation
+    }
+
     /// Promote the candidate if this callback still belongs to the latest burst.
     pub fn settle(&mut self, generation: u64) -> Option<Placement> {
-        if generation != self.generation {
-            return None;
-        }
-        self.maximized = None;
-        self.candidate.take()
+        self.is_current(generation)
+            .then(|| self.candidate.take())
+            .flatten()
     }
 
     /// Save a stable ordinary resize during teardown, before the writer closes.
     pub fn flush(&mut self) -> Option<Placement> {
         self.generation = self.generation.wrapping_add(1);
-        self.maximized = None;
         self.candidate.take()
     }
 }

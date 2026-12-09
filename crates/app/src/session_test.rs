@@ -599,6 +599,14 @@ fn report(geometry: Geometry, state: WindowState) -> WindowReport {
         geometry,
         state,
         display_uuid: Some("display-a".to_owned()),
+        visible: true,
+    }
+}
+
+fn hidden_report(geometry: Geometry) -> WindowReport {
+    WindowReport {
+        visible: false,
+        ..report(geometry, WindowState::Normal)
     }
 }
 
@@ -647,19 +655,39 @@ fn a_maximize_animation_cancels_its_transient_ordinary_frames() {
 }
 
 #[test]
-fn a_minimized_maximized_report_does_not_replace_the_return_rectangle() {
+fn repeated_hidden_reports_do_not_replace_the_return_rectangle() {
     let maximized = Geometry::new(0.0, 0.0, 1920.0, 1080.0);
     let ordinary = Geometry::new(100.0, 80.0, 1000.0, 700.0);
     let mut reports = WindowReports::default();
     reports.observe(report(maximized, WindowState::Maximized));
 
-    let ambiguous = settling_generation(reports.observe(report(maximized, WindowState::Normal)));
-    assert_eq!(reports.settle(ambiguous), None);
+    let hidden = settling_generation(reports.observe(hidden_report(maximized)));
+    assert_eq!(reports.settle(hidden), None);
+    let repeated = settling_generation(reports.observe(hidden_report(maximized)));
+    assert_eq!(reports.settle(repeated), None);
+    assert_eq!(reports.flush(), None);
 
     let restored = settling_generation(reports.observe(report(ordinary, WindowState::Normal)));
     assert_eq!(
         reports.settle(restored).and_then(|update| update.geometry),
         Some(ordinary)
+    );
+}
+
+#[test]
+fn a_visible_restore_with_the_maximized_rectangle_is_saved() {
+    let ordinary = Geometry::new(0.0, 0.0, 1920.0, 1080.0);
+    let mut reports = WindowReports::default();
+    reports.observe(report(ordinary, WindowState::Maximized));
+
+    let restored = settling_generation(reports.observe(report(ordinary, WindowState::Normal)));
+    assert_eq!(
+        reports.settle(restored),
+        Some(Placement {
+            geometry: Some(ordinary),
+            state: WindowState::Normal,
+            display_uuid: Some("display-a".to_owned()),
+        })
     );
 }
 
@@ -671,6 +699,8 @@ fn only_the_latest_settling_callback_can_publish_a_candidate() {
     let stale = settling_generation(reports.observe(report(first, WindowState::Normal)));
     let current = settling_generation(reports.observe(report(second, WindowState::Normal)));
 
+    assert!(!reports.is_current(stale));
+    assert!(reports.is_current(current));
     assert_eq!(reports.settle(stale), None);
     assert_eq!(
         reports.settle(current).and_then(|update| update.geometry),
@@ -692,12 +722,12 @@ fn shutdown_promotes_an_ordinary_candidate_without_waiting() {
 }
 
 #[test]
-fn a_display_sized_ordinary_resize_after_an_ambiguous_burst_is_not_lost() {
+fn a_display_sized_ordinary_resize_after_a_hidden_burst_is_not_lost() {
     let large = Geometry::new(0.0, 0.0, PRIMARY.width, PRIMARY.height);
     let mut reports = WindowReports::default();
     reports.observe(report(large, WindowState::Maximized));
-    let ambiguous = settling_generation(reports.observe(report(large, WindowState::Normal)));
-    assert_eq!(reports.settle(ambiguous), None);
+    let hidden = settling_generation(reports.observe(hidden_report(large)));
+    assert_eq!(reports.settle(hidden), None);
 
     let ordinary = settling_generation(reports.observe(report(large, WindowState::Normal)));
     assert_eq!(

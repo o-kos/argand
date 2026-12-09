@@ -37,7 +37,7 @@ fn window_options_keep_the_platform_fallback_without_a_matching_uuid() {
     let displays = [Display::new(
         DisplayId::new(11),
         Geometry::new(0.0, 0.0, 1920.0, 1080.0),
-        Some("00000000-0000-0000-0000-000000000000".to_owned()),
+        Some("display-a".to_owned()),
     )];
 
     let options = window_options(&saved, &displays);
