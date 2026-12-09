@@ -1,0 +1,118 @@
+# Issues #37 and #38: restore window placement and ordinary size
+
+Resolves #38.
+
+Related to #37. Only its macOS display-selection half is implemented here. Its
+Wayland half remains blocked by missing `xdg-session-management-v1` support in
+the locked toolkit, so the owner has directed that #37 be labelled `blocked` and
+closed as not planned with a link to this work rather than resolved by it.
+
+## Overview
+
+A saved window can lose its pre-maximize rectangle when X11 minimizes a
+maximized window or macOS reports intermediate maximize-animation frames as
+ordinary. A macOS window saved on a secondary display also opens on the primary
+display because no display identity is persisted or supplied to GPUI.
+
+Persist the current display UUID with the rectangle and state, resolve it at
+startup, and pass the matching display identifier to `WindowOptions`. Treat
+ordinary rectangles as a short-lived report-sequence candidate so transient
+backend reports cannot overwrite the size to restore to. Promote a stable
+candidate after settling or during shutdown, and preserve existing Wayland
+behaviour.
+
+## Roles and risk
+
+- Class: A. This changes cross-platform window lifecycle handling, asynchronous
+  settling/cancellation, and the versioned session format.
+- Primary (coordinator and executor): `Gemini 4 Neon` high, owner communication,
+  investigation, plan, implementation, validation, Pull Request operations and
+  final assessment.
+- Consultant: `gpt-6.2-astra` high via `codex exec -s read-only` only for a
+  justified, targeted question; otherwise none.
+- Reviewer: `gpt-6.2-sol` high via `codex exec -s read-only` in a fresh,
+  separate context.
+
+These defaults are owner-approved. The owner explicitly approved implementing
+only the macOS half of #37, implementing #38 in the same Pull Request, and
+archiving #37 as blocked rather than claiming that it is resolved.
+
+## Context
+
+`session.rs` owns toolkit-neutral geometry validation, placement and versioned
+persistence. `Shell::remember` currently saves every ordinary rectangle
+immediately. Locked GPUI exposes `Window::display`, stable display UUIDs and
+`WindowOptions::display_id`. Its macOS backend reports zero display origins and
+uses the primary display when no identifier is supplied. Its X11 backend treats
+a hidden maximized window as ordinary; macOS determines maximization by exact
+comparison with the visible frame.
+
+No new UI control is introduced. Session version 14 must remain advisory and
+versions 1–13 readable, with display identity merged atomically with geometry
+and window state.
+
+## Decisions
+
+- Save the display UUID reported by the window together with its rectangle and
+  state. At startup, select only an exactly matching connected display; older
+  sessions and unavailable displays retain the existing placement fallback.
+- Use a toolkit-neutral report-sequence state machine for #38. A normal
+  rectangle is a candidate until a short settling interval expires. A following
+  maximized/fullscreen report cancels the transient candidate. A same-rectangle
+  ordinary report immediately after a known maximized report is ambiguous and
+  must not replace the saved ordinary rectangle. A different rectangle can be a
+  genuine restore or resize and becomes a candidate.
+- Cancel stale settling callbacks by generation. Flush a surviving candidate
+  before the session writer's final shutdown flush.
+- Keep Wayland's state and placement handling unchanged. Do not implement a
+  compositor protocol in Argand or infer placement from display geometry.
+
+## Rejected alternatives
+
+- Reject rectangles that resemble a display. This loses legitimate ordinary
+  resizes and does not match either backend failure mode; #38 explicitly rules
+  it out.
+- Treat each `Normal` report independently. That is the current data-loss path.
+- Change toolkit/backend versions or add direct Wayland protocol integration.
+  The agreed dependency graph is fixed and #37's Wayland half is upstream-blocked.
+
+## Acceptance criteria and evidence
+
+| Criterion | Verification / scenario | Result | Limits or unperformed checks |
+| --- | --- | --- | --- |
+| X11 maximize, minimize and restart preserve the pre-maximize ordinary rectangle | Report-sequence tests plus isolated production X11/Xvfb restart scenario | Pending | Native desktop evidence still required |
+| macOS maximize animation does not replace the ordinary rectangle | Synthetic ordinary-frame/maximized sequences and code-path review | Pending | No local macOS host or maximize-animation acceptance is available |
+| Ordinary resize survives, including display-sized geometry | Settling, shutdown-flush and changed-rectangle tests; isolated X11 resize | Pending | Display-sized native scenario where supported by Xvfb |
+| Wayland behaviour is unchanged | Platform-independent sequence tests and unchanged platform placement fallback | Pending | No local Wayland native acceptance is available |
+| A macOS secondary display is selected by persisted UUID | UUID resolution/window-options unit tests | Pending | No local macOS host or second-display acceptance is available |
+| Missing/stale UUIDs, old sessions and X11/Windows placement retain their fallbacks | Compatibility, merge and placement unit tests | Pending | Windows native acceptance is not available |
+| Stale timer callbacks cannot publish an old candidate | Generation/cancellation tests and shutdown ordering review | Pending | To be assessed in independent review |
+
+## Implementation steps
+
+- [ ] Add version-14 display identity persistence, atomic merge semantics and
+  UUID-based startup display selection.
+- [ ] Add the toolkit-neutral report-sequence/settling model and focused tests.
+- [ ] Integrate cancellable settling and final candidate promotion into Shell.
+- [ ] Update architecture documentation and the user-visible changelog.
+- [ ] Complete automated validation and isolated production X11 acceptance;
+  record unavailable macOS and Wayland observations explicitly.
+- [ ] Complete independent review of the exact revision.
+- [ ] Move this plan to `docs/plans/completed/` before final review if all
+  required acceptance evidence is available; otherwise keep the Pull Request in
+  Draft and record the blocker.
+
+## Validation
+
+- [ ] `cargo fmt --all -- --check`
+- [ ] `cargo clippy --all-targets --locked` (warnings are denied in `[workspace.lints]`)
+- [ ] `cargo test --locked`
+- [ ] `cargo build --release --locked`, after the checks above pass
+- [ ] Isolated Xvfb/X11 production resize and maximize/minimize/restart checks.
+- [ ] Independent review with exact base/head and current patch.
+
+## Post-completion
+
+- Close #38 through the Pull Request keyword after merge.
+- Leave #37 closed as not planned unless its upstream Wayland prerequisite is
+  addressed by separately approved future work.
