@@ -1,0 +1,187 @@
+# Builds every release artifact of one target and checks that it installs,
+# starts, upgrades and removes. CI calls it in full mode and publishes the
+# artifacts as workflow artifacts; the release workflow calls it and publishes
+# them as a release.
+name: Package
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build and package
+        type: string
+        required: true
+
+# Nothing here writes to the repository.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    name: package (linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install the system libraries GPUI needs
+        run: |
+          sudo bash .github/scripts/install-ubuntu-packages.sh \
+            /etc/apt/sources.list.d/ubuntu.sources \
+            libasound2-dev \
+            libfontconfig-dev \
+            libvulkan-dev \
+            libwayland-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev
+
+      - name: Install the toolchain pinned by rust-toolchain.toml
+        run: |
+          rustup toolchain install --no-self-update
+          rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      - name: Build the GUI and CLI
+        run: |
+          cargo build --release --locked --features source-toolkit \
+            -p argand -p argand-cli --target x86_64-unknown-linux-gnu
+
+      # The portable archives, then the Debian and RPM packages inside their
+      # pinned containers.
+      - name: Package
+        run: |
+          python3 .github/scripts/package-release.py package \
+            --binary-dir target/x86_64-unknown-linux-gnu/release \
+            --target x86_64-unknown-linux-gnu --output dist
+
+      # Each package on a clean image of its distribution, so only what the
+      # package declares is installed before the application is started.
+      # The window opens on Xvfb with Mesa's software Vulkan driver.
+      - name: Install, start, upgrade and remove the packages
+        run: |
+          python3 .github/scripts/test-release-lifecycle.py linux \
+            --dist dist --binary-dir target/x86_64-unknown-linux-gnu/release
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: archive-x86_64-unknown-linux-gnu
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+
+  windows:
+    name: package (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install the toolchain pinned by rust-toolchain.toml
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add x86_64-pc-windows-msvc
+          rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      - name: Build the GUI and CLI
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked --features source-toolkit \
+            -p argand -p argand-cli --target x86_64-pc-windows-msvc
+
+      # The portable archives, with the icon and version resources checked,
+      # then the installer compiled with Inno Setup.
+      - name: Package
+        run: |
+          python .github/scripts/package-release.py package \
+            --binary-dir target/x86_64-pc-windows-msvc/release \
+            --target x86_64-pc-windows-msvc --output dist
+
+      # A runner has no desktop session, so the lifecycle check stops at
+      # --version; any launch is reported, not required.
+      - name: Install, upgrade and remove the installer
+        run: |
+          python .github/scripts/test-release-lifecycle.py windows \
+            --dist dist --binary-dir target/x86_64-pc-windows-msvc/release
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: archive-x86_64-pc-windows-msvc
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
+          if-no-files-found: error
+
+  macos:
+    name: package (macos)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install the toolchain pinned by rust-toolchain.toml
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add aarch64-apple-darwin
+          rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      - name: Build the GUI
+        run: cargo build --release --locked --features source-toolkit -p argand --target aarch64-apple-darwin
+
+      # Argand.app sealed with an ad-hoc signature, inside a disk image.
+      - name: Package
+        run: |
+          python3 .github/scripts/package-release.py package \
+            --binary-dir target/aarch64-apple-darwin/release \
+            --target aarch64-apple-darwin --output dist
+
+      # Whether a runner can host the application is reported, not required.
+      - name: Install, upgrade and remove the bundle
+        run: |
+          python3 .github/scripts/test-release-lifecycle.py macos \
+            --dist dist --binary-dir target/aarch64-apple-darwin/release
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: archive-aarch64-apple-darwin
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  result:
+    # A skipped, cancelled or absent platform is not a packaged release.
+    name: package result
+    needs: [linux, windows, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ needs.linux.result }}
+      windows: ${{ needs.windows.result }}
+      macos: ${{ needs.macos.result }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Require every platform
+        env:
+          LINUX_RESULT: ${{ needs.linux.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          MACOS_RESULT: ${{ needs.macos.result }}
+        run: bash .github/scripts/release-result.sh "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"
