@@ -607,6 +607,17 @@ class PackagingTests(unittest.TestCase):
                         self.assertRaisesRegex(ValueError, "other than the user's own"):
                     lifecycle.check_user_files(user_files, home / 'home', started=started)
 
+    def test_the_packaging_tool_is_wholly_tracked(self):
+        # A file that git ignores is still on its author's disk, so only CI would miss it.
+        tool = SCRIPTS / 'argand_release'
+        tracked = set(subprocess.check_output(
+            ['git', '-C', str(ROOT), 'ls-files', '--', tool.relative_to(ROOT).as_posix()],
+            text=True).splitlines())
+        on_disk = {path.relative_to(ROOT).as_posix() for path in tool.rglob('*')
+                   if path.is_file() and '__pycache__' not in path.parts}
+        self.assertEqual(on_disk - tracked, set())
+        self.assertIn('.github/scripts/argand_release/__init__.py', tracked)
+
     def test_the_uninstaller_command_names_the_program_alone(self):
         program = 'C:\\Apps\\Argand\\uninstall\\argand.exe'
         for command in (f'"{program}" /SILENT', f'"{program}"', program):

@@ -9,6 +9,8 @@
 _*
 .bak
 __pycache__
+# A Python package has this name.
+!.github/scripts/argand_release/__init__.py
 
 # Rust build output
 /target/
