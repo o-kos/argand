@@ -110,11 +110,11 @@ and window state.
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| X11 maximize, minimize and restart preserve the pre-maximize ordinary rectangle | Visibility/report-sequence tests plus native owner acceptance | The owner's native X11 scenario passed before the third-round fixes; repeated visible-report and state-restoration tests pass on the current code | Native acceptance needs refreshing after the third-round fixes. The agent's Xvfb run had no window manager |
+| X11 maximize, minimize and restart preserve the pre-maximize ordinary rectangle | Visibility/report-sequence tests plus native owner acceptance | The owner reconfirmed the native scenario after the third-round fixes; repeated visible-report and state-restoration tests pass | The isolated Xvfb run had no window manager and did not verify maximize/minimize |
 | macOS maximize animation does not replace the ordinary rectangle | Synthetic same-display and changed-UUID ordinary-frame/maximized sequences and code-path review | Automated sequence tests pass; the owner accepts the behavior without native verification | No macOS host or maximize-animation observation is available. A genuine resize followed by maximize within the settling interval is indistinguishable from an animation frame and is discarded by the agreed burst policy |
-| Ordinary resize survives, including display-sized geometry | Settling, shutdown-flush, visible same-rectangle and changed-rectangle tests; isolated and native X11 resize | Current automated tests pass. Production immediate-close flush/restart and the owner's native display-sized scenario passed before the third-round fixes | The agent's isolated resize used `XMoveResizeWindow`, not a pointer drag. Current native evidence needs refreshing |
-| Wayland behaviour is unchanged | Visible and hidden `Maximized(R) → Normal(R)` sequence tests, unchanged platform placement fallback and owner acceptance | Current visible/hidden sequence tests pass. The owner's native size/state scenario passed before the third-round fixes | Window position remains unrestored as the known upstream toolkit limitation. Current native evidence needs refreshing |
-| A macOS secondary display is selected by persisted UUID | UUID resolution/window-options unit tests, settled display-change tests and display-observer source-path review | The owner accepts the behavior without native verification; cross-platform stale-UUID fallback and settled-pair tests pass on Linux | No macOS host, second-display observation or macOS CI run is available in Draft. Positive UUID-selection tests are macOS-only and have not run locally. An immediate move followed by maximize retains the previous settled pair |
+| Ordinary resize survives, including display-sized geometry | Settling, shutdown-flush, visible same-rectangle and changed-rectangle tests; isolated and native X11 resize | Automated tests pass. The isolated production window reopened at 900 × 650 after closing 150 ms after resize; the owner reconfirmed native resize acceptance | The isolated resize used `XMoveResizeWindow`, not a pointer drag |
+| Wayland behaviour is unchanged | Visible and hidden `Maximized(R) → Normal(R)` sequence tests, unchanged platform placement fallback and owner acceptance | Visible/hidden sequence tests pass; the owner reconfirmed native size/state acceptance | Window position remains compositor-owned and unrestored by Argand |
+| A macOS secondary display is selected by persisted UUID | UUID resolution/window-options unit tests, settled display-change tests and display-observer source-path review | The owner accepts the behavior without native verification; cross-platform stale-UUID fallback and settled-pair tests pass on Linux | No native macOS host or second-display observation is available. Positive UUID-selection tests are macOS-only and run in full CI, not on the Linux development host. An immediate move followed by maximize retains the previous settled pair |
 | Missing/stale UUIDs, old sessions and X11/Windows placement retain their fallbacks | Compatibility, merge and placement unit tests | Passed | Windows native acceptance is not available |
 | Stale timer callbacks cannot publish an old candidate or clear a newer timer | Generation/cancellation tests and shutdown ordering review | Passed automated tests; production immediate-close flush confirms teardown ordering | The third independent review found no defect in this category |
 | Third-round X11, macOS and Wayland findings | Focused repeated-report, changed-UUID, nonnormal-display and hidden-Wayland sequences | All four findings have corrections and passing focused tests on the current code | The three-round review limit is exhausted, so these corrections have no fourth independent review |
@@ -126,18 +126,12 @@ and window state.
 - [x] Add the toolkit-neutral report-sequence/settling model and focused tests.
 - [x] Integrate cancellable settling and final candidate promotion into Shell.
 - [x] Update architecture documentation and the user-visible changelog.
-- ⚠️ Complete automated validation and X11 acceptance; record macOS and Wayland
-  observations explicitly. The automated gate, isolated production checks and
-  owner-provided native observations passed before the third-round fixes. The
-  current focused tests and full gate pass, while native evidence needs
-  refreshing. The owner accepts the unobserved macOS behavior without native
-  verification.
+- [x] Complete the automated gate and record isolated production checks,
+  owner acceptance on X11 and Wayland, and the macOS verification limit.
 - [x] Complete three independent review rounds and address the third-round
   findings with focused corrections and tests. The third round was not clean;
   the review-policy limit prevents a fourth round on these corrections.
-- [ ] Move this plan to `docs/plans/completed/` before final review if all
-  required acceptance evidence is available; otherwise keep the Pull Request in
-  Draft and record the blocker.
+- [x] Move this plan to `docs/plans/completed/` before final review.
 
 ## Validation
 
@@ -145,12 +139,11 @@ and window state.
 - [x] `cargo clippy --all-targets --locked` (warnings are denied in `[workspace.lints]`)
 - [x] `cargo test --locked`
 - [x] `cargo build --release --locked`, after the checks above pass
-- [ ] Refresh isolated Xvfb/X11 production resize checks and owner-provided
-  native acceptance after the third-round fixes. The previous isolated ordinary
-  resize, immediate-close flush and restart passed, as did the owner's native
-  X11 display-sized resize and Wayland size/state checks. Wayland position
-  remains unrestored by design, and macOS remains unobserved but accepted by the
-  owner.
+- [x] Refresh isolated Xvfb/X11 production resize, close and restart checks
+  after the third-round fixes. The run did not have a window manager.
+- [x] Record the owner’s confirmation of the current production behavior
+  after the X11 and Wayland scenarios were requested. The owner did not
+  supply a per-step log. No native macOS or Windows run is claimed.
 - [x] Three independent review rounds with exact base/head and patches. The
   third-round findings have focused corrections and tests, with no fourth round
   permitted by the review policy.
