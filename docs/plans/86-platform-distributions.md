@@ -265,7 +265,7 @@ its line names, and those need CI.
 
 Passed locally, none of it with a compiler:
 
-- Packaging policy tests, 22 tests, including a `.deb` built with the real
+- Packaging policy tests, 23 tests, including a `.deb` built with the real
   `dpkg-deb` from a fixture tree; the CI-result, release-gate and Ubuntu-source
   policy tests.
 - `cargo fmt --all -- --check`; the three workflows parsed as YAML; `bash -n`
@@ -309,6 +309,13 @@ distributions' package lists, and by the two runs above:
   sets no line-ending rule, so a Windows checkout would have carried CRLF into
   the script and into a test that compares LF. The script now drops the
   source's carriage returns.
+- The RPM `License` joined the crates' declarations with AND without brackets,
+  which turns every choice such as `MIT OR Apache-2.0` into the whole
+  expression's alternative. Each choice is bracketed now, and the older slash
+  spelling of a choice is written as one. The locked graph declares permissive
+  and file-level licences only: `self_cell` and `r-efi` offer a permissive
+  choice, and the `symphonia` crates, `option-ext`, `cbindgen` and `dwrote`
+  are MPL-2.0.
 
 Not run: the Rust has not been compiled, and no real artifact has been built or
 installed. The application has been started only on the owner's machine, from

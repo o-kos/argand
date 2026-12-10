@@ -497,6 +497,20 @@ class PackagingTests(unittest.TestCase):
                                          6 + 16 * index)[0] or 256 for index in range(7)}
         self.assertLessEqual(pe.REQUIRED_ICON_SIZES, ico_sizes)
 
+    def test_the_licence_expression_keeps_each_declaration_s_meaning(self):
+        entries = [{'license': value} for value in
+                   ('MIT/Apache-2.0', 'Apache-2.0 / MIT', '(MIT OR Apache-2.0) AND Unicode-3.0',
+                    'Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT', 'ISC', None, '')]
+        expression = third_party.licenses(entries)
+        # A choice stays a choice between brackets, and the older slash spelling becomes one.
+        self.assertEqual(expression.count('(Apache-2.0 OR MIT)'), 1)
+        self.assertIn('((MIT OR Apache-2.0) AND Unicode-3.0)', expression)
+        top_level = expression
+        while '(' in top_level:
+            top_level = re.sub(r'\([^()]*\)', '', top_level)
+        self.assertNotRegex(top_level, r' OR |/')
+        self.assertTrue(expression.endswith(' AND ISC'), expression)
+
     @unittest.skipUnless(shutil.which('dpkg-deb') is not None, DPKG)
     def test_deb_holds_the_tree_and_its_metadata(self):
         with tempfile.TemporaryDirectory() as temp:

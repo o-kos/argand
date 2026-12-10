@@ -74,7 +74,32 @@ def rust_notices(cargo_home=None):
     return files, inventory
 
 
+def _bracketed(text):
+    """Whether brackets enclose the whole expression."""
+    depth = 0
+    for index, char in enumerate(text):
+        depth += char == '('
+        depth -= char == ')'
+        if not depth:
+            return index == len(text) - 1
+    return not text
+
+
 def licenses(inventory):
-    """Every license the bundled components declare, as one SPDX expression."""
-    declared = {entry['license'] for entry in inventory if entry.get('license')}
-    return ' AND '.join(sorted(declared))
+    """Every license the locked graph declares, as one SPDX expression.
+
+    Each declaration keeps its own meaning inside an RPM's `License`: a choice
+    stays a choice in brackets, and the older slash spelling of a choice,
+    `MIT/Apache-2.0`, is written as one.
+    """
+    terms = set()
+    for entry in inventory:
+        declared = (entry.get('license') or '').strip()
+        if not declared:
+            continue
+        if re.fullmatch(r'[\w.\-]+(\s*/\s*[\w.\-]+)+', declared):
+            declared = '(' + ' OR '.join(sorted(re.split(r'\s*/\s*', declared))) + ')'
+        elif ' OR ' in declared and not _bracketed(declared):
+            declared = f'({declared})'
+        terms.add(declared)
+    return ' AND '.join(sorted(terms))
