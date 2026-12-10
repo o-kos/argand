@@ -1,28 +1,120 @@
 """Validate release packaging without compiling Rust or starting a GUI."""
-import importlib.util
+import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
+import re
 import shutil
 import struct
 import subprocess
+import sys
 import tarfile
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
+import zipfile
 
-SCRIPT = Path(__file__).with_name('package-release.py')
-SPEC = importlib.util.spec_from_file_location('packaging', SCRIPT)
-packaging = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(packaging)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from argand_release import (APP, CLI, COPYRIGHT, DESKTOP_ENTRY, IDENTIFIER, LINUX, MACOS,  # noqa: E402
+                            NAME, PUBLISHER, ROOT, TEMPLATE, TEMPLATE_PLACE, WINDOWS, description)
+from argand_release import installer, lifecycle, linux, macos, pe, portable, release_set  # noqa: E402
+from argand_release import third_party  # noqa: E402
+
+SCRIPTS = Path(__file__).resolve().parent
+LINUX_BINARY = 'needs /bin/true on a POSIX system'
+POSIX = 'needs POSIX shell scripts'
+DPKG = 'needs dpkg-deb'
 
 
-def pe_fixture(dll, delay=False):
-    data = bytearray(1024)
+def resource_section(types):
+    """A `.rsrc` section at RVA 0x2000 holding `{type: {identifier: bytes}}`, one language each."""
+    types = sorted((kind, sorted(identifiers.items())) for kind, identifiers in types.items())
+    directory = lambda count: struct.pack('<IIHHHH', 0, 0, 0, 0, 0, count)
+    # Directory levels precede the data entries, which precede the resources themselves.
+    level2 = [(directory(len(identifiers)), 16 + 8 * len(identifiers))
+              for _, identifiers in types]
+    leaves = sum(len(identifiers) for _, identifiers in types)
+    level2_at = 16 + 8 * len(types)
+    level3_at = level2_at + sum(size for _, size in level2)
+    data_at = level3_at + 24 * leaves
+    blob_at = data_at + 16 * leaves
+    section = directory(len(types))
+    at = level2_at
+    for index, (kind, _) in enumerate(types):
+        section += struct.pack('<II', kind, 0x80000000 | at)
+        at += level2[index][1]
+    at = level3_at
+    for (header, _), (_, identifiers) in zip(level2, types):
+        section += header
+        for identifier, _ in identifiers:
+            section += struct.pack('<II', identifier, 0x80000000 | at)
+            at += 24
+    entries, blobs = b'', b''
+    for _, identifiers in types:
+        for _, blob in identifiers:
+            section += directory(1)
+            section += struct.pack('<II', 0x409, data_at + len(entries))
+            entries += struct.pack('<IIII', 0x2000 + blob_at + len(blobs), len(blob), 0, 0)
+            blobs += blob
+    return section + entries + blobs
+
+
+def version_node(key, value=None, *children):
+    """One node of a VERSIONINFO resource, laid out as a resource compiler writes it."""
+    text = isinstance(value, str)
+    stored = value.encode('utf-16-le') + b'\0\0' if text else value or b''
+    counted = len(value) + 1 if text else len(stored)
+    head = struct.pack('<HHH', 0, counted, int(text)) + key.encode('utf-16-le') + b'\0\0'
+    head += b'\0' * (-len(head) & 3)
+    body = stored + b''.join(children)
+    # A string's length leaves its trailing alignment out; a block's includes its children.
+    padding = b'\0' * (-len(body) & 3) if not children else b''
+    return struct.pack('<HHH', len(head) + len(body), counted, int(text)) + head[6:] + body + padding
+
+
+def version_resource(version, strings):
+    """The VERSIONINFO resource of a release: its fixed numbers and its string table."""
+    major, minor, patch = map(int, version.split('.'))
+    upper, lower = major << 16 | minor, patch << 16
+    fixed = struct.pack('<13I', 0xFEEF04BD, 0x10000, upper, lower, upper, lower,
+                        0x3F, 0, 0x40004, 1, 0, 0, 0)
+    table = version_node('040904b0', None,
+                         *(version_node(key, value) for key, value in strings.items()))
+    return version_node('VS_VERSION_INFO', fixed,
+                        version_node('StringFileInfo', None, table),
+                        version_node('VarFileInfo', None, version_node('Translation', b'\t\x04\xb0\x04')))
+
+
+def release_strings(version):
+    return {'CompanyName': PUBLISHER, 'FileDescription': description(), 'FileVersion': version,
+            'InternalName': APP, 'LegalCopyright': COPYRIGHT, 'OriginalFilename': f'{APP}.exe',
+            'ProductName': NAME, 'ProductVersion': version}
+
+
+def icon_resources(sizes=(16, 24, 32, 48, 64, 128, 256)):
+    """An icon group with identifier 1 and the images it refers to."""
+    images = {identifier: b'\x89PNG' + bytes([identifier]) * 32 for identifier in range(1, len(sizes) + 1)}
+    group = struct.pack('<HHH', 0, 1, len(sizes)) + b''.join(
+        struct.pack('<BBBBHHIH', size % 256, size % 256, 0, 0, 1, 32, len(image), identifier)
+        for size, (identifier, image) in zip(sizes, images.items()))
+    return {pe.RT_ICON: images, pe.RT_GROUP_ICON: {1: group}}
+
+
+def release_resources(version, **strings):
+    return {pe.RT_VERSION: {1: version_resource(version, release_strings(version) | strings)},
+            **icon_resources()}
+
+
+def pe_fixture(dll, delay=False, resources=None):
+    """A minimal x86-64 PE32+ file: one import table, and a resource section when given."""
+    data = bytearray(0x800)
     data[:2] = b'MZ'
     struct.pack_into('<I', data, 0x3c, 128)
     data[128:132] = b'PE\0\0'
-    struct.pack_into('<HH', data, 132, 0x8664, 1)
+    struct.pack_into('<HH', data, 132, 0x8664, 2 if resources is not None else 1)
     struct.pack_into('<H', data, 148, 240)
     struct.pack_into('<H', data, 152, 0x20b)
     struct.pack_into('<II', data, 264 + (13 if delay else 1) * 8, 0x1000, 64)
@@ -33,23 +125,44 @@ def pe_fixture(dll, delay=False):
         struct.pack_into('<I', data, 524, 0x1080)
     encoded = dll.encode('ascii') + b'\0'
     data[640:640 + len(encoded)] = encoded
+    if resources is not None:
+        section = resource_section(resources)
+        data += section
+        data[432:440] = b'.rsrc\0\0\0'
+        struct.pack_into('<IIII', data, 440, len(section), 0x2000, len(section), 0x800)
+        struct.pack_into('<II', data, 264 + 2 * 8, 0x2000, len(section))
     return data
+
+
+def binaries(directory, resources=None, windows=False):
+    """Two programs standing in for the release build: `argand` and `aspec`."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for product in (APP, CLI):
+        if windows:
+            (directory / f'{product}.exe').write_bytes(
+                pe_fixture('KERNEL32.dll', resources=resources if product == APP else None))
+        else:
+            shutil.copy2('/bin/true', directory / product)
+    return directory
+
+
+def fixture_notices():
+    lucide = SCRIPTS / 'fixtures' / 'LICENSE-LUCIDE'
+    files = [(Path('gpui-kit-assets-0.12.0/LICENSE-LUCIDE'), lucide),
+             (Path('gpui-kit-0.12.0/LICENSE'), ROOT / 'LICENSE'),
+             (Path('taffy-0.15.0/LICENSE'), SCRIPTS / 'notices' / 'taffy-0.15.0.LICENSE')]
+    inventory = [{'name': 'gpui-kit-assets', 'version': '0.12.0', 'license': 'ISC AND MIT'},
+                 {'name': 'gpui-kit', 'version': '0.12.0', 'license': 'MIT'}]
+    return files, inventory
 
 
 class PackagingTests(unittest.TestCase):
     def setUp(self):
-        lucide = SCRIPT.with_name('fixtures') / 'LICENSE-LUCIDE'
-        self.notice_patch = patch.object(packaging, 'rust_notices', return_value=(
-            [(Path('gpui-kit-assets-0.12.0/LICENSE-LUCIDE'), lucide),
-             (Path('gpui-kit-0.12.0/LICENSE'), packaging.ROOT / 'LICENSE'),
-             (Path('taffy-0.15.0/LICENSE'), SCRIPT.with_name('notices') / 'taffy-0.15.0.LICENSE')],
-            [{'name': 'gpui-kit-assets', 'version': '0.12.0', 'license': 'ISC AND MIT'},
-             {'name': 'gpui-kit', 'version': '0.12.0', 'license': 'MIT'}]))
-        self.notice_patch.start()
-        self.addCleanup(self.notice_patch.stop)
+        for patcher in (patch.object(portable, 'rust_notices', return_value=fixture_notices()),):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_locked_asset_and_dependency_notices_are_collected(self):
-        self.notice_patch.stop()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             packages = []
@@ -60,17 +173,18 @@ class PackagingTests(unittest.TestCase):
                 archive = root / 'registry/cache/fixture' / (name + '-0.12.0.crate')
                 archive.parent.mkdir(parents=True, exist_ok=True)
                 archive.write_bytes(b'fixture package archive')
-                checksum = packaging.hashlib.sha256(archive.read_bytes()).hexdigest()
+                checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
                 if name == 'gpui-kit-assets':
-                    shutil.copyfile(SCRIPT.with_name('fixtures') / 'LICENSE-LUCIDE', package / 'LICENSE-LUCIDE')
+                    shutil.copyfile(SCRIPTS / 'fixtures' / 'LICENSE-LUCIDE', package / 'LICENSE-LUCIDE')
                 else:
-                    shutil.copyfile(packaging.ROOT / 'LICENSE', package / 'LICENSE')
+                    shutil.copyfile(ROOT / 'LICENSE', package / 'LICENSE')
                 packages.append({'name': name, 'version': '0.12.0', 'source': 'registry+fixture',
                                  'checksum': checksum})
-            fake_lock = root / 'Cargo.lock'
-            fake_lock.write_text(''.join('[[package]]\n' + ''.join(f'{key} = "{value}"\n' for key,value in entry.items()) for entry in packages))
-            with patch.object(packaging, 'ROOT', root):
-                files, inventory = packaging.rust_notices(root)
+            (root / 'Cargo.lock').write_text(''.join(
+                '[[package]]\n' + ''.join(f'{key} = "{value}"\n' for key, value in entry.items())
+                for entry in packages))
+            with patch.object(third_party, 'ROOT', root):
+                files, inventory = third_party.rust_notices(root)
                 paths = {relative.as_posix(): source for relative, source in files}
                 lucide = paths['gpui-kit-assets-0.12.0/LICENSE-LUCIDE'].read_text()
                 self.assertIn('Lucide Icons and Contributors', lucide)
@@ -79,44 +193,45 @@ class PackagingTests(unittest.TestCase):
                 self.assertIn('gpui-kit-0.12.0/LICENSE', paths)
                 archive.write_bytes(b'wrong archive')
                 with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
-                    packaging.rust_notices(root)
+                    third_party.rust_notices(root)
                 archive.write_bytes(b'fixture package archive')
                 (root / 'registry/src/fixture/gpui-kit-assets-0.12.0/LICENSE-LUCIDE').unlink()
                 with self.assertRaisesRegex(ValueError, 'missing locked GPUI'):
-                    packaging.rust_notices(root)
-        self.notice_patch.start()
+                    third_party.rust_notices(root)
+                self.assertEqual(third_party.licenses(fixture_notices()[1]), 'ISC AND MIT AND MIT')
 
     def test_supplemental_notice_for_published_crate_without_license(self):
-        with (packaging.ROOT / 'Cargo.lock').open('rb') as locked:
-            package = next(item for item in packaging.tomllib.load(locked)['package']
-                           if item['name'] == 'taffy')
+        with (ROOT / 'Cargo.lock').open('rb') as locked:
+            package = next(item for item in tomllib.load(locked)['package'] if item['name'] == 'taffy')
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp)
             vcs = source / '.cargo_vcs_info.json'
             vcs.write_text('{"git":{"sha1":"eb6450694f33e2b7413e40677f230ff63f0fc194"}}')
             self.assertFalse((source / 'LICENSE').exists())
-            notices = packaging.supplemental_notices(package, source)
+            notices = third_party.supplemental_notices(package, source)
             license_file = next(path for relative, path in notices if relative.name == 'LICENSE')
             text = license_file.read_text()
             self.assertIn('Copyright (c) 2018 Visly Inc.', text)
             self.assertIn('Copyright (c) 2026 Taffy Authors', text)
-            self.assertEqual(packaging.supplemental_notices(dict(package, version='0.15.1'), source), [])
+            self.assertEqual(third_party.supplemental_notices(dict(package, version='0.15.1'), source), [])
             with self.assertRaisesRegex(ValueError, 'package mismatch'):
-                packaging.supplemental_notices(dict(package, checksum='incorrect'), source)
+                third_party.supplemental_notices(dict(package, checksum='incorrect'), source)
             vcs.write_text('{"git":{"sha1":"incorrect"}}')
             with self.assertRaisesRegex(ValueError, 'revision mismatch'):
-                packaging.supplemental_notices(package, source)
+                third_party.supplemental_notices(package, source)
 
     def test_pinned_notice_bytes_survive_windows_style_checkout(self):
         notice_path = Path('.github/scripts/notices/taffy-0.15.0.LICENSE')
         expected = 'f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a'
-        original = (packaging.ROOT / notice_path).read_bytes()
-        self.assertEqual(packaging.hashlib.sha256(original).hexdigest(), expected)
+        original = (ROOT / notice_path).read_bytes()
+        self.assertEqual(hashlib.sha256(original).hexdigest(), expected)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
+
             def git(*args):
                 return subprocess.run(['git', '-C', str(root), *args], check=True,
                                       text=True, capture_output=True)
+
             git('init', '--quiet')
             git('config', 'core.autocrlf', 'true')
             target = root / notice_path
@@ -125,12 +240,12 @@ class PackagingTests(unittest.TestCase):
             git('add', '--', notice_path.as_posix())
             target.unlink()
             git('checkout-index', '--all')
-            self.assertNotEqual(packaging.hashlib.sha256(target.read_bytes()).hexdigest(), expected)
-            shutil.copyfile(packaging.ROOT / '.gitattributes', root / '.gitattributes')
+            self.assertNotEqual(hashlib.sha256(target.read_bytes()).hexdigest(), expected)
+            shutil.copyfile(ROOT / '.gitattributes', root / '.gitattributes')
             git('add', '--', '.gitattributes')
             target.unlink()
             git('checkout-index', '--all')
-            self.assertEqual(packaging.hashlib.sha256(target.read_bytes()).hexdigest(), expected)
+            self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), expected)
             attributes = git('check-attr', 'text', 'eol', '--', notice_path.as_posix()).stdout
             self.assertIn('text: set', attributes)
             self.assertIn('eol: lf', attributes)
@@ -139,37 +254,60 @@ class PackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             binary = Path(temp) / 'fixture.exe'
             for delay in (False, True):
-                for name in ('KERNEL32.dll', 'gdiplus.dll', 'icuin.dll', 'icuuc.dll', 'api-ms-win-core-synch-l1-2-0.dll'):
+                for name in ('KERNEL32.dll', 'gdiplus.dll', 'icuin.dll', 'icuuc.dll',
+                             'api-ms-win-core-synch-l1-2-0.dll'):
                     binary.write_bytes(pe_fixture(name, delay))
-                    self.assertEqual(packaging.check_windows(binary), [name.lower()])
+                    self.assertEqual(pe.check_windows(binary), [name.lower()])
                 for name in ('VCRUNTIME140.dll', 'MSVCP140.dll', 'gpui_kit_sdk.dll'):
                     binary.write_bytes(pe_fixture(name, delay))
                     with self.assertRaisesRegex(ValueError, 'non-OS DLL'):
-                        packaging.check_windows(binary)
+                        pe.check_windows(binary)
 
     def test_pe_rejection_includes_all_sorted_actual_imports(self):
         imports = {'kernel32.dll', 'gdiplus.dll', 'icuuc.dll', 'icuin.dll',
                    'vcruntime140.dll', 'gpui_kit_sdk.dll', 'msvcp140.dll'}
-        with patch.object(packaging, 'windows_imports', return_value=imports):
+        with patch.object(pe, 'windows_imports', return_value=imports):
             with self.assertRaises(ValueError) as failure:
-                packaging.check_windows(Path('fixture.exe'))
+                pe.check_windows(Path('fixture.exe'))
         message = str(failure.exception)
         self.assertIn('requires non-OS DLL ', message)
         self.assertIn('use a static CRT build; all PE imports: ', message)
         self.assertEqual(message.split('all PE imports: ', 1)[1], ', '.join(sorted(imports)))
 
+    def test_windows_resources_are_read_and_a_wrong_executable_is_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / 'argand.exe'
+            binary.write_bytes(pe_fixture('KERNEL32.dll', resources=release_resources('0.2.0')))
+            resources = pe.check_windows_resources(binary, '0.2.0')
+            self.assertEqual(resources['file_version'], (0, 2, 0, 0))
+            self.assertEqual(resources['strings']['ProductName'], NAME)
+            self.assertIn(256, resources['icon_sizes'])
+            for name, wrong, complaint in (
+                    ('no-icon', {pe.RT_VERSION: {1: version_resource('0.2.0', release_strings('0.2.0'))}},
+                     'no icon group with identifier 1'),
+                    ('no-version', icon_resources(), 'no version resource'),
+                    ('other-version', release_resources('0.3.0'), 'file_version is (0, 3, 0, 0)'),
+                    ('other-name', release_resources('0.2.0', ProductName='argand'), "ProductName is 'argand'"),
+                    ('small-icons', {**release_resources('0.2.0'),
+                                     **icon_resources((16, 32))}, 'icon sizes are [16, 32]')):
+                complaint = re.escape(complaint)
+                with self.subTest(name):
+                    binary.write_bytes(pe_fixture('KERNEL32.dll', resources=wrong))
+                    with self.assertRaisesRegex(ValueError, complaint):
+                        pe.check_windows_resources(binary, '0.2.0')
+            binary.write_bytes(pe_fixture('KERNEL32.dll'))
+            with self.assertRaisesRegex(ValueError, 'no version resource'):
+                pe.check_windows_resources(binary, '0.2.0')
+
     def test_windows_archives_keep_names_and_identity(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            binaries = root / 'build with spaces'
-            binaries.mkdir()
-            for name in ('argand', 'aspec'):
-                (binaries / f'{name}.exe').write_bytes(pe_fixture('KERNEL32.dll'))
-            archives = packaging.package(binaries, root / 'output', packaging.TARGETS[1],
-                                         '0.2.0', 'fixture-commit', smoke=False)
-            for product, archive in zip(('argand', 'aspec'), archives):
-                self.assertEqual(archive.name, f'{product}-v0.2.0-{packaging.TARGETS[1]}.zip')
-                with packaging.zipfile.ZipFile(archive) as zipped:
+            archives = portable.package(binaries(root / 'build with spaces', release_resources('0.2.0'),
+                                                 windows=True),
+                                         root / 'output', WINDOWS, '0.2.0', 'fixture-commit', smoke=False)
+            for product, archive in zip((APP, CLI), archives):
+                self.assertEqual(archive.name, f'{product}-v0.2.0-{WINDOWS}.zip')
+                with zipfile.ZipFile(archive) as zipped:
                     stem = archive.stem
                     self.assertIn(f'{stem}/{product}.exe', zipped.namelist())
                     self.assertIn(f'{stem}/licenses/rust/INDEX.json', zipped.namelist())
@@ -180,12 +318,25 @@ class PackagingTests(unittest.TestCase):
                     taffy = zipped.read(f'{stem}/licenses/rust/taffy-0.15.0/LICENSE').decode()
                     self.assertIn('2018 Visly Inc.', taffy)
                     self.assertIn('2026 Taffy Authors', taffy)
-                    if product == 'aspec':
+                    if product == CLI:
                         font = zipped.read(f'{stem}/licenses/DejaVuSans.LICENSE').decode()
                         self.assertIn('Bitstream', font)
                     identity = json.loads(zipped.read(f'{stem}/BUILD-INFO.json'))
                     self.assertEqual(identity['commit'], 'fixture-commit')
                     self.assertEqual(identity['native_dependencies'], ['kernel32.dll'])
+                    names = zipped.namelist()
+                    if product == APP:
+                        self.assertEqual(zipped.read(f'{stem}/{TEMPLATE_PLACE.as_posix()}'),
+                                         TEMPLATE.read_bytes())
+                    self.assertNotIn(f'{stem}/argand.toml', names)
+
+    def test_an_executable_without_its_resources_is_not_packaged(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with self.assertRaisesRegex(ValueError, 'no version resource'):
+                portable.package(binaries(root / 'binaries', windows=True), root / 'output',
+                                 WINDOWS, '0.2.0', 'fixture', smoke=False)
+            self.assertFalse((root / 'output' / f'{APP}-v0.2.0-{WINDOWS}.zip').exists())
 
     def test_existing_output_is_preserved(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -194,23 +345,19 @@ class PackagingTests(unittest.TestCase):
             marker = output / 'preserve-me'
             marker.write_text('unchanged')
             with self.assertRaises(FileExistsError):
-                packaging.package(Path(temp), output, packaging.TARGETS[0], '0.2.0', 'fixture')
+                portable.package(Path(temp), output, LINUX, '0.2.0', 'fixture')
             self.assertEqual(marker.read_text(), 'unchanged')
 
-    @unittest.skipUnless(os.name == 'posix' and Path('/bin/true').exists(), 'Linux ELF fixture')
+    @unittest.skipUnless(os.name == 'posix' and Path('/bin/true').exists(), LINUX_BINARY)
     def test_linux_archive_uses_system_libraries(self):
         with tempfile.TemporaryDirectory(prefix='argand package with spaces ') as temp:
             root = Path(temp)
-            binaries = root / 'binaries'
-            binaries.mkdir()
-            for name in ('argand', 'aspec'):
-                shutil.copy2('/bin/true', binaries / name)
-            archives = packaging.package(binaries, root / 'output', packaging.TARGETS[0],
+            archives = portable.package(binaries(root / 'binaries'), root / 'output', LINUX,
                                          '0.2.0', 'fixture-commit', smoke=False)
             with tarfile.open(archives[0]) as archive:
                 archive.extractall(root / 'unpacked', filter='data')
             app = root / 'unpacked' / archives[0].name.removesuffix('.tar.gz')
-            subprocess.run([str(app / 'argand'), 'argument with spaces'], check=True)
+            subprocess.run([str(app / APP), 'argument with spaces'], check=True)
             self.assertTrue((app / 'licenses').is_dir())
             self.assertIn('Cole Bemis', (app / 'licenses/rust/gpui-kit-assets-0.12.0/LICENSE-LUCIDE').read_text())
             self.assertTrue((app / 'licenses/rust/gpui-kit-0.12.0/LICENSE').is_file())
@@ -220,14 +367,197 @@ class PackagingTests(unittest.TestCase):
             with tarfile.open(archives[1]) as archive:
                 font_path = archives[1].name.removesuffix('.tar.gz') + '/licenses/DejaVuSans.LICENSE'
                 self.assertIn(b'Bitstream', archive.extractfile(font_path).read())
-            self.assertEqual((app / 'argand').read_bytes(), (binaries / 'argand').read_bytes())
+            self.assertEqual((app / APP).read_bytes(), (root / 'binaries' / APP).read_bytes())
             self.assertFalse((app / 'argand-bin').exists())
             self.assertFalse((app / 'lib').exists())
             self.assertFalse(any(path.name.endswith('.so') or '.so.' in path.name
                                  for path in app.rglob('*')))
 
+    def test_only_the_application_archive_carries_the_template(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            members = {LINUX: lambda path: tarfile.open(path).getnames(),
+                       WINDOWS: lambda path: zipfile.ZipFile(path).namelist()}
+            for target in (LINUX, WINDOWS):
+                extension = '.tar.gz' if target == LINUX else '.zip'
+                with self.subTest(target):
+                    archives = portable.package(binaries(root / target, release_resources('0.2.0'),
+                                                         windows=target == WINDOWS),
+                                                 root / f'{target}-out', target, '0.2.0', 'fixture',
+                                                 smoke=False)
+                    for product, archive in zip((APP, CLI), archives):
+                        stem = archive.name.removesuffix(extension)
+                        templates = [name for name in members[target](archive)
+                                     if name.endswith('argand.toml')]
+                        # Only the application reads the configuration, so only its archive carries it.
+                        expected = [] if product == CLI else [f'{stem}/{TEMPLATE_PLACE.as_posix()}']
+                        self.assertEqual(templates, expected)
+
+    @unittest.skipUnless(os.name == 'posix' and Path('/bin/true').exists(), LINUX_BINARY)
+    def test_macos_bundle_declares_the_application_and_keeps_the_template_off_the_search_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            stage = Path(temp) / 'stage'
+            app = macos.app_bundle(binaries(Path(temp) / 'binaries'), stage, '0.2.0', 'fixture-commit',
+                                   *fixture_notices())
+            contents = app / 'Contents'
+            info = plistlib.loads((contents / 'Info.plist').read_bytes())
+            self.assertEqual(info['CFBundleIdentifier'], IDENTIFIER)
+            self.assertEqual((info['CFBundleName'], info['CFBundleExecutable']), (NAME, APP))
+            self.assertEqual((info['CFBundleShortVersionString'], info['CFBundleVersion']), ('0.2.0', '0.2.0'))
+            self.assertEqual(info['CFBundleIconFile'], 'argand')
+            self.assertEqual(info['CFBundlePackageType'], 'APPL')
+            self.assertEqual([types['CFBundleTypeExtensions'] for types in info['CFBundleDocumentTypes']],
+                             [['wav'], ['flac']])
+            self.assertEqual((contents / 'Resources/argand.icns').read_bytes(),
+                             (ROOT / 'crates/app/assets/icons/argand.icns').read_bytes())
+            self.assertTrue(os.access(contents / 'MacOS' / APP, os.X_OK))
+            self.assertEqual((contents / 'Resources' / TEMPLATE_PLACE).read_bytes(), TEMPLATE.read_bytes())
+            self.assertFalse((contents / 'MacOS/argand.toml').exists())
+            identity = json.loads((contents / 'Resources/BUILD-INFO.json').read_text())
+            self.assertEqual((identity['version'], identity['target']), ('0.2.0', MACOS))
+            self.assertEqual((contents / 'PkgInfo').read_text(), 'APPL????')
+            self.assertEqual(macos.image_name('0.2.0'), f'{APP}-v0.2.0-{MACOS}.dmg')
+
+    def test_installer_script_carries_the_identity_and_a_fixed_app_id(self):
+        stage = Path('C:/staging {1}/argand-v0.2.0')
+        text = installer.script_text(stage, Path('C:/out {2}'), '0.2.0')
+        self.assertNotIn('$', text)
+        self.assertIn('AppId={{' + installer.APP_ID + '}', text)
+        self.assertEqual(installer.APP_ID, 'B9A84F2D-5983-489F-BCAA-0F1DC3A79EF2')
+        for line in ('AppName="Argand"', 'AppVersion=0.2.0', 'VersionInfoCompany="Oleg Kosyankov"',
+                     'OutputBaseFilename=argand-v0.2.0-x86_64-pc-windows-msvc-setup',
+                     'PrivilegesRequired=lowest', 'CloseApplications=yes'):
+            self.assertIn(line, text)
+        self.assertIn('"C:/staging {{1}/argand-v0.2.0\\argand.exe"', text)
+        self.assertIn('OutputDir="C:/out {{2}"', text)
+        template_source = next(line for line in text.splitlines()
+                               if line.startswith('Source:') and 'argand.toml' in line)
+        self.assertTrue(template_source.split('"')[1].endswith(TEMPLATE_PLACE.name), template_source)
+        self.assertIn('DestDir: "{app}\\share\\argand"', template_source)
+        self.assertEqual(installer.installer_name('0.2.0'), f'{APP}-v0.2.0-{WINDOWS}-setup.exe')
+
+    @unittest.skipUnless(os.name == 'posix' and Path('/bin/true').exists(), LINUX_BINARY)
+    def test_system_tree_places_the_files_where_a_desktop_expects_them(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            tree = linux.system_tree(binaries(root / 'binaries'), root / 'tree', '0.2.0', 'fixture-commit',
+                                     *fixture_notices())
+            self.assertEqual((tree / 'usr/bin/argand').read_bytes(), Path('/bin/true').read_bytes())
+            self.assertFalse((tree / 'usr/bin/argand.toml').exists())
+            self.assertEqual((tree / 'usr' / TEMPLATE_PLACE).read_bytes(), TEMPLATE.read_bytes())
+            self.assertEqual((tree / f'usr/share/applications/{DESKTOP_ENTRY.name}').read_bytes(),
+                             DESKTOP_ENTRY.read_bytes())
+            icons = sorted(tree.glob(f'usr/share/icons/hicolor/*/apps/{IDENTIFIER}.*'))
+            self.assertEqual(len(icons), len(linux.ICON_SIZES) + 1)
+            self.assertEqual(json.loads((tree / 'usr/share/doc/argand/BUILD-INFO.json').read_text())['commit'],
+                             'fixture-commit')
+            self.assertTrue((tree / 'usr/share/doc/argand/licenses/rust/INDEX.json').is_file())
+
+    def test_package_metadata_names_the_same_application_everywhere(self):
+        control = linux.control('0.2.0', 'libc6 (>= 2.34), libvulkan1', 1234)
+        self.assertIn('Package: argand\nVersion: 0.2.0\nArchitecture: amd64\n', control)
+        self.assertIn('Installed-Size: 1234\nDepends: libc6 (>= 2.34), libvulkan1\n', control)
+        self.assertIn('Maintainer: Oleg Kosyankov <kosyankov@gmail.com>\n', control)
+        self.assertIn(f'Description: {description()}\n', control)
+        copyright_file = linux.copyright_file()
+        self.assertIn(f'Copyright: {COPYRIGHT.removeprefix("Copyright (c) ")}\nLicense: MIT\n', copyright_file)
+        self.assertIn('Permission is hereby granted', copyright_file)
+        self.assertIn('The executable also contains third-party components', copyright_file)
+        spec = linux.spec_text('0.2.0', 'MIT AND ISC')
+        self.assertIn('Version:        0.2.0\nRelease:        1\n', spec)
+        self.assertIn('License:        MIT AND ISC\n', spec)
+        self.assertIn('%global debug_package %{nil}', spec)
+        self.assertNotIn('$', spec)
+        entry = DESKTOP_ENTRY.read_text()
+        self.assertIn(f'Name={NAME}\n', entry)
+        self.assertIn(f'Icon={IDENTIFIER}\n', entry)
+        self.assertIn(f'Exec=argand %f\n', entry)
+        self.assertIn(ROOT.joinpath('LICENSE').read_text().splitlines()[2], COPYRIGHT)
+        ico_sizes = {struct.unpack_from('<B', (ROOT / 'crates/app/assets/icons/argand.ico').read_bytes(),
+                                         6 + 16 * index)[0] or 256 for index in range(7)}
+        self.assertLessEqual(pe.REQUIRED_ICON_SIZES, ico_sizes)
+
+    @unittest.skipUnless(shutil.which('dpkg-deb') is not None, DPKG)
+    def test_deb_holds_the_tree_and_its_metadata(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            tree = linux.system_tree(binaries(root / 'binaries'), root / 'tree', '0.2.0', 'fixture-commit',
+                                     *fixture_notices())
+            package = linux.write_deb(tree, root / linux.deb_name('0.2.0'), '0.2.0', 'libc6 (>= 2.34)')
+            fields = subprocess.check_output(['dpkg-deb', '--field', str(package)], text=True)
+            self.assertIn('Package: argand\n', fields)
+            self.assertIn('Version: 0.2.0\n', fields)
+            self.assertIn('Depends: libc6 (>= 2.34)\n', fields)
+            self.assertIn('Architecture: amd64', fields)
+            listing = subprocess.check_output(['dpkg-deb', '--contents', str(package)], text=True)
+            self.assertIn('./usr/bin/argand\n', listing)
+            self.assertIn(f'./usr/{TEMPLATE_PLACE.as_posix()}\n', listing)
+            self.assertIn('./usr/share/doc/argand/copyright\n', listing)
+            self.assertNotIn('./bin/argand.toml', listing)
+
+    def test_release_set_refuses_anything_but_the_whole_release(self):
+        expected = release_set.artifact_names('0.2.0')
+        self.assertEqual(len(expected), 8)
+        with tempfile.TemporaryDirectory() as temp:
+            dist = Path(temp)
+            for name in expected:
+                (dist / name).write_bytes(b'archive')
+            self.assertEqual(release_set.verify(dist, '0.2.0'), [dist / name for name in expected])
+            last = dist / expected[-1]
+            last.unlink()
+            with self.assertRaisesRegex(ValueError, re.escape(f"missing ['{expected[-1]}']")):
+                release_set.verify(dist, '0.2.0')
+            (dist / 'argand-v0.2.0-aarch64-apple-darwin.tar.gz').write_bytes(b'stray')
+            with self.assertRaisesRegex(ValueError, 'unexpected'):
+                release_set.verify(dist, '0.2.0')
+            last.write_bytes(b'')
+            with self.assertRaisesRegex(ValueError, 'empty'):
+                release_set.verify(dist, '0.2.0')
+            with self.assertRaisesRegex(ValueError, 'unsupported version'):
+                release_set.verify(dist, '0.2.0-rc1')
+
+    @unittest.skipUnless(os.name == 'posix', POSIX)
+    def test_lifecycle_checks_notice_a_shadowing_template_and_a_written_default(self):
+        with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
+            home = Path(temp)
+            executable = home / 'bin' / 'argand'
+            executable.parent.mkdir()
+            executable.write_text('#!/bin/sh\necho "argand 0.2.0"\n')
+            executable.chmod(0o755)
+            template = home / TEMPLATE_PLACE
+            template.parent.mkdir(parents=True)
+            shutil.copyfile(TEMPLATE, template)
+            build_info = home / 'BUILD-INFO.json'
+            identity = {'version': '0.2.0',
+                        'binary_sha256': hashlib.sha256(executable.read_bytes()).hexdigest()}
+            build_info.write_text(json.dumps(identity))
+            lifecycle.check_installed_files(executable, template, build_info, '0.2.0')
+            user_files = {home / 'home/.config/argand/argand.toml': lifecycle.CONFIG}
+            for path, text in user_files.items():
+                path.parent.mkdir(parents=True)
+                path.write_text(text)
+            lifecycle.check_user_files(user_files, home / 'home')
+            shadowing = executable.parent / 'argand.toml'
+            shutil.copyfile(TEMPLATE, shadowing)
+            with self.assertRaisesRegex(ValueError, 'a template sits beside'):
+                lifecycle.check_installed_files(executable, template, build_info, '0.2.0')
+            shadowing.unlink()
+            with self.assertRaisesRegex(ValueError, 'is not the 0.3.0 executable'):
+                lifecycle.check_installed_files(executable, template, build_info, '0.3.0')
+            stray = home / 'home/.config/argand/other/argand.toml'
+            stray.parent.mkdir()
+            stray.write_text(lifecycle.CONFIG)
+            with self.assertRaisesRegex(ValueError, "other than the user's own"):
+                lifecycle.check_user_files(user_files, home / 'home')
+
+    def test_container_scripts_parse(self):
+        for script in sorted((SCRIPTS / 'argand_release/container').glob('*.sh')):
+            with self.subTest(script.name):
+                subprocess.run(['bash', '-n', str(script)], check=True)
+                self.assertTrue(script.read_bytes().startswith(b'#!') or script.name == 'common.sh')
+
     def test_release_notes_and_version_rejections_without_cargo(self):
-        notes = SCRIPT.with_name('release-notes.sh')
+        notes = SCRIPTS / 'release-notes.sh'
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             scripts = root / '.github/scripts'
