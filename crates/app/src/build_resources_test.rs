@@ -27,7 +27,7 @@ fn the_icon_is_the_resource_the_window_class_loads() {
 #[test]
 fn both_version_fields_carry_the_package_version() {
     let script = script();
-    assert!(script.contains("\nFILEVERSION 0,3,4,0\nPRODUCTVERSION 0,3,4,0\n"));
+    assert!(script.contains("\nFILEVERSION 0, 3, 4, 0\nPRODUCTVERSION 0, 3, 4, 0\n"));
     assert!(script.contains("VALUE \"FileVersion\", \"0.3.4\\0\""));
     assert!(script.contains("VALUE \"ProductVersion\", \"0.3.4\\0\""));
 }
