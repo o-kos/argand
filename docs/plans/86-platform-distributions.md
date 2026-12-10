@@ -140,7 +140,22 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 - Linux system packages from one FHS tree: `/usr/bin/argand`, the existing
   desktop entry, hicolor icons, the template, documents and notices. No
   maintainer scripts. `Depends` comes from `dpkg-shlibdeps`; RPM requirements
-  come from rpmbuild's dependency generation plus the icon theme.
+  come from rpmbuild's dependency generation. Both then declare what the
+  dependency generators cannot see: the Vulkan loader and the Wayland client
+  libraries, which the application loads rather than links, and the icon theme
+  the icons are installed into.
+- Lifecycle checks stand in for an earlier release with the same program in a
+  package that declares version 0.0.0, so that an upgrade replaces something.
+  What a package declares and what the program reports are compared separately.
+  `BUILD-INFO.json` names the executable as shipped: the macOS bundle is
+  signed, then recorded, then sealed again with the record inside.
+- Both user files are compared byte for byte up to the first start of the
+  application, which is the Linux Xvfb start and the reported launch attempts
+  on the other two systems. The application rewrites the session file that is
+  its own when it starts, so after a start the check requires the configuration
+  unchanged and the session file present.
+- Inno Setup's uninstaller returns before it has removed its last files, so the
+  Windows check waits for the removal.
 - Both Linux packages are built and lifecycle-tested inside pinned containers
   on the Ubuntu runner: `ubuntu:24.04` for `.deb`, a Fedora image for `.rpm`.
   The runner itself is not a clean environment and has no RPM tooling. Images
@@ -206,7 +221,7 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 | Artifacts install, start, upgrade and uninstall on clean supported OS environments, with the proper application name, icons, desktop integration and runtime dependencies. | Lifecycle tests: `.deb` in `ubuntu:24.04`, `.rpm` in a pinned Fedora, the installer on Windows Server 2025, the DMG on macOS 26. Start is `--version` everywhere, a GUI start under Xvfb on Linux. | Pending | GUI start on Windows and macOS only if the runner attempts succeed. Clean environments are containers and ephemeral runners, not physical machines. Other distributions are untested. |
 | Every Argand distribution includes `crates/app/assets/argand.toml` from the single source. | Packaging copies the file and refuses to continue if the copy differs from the source; lifecycle tests re-read the installed copy. | Pending | None. |
 | The installed template location and the editable user configuration path are documented for each package; a packaged default must not shadow the user's configuration. | README table per artifact; packaging refuses a template beside an executable. | Pending | None. |
-| Install/upgrade/uninstall preserves existing user configuration and session data; packages do not write defaults into the home directory; a non-default numeric locale is tested across an upgrade. | Lifecycle tests place `argand.toml` with `number_format = "de-DE"` and a session file first, compare bytes after upgrade and removal, and find no other `argand.toml` under the home directory. The Linux start test requires the log to show the user's file loaded. No package has maintainer scripts. | Pending | The application reads the configuration only in the Linux start test. |
+| Install/upgrade/uninstall preserves existing user configuration and session data; packages do not write defaults into the home directory; a non-default numeric locale is tested across an upgrade. | Lifecycle tests place `argand.toml` with `number_format = "de-DE"` and a session file first, compare both byte for byte after the upgrade, and find no other `argand.toml` under the home directory. The Linux start test requires the log to show the user's file loaded. Once the application has run, its session file may hold what it wrote, and removal must leave that file and the unchanged configuration in place. No package has maintainer scripts. | Pending | The application reads the configuration only in the Linux start test. |
 | Artifact contents and the sample configuration are verified in CI, including configuration loading and agreement with built-in defaults. | Packaging checks run for every artifact in CI; `cargo test` on three platforms keeps the template equal to `Config::default()`; the Linux start test shows a configuration being loaded. | Pending | None. |
 | Assets, checksums and notes are published only after the complete matrix succeeds; signing, notarization and package-manager requirements, credentials and failure handling are defined explicitly. | The publish gate; `SHA256SUMS` over every artifact; README and CONTRIBUTING state that artifacts are unsigned, what SmartScreen and Gatekeeper then do, what signing and each package manager would require, and that publication is all-or-nothing. | Pending | None. |
 | The tag-to-release process and supported installation commands are documented, and the full pipeline is exercised without publishing a production release first. | README and CONTRIBUTING; full CI on the branch produces the artifacts through the same reusable jobs and publishes them as workflow artifacts. | Pending | The release trigger and publish job are not exercised before a real tag. |
@@ -222,10 +237,10 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
       archives, `Argand.app` with generated `Info.plist`, the DMG on macOS, and
       the PE resource check for Windows binaries. Policy tests with fixtures.
 - [ ] Linux system packages: the FHS tree, `.deb` and `.rpm` built in pinned
-      containers, packaging inputs under `.github/scripts/packaging/`. Fixture
-      tests for control and spec generation.
+      containers, packaging inputs under `.github/scripts/argand_release/`.
+      Fixture tests for control and spec generation.
 - [ ] Windows installer: Inno Setup script template, compilation in packaging,
-      `test-installer-lifecycle.py`.
+      `test-release-lifecycle.py`.
 - [ ] Lifecycle tests: Linux packages in their containers including the GUI
       start test, the Windows installer, the macOS bundle and DMG. Each checks
       preservation of user files and absence of written defaults.
@@ -250,7 +265,7 @@ its line names, and those need CI.
 
 Passed locally, none of it with a compiler:
 
-- Packaging policy tests, 20 tests, including a `.deb` built with the real
+- Packaging policy tests, 22 tests, including a `.deb` built with the real
   `dpkg-deb` from a fixture tree; the CI-result, release-gate and Ubuntu-source
   policy tests.
 - `cargo fmt --all -- --check`; the three workflows parsed as YAML; `bash -n`
@@ -260,11 +275,40 @@ Passed locally, none of it with a compiler:
   icon groups (40 groups) all parsed. Two defects were found this way and
   fixed: a string's length counts characters, not bytes, and real executables
   carry string-named resources beside numbered ones.
-- `dpkg-shlibdeps` was tried on the owner's machine for the dependency lookup
-  it performs in the container.
+- `deb.sh` on the owner's machine, with `apt-get` replaced by a stub and a
+  stand-in executable: it built a real package with the dependencies
+  `dpkg-shlibdeps` derived and the script declares, and refused an executable
+  that links a library without dependency information, printing the lookup's log.
+- The shared functions of `common.sh` on the owner's machine, with the local
+  SDK build of the application under Xvfb: the user-file checks passed before a
+  start, and the application started, loaded the user's configuration with the
+  non-default numeric locale and ran until the limit. It rewrote its session
+  file at the start, which is why the check after a start requires that file
+  present and the configuration unchanged, not both files byte for byte.
 
-Not run: the Rust has not been compiled, and no real artifact has been built,
-installed or started.
+Found before any CI run by reading against the Inno Setup reference and the
+distributions' package lists, and by the two runs above:
+
+- Six guards in `ci.yml` read the Draft flag as `github.pull_request.draft`.
+  The `github` context has no such property, so each guard held for every Draft
+  Pull Request: the macOS job and the release packaging would have run for
+  Drafts, and the gate would have been named `ci/full` with the full
+  requirements. A policy test now requires the event payload's flag.
+- The stand-in for an earlier release declares version 0.0.0 and was checked
+  against the version the program reports, which is the one it was built with.
+- The container scripts ran `python3` without installing it.
+- The software Vulkan driver's manifest is `lvp_icd.x86_64.json` in Ubuntu
+  24.04 and `lvp_icd.json` in newer releases, the owner's Ubuntu 26.04
+  included. The script now takes the first `lvp_icd*.json`.
+- Inno Setup: without `DefaultGroupName` the Start menu folder is named
+  "(Default)", the licence was shown but not installed, and the uninstaller
+  returns before its last files are gone.
+- The macOS record named the executable before the ad-hoc signature changed it.
+- The RPM declared none of what the application loads rather than links.
+
+Not run: the Rust has not been compiled, and no real artifact has been built or
+installed. The application has been started only on the owner's machine, from
+the local SDK build, to exercise the start check's functions.
 
 The owner decided that no Rust compilation runs locally for this change. The
 four standard gate commands are therefore not run on the owner's machine; CI

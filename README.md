@@ -134,12 +134,15 @@ untouched. The `aspec` archives contain a standalone CLI executable; Linux
 
 Release packaging exercises both binaries' `--version` and renders a small
 stereo PCM16 FLAC capture through the packaged CLI. Each Linux package, the
-Windows installer and the macOS bundle is then installed, upgraded and removed
-on a clean system of its own, with a user configuration and a session file that
-must survive. On Linux the installed application is also started without a GPU,
-under Xvfb with Mesa's software Vulkan driver, and must load that user
-configuration. No check observes the application's window on Windows or macOS,
-and none shows how an icon appears in Explorer, the Dock or Finder.
+Windows installer and the macOS bundle is then installed and upgraded on a clean
+system of its own, beside a user configuration and a session file that must come
+through byte for byte. On Linux the installed application is also started
+without a GPU, under Xvfb with Mesa's software Vulkan driver, and must load that
+user configuration. As after any start, the session file then holds what the
+application wrote, because that file is its own. Removing the package must leave
+the configuration as it was and the session file in place. No check observes
+the application's window on Windows or macOS, and none shows how an icon appears
+in Explorer, the Dock or Finder.
 
 ## Build
 

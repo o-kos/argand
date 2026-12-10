@@ -14,7 +14,7 @@ promise applies to.
 ### Added
 
 - Add short unlabeled minor ticks on GUI time and frequency rulers when major marks are far apart, keeping grid lines on the major ticks (#274).
-- Publish a Debian package, an RPM package, a Windows installer and a macOS application bundle in a disk image with every release. Each is checked in CI to install, start, upgrade and remove on a clean system of its own (#40, #86).
+- Publish a Debian package, an RPM package, a Windows installer and a macOS application bundle in a disk image with every release. CI installs, upgrades and removes each on a clean system of its own, and starts the Linux packages there without a GPU (#40, #86).
 - Ship the commented default configuration, `argand.toml`, inside every Argand distribution under `share/argand/` of its installation root, where it does not shadow the user's own file (#86).
 
 ### Changed
