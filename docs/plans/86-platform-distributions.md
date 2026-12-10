@@ -131,10 +131,12 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 - The bundle is produced by `package-release.py` at packaging time, not by a
   separate script and not at build time. This meets #40's point that bundling
   is packaging rather than compilation.
-- Template location, never beside an executable: `share/argand/argand.toml`
-  relative to the installation root for archives, `.deb`, `.rpm` and the
-  installer (`/usr/share/argand/argand.toml` for the system packages), and
-  `Argand.app/Contents/Resources/argand.toml`.
+- Template location, never beside an executable: the same `share/argand/argand.toml`
+  relative to the installation root in every format. The root is the archive's
+  directory, `/usr` for the system packages, the installer's directory, and
+  `Argand.app/Contents/Resources` for the bundle. This plan first named
+  `Contents/Resources/argand.toml`; one rule for every format replaced that
+  exception.
 - Linux system packages from one FHS tree: `/usr/bin/argand`, the existing
   desktop entry, hicolor icons, the template, documents and notices. No
   maintainer scripts. `Depends` comes from `dpkg-shlibdeps`; RPM requirements
@@ -241,6 +243,28 @@ Use `➕` for tasks discovered after implementation begins and `⚠️` for bloc
 tasks.
 
 ## Validation
+
+Status on 2026-12-10, before any CI run. Every implementation step is written
+and committed; none is marked complete, because completion includes the check
+its line names, and those need CI.
+
+Passed locally, none of it with a compiler:
+
+- Packaging policy tests, 20 tests, including a `.deb` built with the real
+  `dpkg-deb` from a fixture tree; the CI-result, release-gate and Ubuntu-source
+  policy tests.
+- `cargo fmt --all -- --check`; the three workflows parsed as YAML; `bash -n`
+  on every shell script.
+- The PE resource reader against 209 real 64-bit Windows executables on the
+  owner's machine, read only: the 35 with a version resource and the 24 with
+  icon groups (40 groups) all parsed. Two defects were found this way and
+  fixed: a string's length counts characters, not bytes, and real executables
+  carry string-named resources beside numbered ones.
+- `dpkg-shlibdeps` was tried on the owner's machine for the dependency lookup
+  it performs in the container.
+
+Not run: the Rust has not been compiled, and no real artifact has been built,
+installed or started.
 
 The owner decided that no Rust compilation runs locally for this change. The
 four standard gate commands are therefore not run on the owner's machine; CI
