@@ -147,8 +147,10 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 - Lifecycle checks stand in for an earlier release with the same program in a
   package that declares version 0.0.0, so that an upgrade replaces something.
   What a package declares and what the program reports are compared separately.
-  `BUILD-INFO.json` names the executable as shipped: the macOS bundle is
-  signed, then recorded, then sealed again with the record inside.
+  On macOS the record sits at the root of the disk image, beside `Argand.app`,
+  and names the signed executable: every further signature changes the
+  executable, so a record inside the bundle could not name the executable the
+  bundle ends up with.
 - Both user files are compared byte for byte up to the first start of the
   application, which is the Linux Xvfb start and the reported launch attempts
   on the other two systems. The application rewrites the session file that is

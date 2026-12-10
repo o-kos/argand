@@ -19,7 +19,8 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from argand_release import (APP, CLI, COPYRIGHT, DESKTOP_ENTRY, IDENTIFIER, LINUX, MACOS,  # noqa: E402
-                            NAME, PUBLISHER, ROOT, TEMPLATE, TEMPLATE_PLACE, WINDOWS, description)
+                            NAME, PUBLISHER, ROOT, TEMPLATE, TEMPLATE_PLACE, WINDOWS, description,
+                            version)
 from argand_release import installer, lifecycle, linux, macos, pe, portable, release_set  # noqa: E402
 from argand_release import third_party  # noqa: E402
 
@@ -413,13 +414,15 @@ class PackagingTests(unittest.TestCase):
             self.assertTrue(os.access(contents / 'MacOS' / APP, os.X_OK))
             self.assertEqual((contents / 'Resources' / TEMPLATE_PLACE).read_bytes(), TEMPLATE.read_bytes())
             self.assertFalse((contents / 'MacOS/argand.toml').exists())
-            # The record is written around a signature, so it names the executable as shipped.
-            recorded = macos.record(contents, '0.2.0', 'fixture-commit')
+            # The record follows a signature, so it is written after one, outside the
+            # bundle: another signature would change the executable it names.
+            recorded = macos.record(stage, contents, '0.2.0', 'fixture-commit')
             executable = contents / 'MacOS' / APP
             self.assertEqual(recorded, hashlib.sha256(executable.read_bytes()).hexdigest())
-            identity = json.loads((contents / 'Resources/BUILD-INFO.json').read_text())
-            self.assertEqual((identity['version'], identity['target']), ('0.2.0', MACOS))
-            self.assertEqual(identity['binary_sha256'], recorded)
+            record = json.loads((stage / 'BUILD-INFO.json').read_text())
+            self.assertEqual((record['version'], record['target']), ('0.2.0', MACOS))
+            self.assertEqual(record['binary_sha256'], recorded)
+            self.assertFalse((contents / 'Resources/BUILD-INFO.json').exists())
             self.assertEqual((contents / 'PkgInfo').read_text(), 'APPL????')
             self.assertEqual(macos.image_name('0.2.0'), f'{APP}-v0.2.0-{MACOS}.dmg')
 
@@ -620,9 +623,30 @@ class PackagingTests(unittest.TestCase):
 
     def test_the_uninstaller_command_names_the_program_alone(self):
         program = 'C:\\Apps\\Argand\\uninstall\\argand.exe'
-        for command in (f'"{program}" /SILENT', f'"{program}"', program):
+        for command in (f'"{program}" /SILENT', f'"{program}"', f'{program} /SILENT', program):
             with self.subTest(command):
                 self.assertEqual(lifecycle.uninstall_command({'UninstallString': command}), program)
+
+    @unittest.skipUnless(os.name == 'posix' and Path('/bin/true').exists(), LINUX_BINARY)
+    def test_linux_lifecycle_hands_the_container_scripts_versions(self):
+        # The scripts compose package names from versions, and compare the version
+        # the program reports with the newer one.
+        with tempfile.TemporaryDirectory() as temp:
+            dist = Path(temp) / 'dist'
+            dist.mkdir()
+            for name in (linux.deb_name(version()), linux.rpm_name(version())):
+                (dist / name).write_bytes(b'package')
+            with patch.object(linux, 'container') as container, \
+                    patch.object(linux, 'rust_notices', return_value=fixture_notices()):
+                lifecycle.linux_packages(dist, binaries(Path(temp) / 'binaries'))
+            calls = [call.args for call in container.call_args_list]
+        self.assertEqual([call[1] for call in calls],
+                         ['deb.sh', 'rpm.sh', 'deb-lifecycle.sh', 'rpm-lifecycle.sh'])
+        older, newer = calls[2][4:]
+        self.assertEqual((older, newer), (lifecycle.OLDER, version()))
+        self.assertEqual(calls[3][4:], (older, newer))
+        self.assertEqual((calls[0][4], calls[0][5]), (f'/out/argand_{older}_amd64.deb', older))
+        self.assertEqual(calls[1][4], f'/out/argand-{older}-1.x86_64.rpm')
 
     def test_container_scripts_parse_and_install_what_they_run(self):
         for script in sorted((SCRIPTS / 'argand_release/container').glob('*.sh')):

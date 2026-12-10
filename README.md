@@ -46,7 +46,9 @@ axes with a colored spectrum trace.
 Every `vX.Y.Z` tag publishes the artifacts below on the
 [releases page](https://github.com/o-kos/argand/releases/latest). Each includes
 this README, the licence, the changelog, third-party notices under `licenses/`
-and `BUILD-INFO.json` with the source commit and binary SHA-256. `SHA256SUMS`
+and `BUILD-INFO.json` with the source commit and binary SHA-256. On macOS the
+record sits at the root of the disk image, beside `Argand.app`: a file inside a
+signed bundle would change the signature it records. `SHA256SUMS`
 covers every artifact:
 
 ```sh

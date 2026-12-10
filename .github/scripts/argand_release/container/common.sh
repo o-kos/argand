@@ -84,7 +84,8 @@ check_removed() {
         /usr/share/argand/argand.toml /usr/share/doc/argand; do
         [ ! -e "$path" ] || fail "$path is left behind"
     done
-    left=$(find /usr/share/icons/hicolor -name 'io.github.o_kos.argand.*' -print -quit)
+    # Removing the package may take a library away that brought the icon theme.
+    left=$(find /usr/share/icons/hicolor -name 'io.github.o_kos.argand.*' -print -quit 2> /dev/null || true)
     [ -z "$left" ] || fail "an icon is left behind: $left"
 }
 

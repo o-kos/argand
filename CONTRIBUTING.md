@@ -643,9 +643,10 @@ Each platform's artifacts are listed under [Install](README.md#install); the
 existing `aspec` archive names are unchanged. Every artifact includes the README,
 MIT licence, changelog and `BUILD-INFO.json` recording the source commit,
 target, source-toolkit mode, binary SHA-256 and validated Windows native
-imports. `SHA256SUMS` covers all of them; the release
-body is the version's changelog section. Verification failures happen before
-building and publishing.
+imports. On macOS the record is at the root of the disk image, outside the
+signed bundle, because it names the signed executable. `SHA256SUMS` covers all
+of them; the release body is the version's changelog section. Verification
+failures happen before building and publishing.
 
 Published Releases and tags are not automatically overwritten. Recovery requires
 a separate explicit owner decision.

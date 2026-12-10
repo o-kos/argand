@@ -63,13 +63,16 @@ def app_bundle(binary_dir, stage, version, commit, notice_files, notice_inventor
     return contents.parent
 
 
-def record(contents, version, commit):
-    """Write what the bundle holds, naming the executable as it is now, and return its digest.
+def record(directory, contents, version, commit):
+    """Write what the bundle holds into `directory`, and return the executable's digest.
 
-    A signature changes the executable, so its record has to follow one.
+    The record names the executable as signed, so it follows the signature.
+    It stays outside the bundle: every signature changes the executable, so
+    a record written into the bundle could not name the executable the
+    bundle ends up with.
     """
     executable = contents / 'MacOS' / APP
-    write_build_info(contents / 'Resources/BUILD-INFO.json', version, commit, MACOS, executable)
+    write_build_info(Path(directory) / 'BUILD-INFO.json', version, commit, MACOS, executable)
     return sha256(executable)
 
 
@@ -80,26 +83,19 @@ def seal(app):
 
 
 def sealed_app(binary_dir, stage, version, commit, notice_files, notice_inventory):
-    """A signed `Argand.app` whose record names the executable inside it."""
+    """A signed `Argand.app`, with `BUILD-INFO.json` beside it in the staging directory."""
     app = app_bundle(binary_dir, stage, version, commit, notice_files, notice_inventory)
-    contents = app / 'Contents'
-    # The record is a resource, so it is written into a signed bundle, which is
-    # then sealed again with the record inside. That must leave the executable
-    # as the record names it.
     seal(app)
-    for _ in range(3):
-        recorded = record(contents, version, commit)
-        seal(app)
-        if recorded == sha256(contents / 'MacOS' / APP):
-            return app
-    raise ValueError('every signature changed the executable, so no record can name it')
+    record(stage, app / 'Contents', version, commit)
+    return app
 
 
 def disk_image(app, output, version):
-    """A compressed image holding the bundle and a link to /Applications."""
+    """A compressed image holding the bundle, its record and a link to /Applications."""
     with tempfile.TemporaryDirectory(prefix='argand-dmg-') as temp:
         folder = Path(temp)
         shutil.copytree(app, folder / app.name, symlinks=True)
+        shutil.copyfile(app.parent / 'BUILD-INFO.json', folder / 'BUILD-INFO.json')
         os.symlink('/Applications', folder / 'Applications')
         run('hdiutil', 'create', '-quiet', '-volname', f'{NAME} {version}', '-srcfolder', str(folder),
             '-ov', '-format', 'UDZO', str(output))

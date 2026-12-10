@@ -59,7 +59,8 @@ def linux_packages(dist, binary_dir):
             if not released.is_file():
                 raise ValueError(f'missing {released}; package the release before checking it')
             shutil.copyfile(released, packages / released.name)
-            linux.container(image, script, linux.PACKAGES, linux.WORK, name(OLDER), name(current),
+            # The scripts compose the package names from versions.
+            linux.container(image, script, linux.PACKAGES, linux.WORK, OLDER, current,
                             mounts=[(packages, linux.PACKAGES, 'ro'), (work, linux.WORK, 'rw')])
 
 
@@ -193,9 +194,11 @@ def windows_installer(dist, binary_dir):
 
 
 def uninstall_command(entry):
-    """The uninstaller's own path. Inno Setup quotes it in the command it records."""
+    """The uninstaller's own path. Inno Setup records it with its switches, quoted."""
     command = entry['UninstallString']
-    return command[1:command.index('"', 1)] if command.startswith('"') else command
+    if command.startswith('"'):
+        return command[1:command.index('"', 1)]
+    return command.split(' /')[0]
 
 
 def windows_left(scope, application):
@@ -232,7 +235,7 @@ def mounted(image):
             subprocess.run(['hdiutil', 'detach', '-quiet', mount], check=True)
 
 
-def check_macos(app, release):
+def check_macos(app, record, release):
     program = version()
     contents = app / 'Contents'
     info = plistlib.loads((contents / 'Info.plist').read_bytes())
@@ -246,7 +249,7 @@ def check_macos(app, release):
         raise ValueError(f'{app} has no icon file')
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
     check_installed_files(contents / 'MacOS' / APP, contents / 'Resources' / TEMPLATE_PLACE,
-                          contents / 'Resources/BUILD-INFO.json', release, program)
+                          record, release, program)
 
 
 def macos_bundle(dist, binary_dir):
@@ -267,11 +270,11 @@ def macos_bundle(dist, binary_dir):
         installed = temp / 'Applications' / f'{NAME}.app'
         # Moving a bundle into Applications, then replacing it with a newer one.
         shutil.copytree(older, installed, symlinks=True)
-        check_macos(installed, OLDER)
+        check_macos(installed, temp / 'BUILD-INFO.json', OLDER)
         with mounted(image) as volume:
             shutil.rmtree(installed)
             shutil.copytree(volume / f'{NAME}.app', installed, symlinks=True)
-        check_macos(installed, current)
+            check_macos(installed, volume / 'BUILD-INFO.json', current)
         check_user_files(user_files, home)
         report_launch(installed / 'Contents/MacOS' / APP, home)
         shutil.rmtree(installed)

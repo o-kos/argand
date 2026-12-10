@@ -14,13 +14,14 @@ apt-get install -y -qq --no-install-recommends python3 dpkg-dev \
     libasound2t64 libfontconfig1 libvulkan1 libwayland-client0 libxcb1 libxkbcommon0 libxkbcommon-x11-0
 
 # dpkg-shlibdeps reads the dependencies from a source package's control file.
+# Its --package option is newer than the Ubuntu release this runs on.
 work=$(mktemp -d)
 mkdir "$work/debian"
 printf 'Source: argand\n\nPackage: argand\nArchitecture: any\nDepends: ${shlibs:Depends}\nDescription: dependency lookup for the staged tree\n' \
     > "$work/debian/control"
 # A library without dependency information fails here rather than at installation.
 status=0
-depends=$(cd "$work" && dpkg-shlibdeps --package=argand -O "$tree/usr/bin/argand" 2> "$work/shlibdeps.log" \
+depends=$(cd "$work" && dpkg-shlibdeps -O "$tree/usr/bin/argand" 2> "$work/shlibdeps.log" \
     | sed -n 's/^shlibs:Depends=//p') || status=$?
 if [ "$status" -ne 0 ] || [ -z "$depends" ]; then
     cat "$work/shlibdeps.log" >&2

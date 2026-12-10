@@ -59,9 +59,13 @@ def compiler():
 
 
 def compile_installer(stage, output, version):
+    """Compile the installer of a staged application into `output`."""
+    # Inno Setup resolves a relative OutputDir against the script's own
+    # directory, which is removed after the compilation.
+    built = Path(output).resolve() / installer_name(version)
     with tempfile.TemporaryDirectory(prefix='argand-inno-') as temp:
         script = Path(temp) / 'argand.iss'
-        text = script_text(stage, output, version)
+        text = script_text(stage, built.parent, version)
         try:
             script.write_text(text, encoding='ascii', newline='\r\n')
         except UnicodeEncodeError as error:
@@ -71,7 +75,9 @@ def compile_installer(stage, output, version):
         if result.returncode != 0:
             raise ValueError(f'Inno Setup could not compile the installer '
                              f'(exit {result.returncode}):\n{result.stdout}')
-    return output / installer_name(version)
+    if not built.is_file():
+        raise ValueError(f'Inno Setup reported success but wrote no {built}')
+    return built
 
 
 def build_installer(binary_dir, output, version, commit):
