@@ -19,21 +19,6 @@ pub struct Version {
     pub patch: String,
 }
 
-impl Version {
-    /// Cargo reports each to the build script as decimal digits.
-    pub fn package() -> Self {
-        Self {
-            major: part("MAJOR"),
-            minor: part("MINOR"),
-            patch: part("PATCH"),
-        }
-    }
-}
-
-fn part(name: &str) -> String {
-    std::env::var(format!("CARGO_PKG_VERSION_{name}")).unwrap_or_default()
-}
-
 /// The resource script that gives `argand.exe` its icon and its version.
 pub fn resource_script(icon: &Path, version: &Version, description: &str) -> String {
     // A script escapes a backslash, and a path may hold either separator.
