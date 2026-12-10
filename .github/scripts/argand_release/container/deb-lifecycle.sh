@@ -13,7 +13,7 @@ trap 'chown -R "$HOST_UID:$HOST_GID" "$work"' EXIT
 source /src/.github/scripts/argand_release/container/common.sh
 
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends "$packages/argand_${older}_amd64.deb" desktop-file-utils
+apt-get install -y -qq --no-install-recommends "$packages/argand_${older}_amd64.deb" desktop-file-utils python3
 check_installed "$older"
 write_user_files
 
@@ -27,5 +27,5 @@ check_user_configuration
 
 apt-get purge -y -qq argand
 check_removed
-check_user_files
+check_user_kept
 echo "Debian package lifecycle passed: $older to $newer"

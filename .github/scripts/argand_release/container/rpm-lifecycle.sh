@@ -11,11 +11,12 @@ trap 'chown -R "$HOST_UID:$HOST_GID" "$work"' EXIT
 # shellcheck source=common.sh
 source /src/.github/scripts/argand_release/container/common.sh
 
-dnf install -y -q "$packages/argand-${older}-1.x86_64.rpm" desktop-file-utils
+# A base image is not assumed to hold the interpreter or the file tools the checks run.
+dnf install -y -q "$packages/argand-${older}-1.x86_64.rpm" desktop-file-utils python3 diffutils findutils
 check_installed "$older"
 write_user_files
 
-dnf upgrade -y -q "$packages/argand-${newer}-1.x86_64.rpm"
+dnf install -y -q "$packages/argand-${newer}-1.x86_64.rpm"
 check_installed "$newer"
 check_user_files
 
@@ -25,5 +26,5 @@ check_user_configuration
 
 dnf remove -y -q argand
 check_removed
-check_user_files
+check_user_kept
 echo "RPM package lifecycle passed: $older to $newer"

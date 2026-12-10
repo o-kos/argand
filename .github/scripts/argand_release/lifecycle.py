@@ -13,17 +13,21 @@ import plistlib
 import shutil
 import subprocess
 import tempfile
+import time
 
 from . import (APP, IDENTIFIER, NAME, PUBLISHER, TEMPLATE, TEMPLATE_PLACE, WINDOWS, run, sha256,
                version)
 from . import installer, linux, macos, portable
 
-# A release below every real one, so that an upgrade has something to replace.
+# The stand-in for an earlier release declares this version and holds the same
+# program, so an upgrade has something to replace.
 OLDER = '0.0.0'
 # A numeric locale no release ships with, and what an earlier version leaves behind.
 CONFIG = 'number_format = "de-DE"\n'
 SESSION = '# A session an earlier version left behind.\n'
 LAUNCH_SECONDS = 15
+# The uninstaller reports before it has removed its last files.
+REMOVAL_SECONDS = 60
 SILENT = ('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
 # Inno Setup names the uninstall entry after the AppId, braces included.
 UNINSTALL = rf'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{{installer.APP_ID}}}_is1'
@@ -59,8 +63,13 @@ def linux_packages(dist, binary_dir):
                             mounts=[(packages, linux.PACKAGES, 'ro'), (work, linux.WORK, 'rw')])
 
 
-def check_installed_files(executable, template, build_info, release):
-    """The executable of that release, and the template that came with it."""
+def check_installed_files(executable, template, build_info, release, program):
+    """The executable of that release, and the template that came with it.
+
+    `release` is what the package declares and `program` the version the
+    executable reports: the stand-in for an earlier release declares a lower
+    version and holds the same program.
+    """
     if not executable.is_file():
         raise ValueError(f'{executable} is not installed')
     if template.read_bytes() != TEMPLATE.read_bytes():
@@ -69,9 +78,9 @@ def check_installed_files(executable, template, build_info, release):
         raise ValueError(f'a template sits beside {executable}, where it outranks the user\'s file')
     identity = json.loads(build_info.read_text())
     if (identity['version'], identity['binary_sha256']) != (release, sha256(executable)):
-        raise ValueError(f'{executable} is not the {release} executable that was packaged')
+        raise ValueError(f'{executable} is not recorded as the {release} executable in {build_info}')
     reported = run(str(executable), '--version')
-    if reported != f'{APP} {release}':
+    if reported != f'{APP} {program}':
         raise ValueError(f'{executable} reported {reported!r}')
 
 
@@ -89,10 +98,18 @@ def configurations(home):
     return found
 
 
-def check_user_files(user_files, home):
-    """Both user files are what they were, and no other configuration was written."""
+def check_user_files(user_files, home, started=False):
+    """Both user files are what they were, and no other configuration was written.
+
+    Once the application has run, the session file is its own to rewrite, and
+    only has to still be there.
+    """
+    session = next(path for path in user_files if path.name == 'session.toml')
     for path, text in user_files.items():
-        if path.read_text() != text:
+        if path == session and started:
+            if not path.is_file():
+                raise ValueError(f'{path} was removed')
+        elif not path.is_file() or path.read_text() != text:
             raise ValueError(f'{path} changed')
     config = next(path for path in user_files if path.name == 'argand.toml')
     stray = sorted(str(path) for path in configurations(home) if path != config)
@@ -117,6 +134,7 @@ def shortcut(scope):
 
 
 def check_windows(release, scope):
+    program = version()
     entry = uninstall_entry(scope)
     if not entry:
         raise ValueError(f'{scope}: the installer left no Add/Remove Programs entry')
@@ -127,7 +145,7 @@ def check_windows(release, scope):
     application = Path(entry['Inno Setup: App Path'])
     executable = application / f'{APP}.exe'
     check_installed_files(executable, application / TEMPLATE_PLACE,
-                          application / 'BUILD-INFO.json', release)
+                          application / 'BUILD-INFO.json', release, program)
     if not entry['DisplayIcon'].lower().startswith(str(executable).lower()):
         raise ValueError(f'{scope}: the entry shows the icon {entry["DisplayIcon"]}')
     if not shortcut(scope).is_file():
@@ -137,10 +155,11 @@ def check_windows(release, scope):
                ' | Select-Object ProductName, FileVersion, CompanyName | ConvertTo-Json -Compress')
     reported = json.loads(subprocess.check_output(
         ['powershell', '-NoProfile', '-Command', command], text=True))
-    expected = {'ProductName': NAME, 'FileVersion': release, 'CompanyName': PUBLISHER}
-    wrong = {name: reported.get(name) for name, value in expected.items() if reported.get(name) != value}
-    if wrong:
-        raise ValueError(f'{scope}: the file properties report {wrong}')
+    # The fourth part of the version is left at zero, and may be shown.
+    shown = (program, f'{program}.0')
+    if (reported.get('ProductName'), reported.get('CompanyName')) != (NAME, PUBLISHER) \
+            or reported.get('FileVersion') not in shown:
+        raise ValueError(f'{scope}: the file properties report {reported}')
 
 
 def windows_installer(dist, binary_dir):
@@ -169,18 +188,36 @@ def windows_installer(dist, binary_dir):
             entry = uninstall_entry(scope)
             application = Path(entry['Inno Setup: App Path'])
             report_launch(application / f'{APP}.exe', home)
-            subprocess.run([entry['UninstallString'].strip('"'), *SILENT], check=True)
-            check_windows_removed(scope, application)
-            check_user_files(user_files, home)
+            remove_windows(entry, scope, application)
+            check_user_files(user_files, home, started=True)
 
 
-def check_windows_removed(scope, application):
+def uninstall_command(entry):
+    """The uninstaller's own path. Inno Setup quotes it in the command it records."""
+    command = entry['UninstallString']
+    return command[1:command.index('"', 1)] if command.startswith('"') else command
+
+
+def windows_left(scope, application):
+    """What an uninstallation has not removed yet."""
+    left = []
     if uninstall_entry(scope):
-        raise ValueError(f'{scope}: the Add/Remove Programs entry is left behind')
+        left.append('the Add/Remove Programs entry')
     if shortcut(scope).exists():
-        raise ValueError(f'{scope}: the Start Menu shortcut is left behind')
+        left.append('the Start Menu shortcut')
     if application.exists():
-        raise ValueError(f'{application} is left behind')
+        left.append(f'{application}')
+    return left
+
+
+def remove_windows(entry, scope, application):
+    """Uninstall, then wait: the uninstaller answers before its last files are gone."""
+    subprocess.run([uninstall_command(entry), *SILENT], check=True)
+    deadline = time.monotonic() + REMOVAL_SECONDS
+    while left := windows_left(scope, application):
+        if time.monotonic() > deadline:
+            raise ValueError(f'{scope}: the uninstaller left {", ".join(left)}')
+        time.sleep(1)
 
 
 @contextlib.contextmanager
@@ -196,6 +233,7 @@ def mounted(image):
 
 
 def check_macos(app, release):
+    program = version()
     contents = app / 'Contents'
     info = plistlib.loads((contents / 'Info.plist').read_bytes())
     expected = {'CFBundleIdentifier': IDENTIFIER, 'CFBundleName': NAME, 'CFBundleDisplayName': NAME,
@@ -208,7 +246,7 @@ def check_macos(app, release):
         raise ValueError(f'{app} has no icon file')
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
     check_installed_files(contents / 'MacOS' / APP, contents / 'Resources' / TEMPLATE_PLACE,
-                          contents / 'Resources/BUILD-INFO.json', release)
+                          contents / 'Resources/BUILD-INFO.json', release, program)
 
 
 def macos_bundle(dist, binary_dir):
@@ -225,8 +263,7 @@ def macos_bundle(dist, binary_dir):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
         notice_files, notice_inventory = macos.rust_notices()
-        older = macos.app_bundle(binary_dir, temp, OLDER, 'fixture', notice_files, notice_inventory)
-        macos.seal(older)
+        older = macos.sealed_app(binary_dir, temp, OLDER, 'fixture', notice_files, notice_inventory)
         installed = temp / 'Applications' / f'{NAME}.app'
         # Moving a bundle into Applications, then replacing it with a newer one.
         shutil.copytree(older, installed, symlinks=True)
@@ -238,7 +275,7 @@ def macos_bundle(dist, binary_dir):
         check_user_files(user_files, home)
         report_launch(installed / 'Contents/MacOS' / APP, home)
         shutil.rmtree(installed)
-        check_user_files(user_files, home)
+        check_user_files(user_files, home, started=True)
 
 
 def launch(executable, home):

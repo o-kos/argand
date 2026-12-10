@@ -413,8 +413,13 @@ class PackagingTests(unittest.TestCase):
             self.assertTrue(os.access(contents / 'MacOS' / APP, os.X_OK))
             self.assertEqual((contents / 'Resources' / TEMPLATE_PLACE).read_bytes(), TEMPLATE.read_bytes())
             self.assertFalse((contents / 'MacOS/argand.toml').exists())
+            # The record is written around a signature, so it names the executable as shipped.
+            recorded = macos.record(contents, '0.2.0', 'fixture-commit')
+            executable = contents / 'MacOS' / APP
+            self.assertEqual(recorded, hashlib.sha256(executable.read_bytes()).hexdigest())
             identity = json.loads((contents / 'Resources/BUILD-INFO.json').read_text())
             self.assertEqual((identity['version'], identity['target']), ('0.2.0', MACOS))
+            self.assertEqual(identity['binary_sha256'], recorded)
             self.assertEqual((contents / 'PkgInfo').read_text(), 'APPL????')
             self.assertEqual(macos.image_name('0.2.0'), f'{APP}-v0.2.0-{MACOS}.dmg')
 
@@ -426,10 +431,14 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(installer.APP_ID, 'B9A84F2D-5983-489F-BCAA-0F1DC3A79EF2')
         for line in ('AppName="Argand"', 'AppVersion=0.2.0', 'VersionInfoCompany="Oleg Kosyankov"',
                      'OutputBaseFilename=argand-v0.2.0-x86_64-pc-windows-msvc-setup',
-                     'PrivilegesRequired=lowest', 'CloseApplications=yes'):
+                     # The lifecycle check looks for the shortcut in a folder of this name.
+                     f'DefaultGroupName={NAME}', 'PrivilegesRequired=lowest', 'CloseApplications=yes'):
             self.assertIn(line, text)
+        self.assertIn('Name: "{group}\\' + NAME + '"', text)
         self.assertIn('"C:/staging {{1}/argand-v0.2.0\\argand.exe"', text)
         self.assertIn('OutputDir="C:/out {{2}"', text)
+        # What the portable archive carries beside the executable is installed too.
+        self.assertIn('Source: "C:/staging {{1}/argand-v0.2.0\\LICENSE"; DestDir: "{app}"', text)
         template_source = next(line for line in text.splitlines()
                                if line.startswith('Source:') and 'argand.toml' in line)
         self.assertTrue(template_source.split('"')[1].endswith(TEMPLATE_PLACE.name), template_source)
@@ -468,10 +477,21 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('License:        MIT AND ISC\n', spec)
         self.assertIn('%global debug_package %{nil}', spec)
         self.assertNotIn('$', spec)
+        # What the application loads rather than links, and where its icons live: the
+        # dependency generator cannot see either, so both packages declare them.
+        for requirement in ('vulkan-loader', 'libwayland-client', 'libwayland-cursor',
+                            'libwayland-egl', 'hicolor-icon-theme'):
+            self.assertIn(f'Requires:       {requirement}\n', spec)
+        declared = next(line for line in
+                        (SCRIPTS / 'argand_release/container/deb.sh').read_text().splitlines()
+                        if line.startswith('depends="$depends, '))
+        declared = {part.strip('"') for part in declared.split(', ')}
+        self.assertLessEqual({'libvulkan1', 'libwayland-client0', 'libwayland-cursor0',
+                              'libwayland-egl0', 'hicolor-icon-theme'}, declared)
         entry = DESKTOP_ENTRY.read_text()
         self.assertIn(f'Name={NAME}\n', entry)
         self.assertIn(f'Icon={IDENTIFIER}\n', entry)
-        self.assertIn(f'Exec=argand %f\n', entry)
+        self.assertIn('Exec=argand %f\n', entry)
         self.assertIn(ROOT.joinpath('LICENSE').read_text().splitlines()[2], COPYRIGHT)
         ico_sizes = {struct.unpack_from('<B', (ROOT / 'crates/app/assets/icons/argand.ico').read_bytes(),
                                          6 + 16 * index)[0] or 256 for index in range(7)}
@@ -517,7 +537,7 @@ class PackagingTests(unittest.TestCase):
                 release_set.verify(dist, '0.2.0-rc1')
 
     @unittest.skipUnless(os.name == 'posix', POSIX)
-    def test_lifecycle_checks_notice_a_shadowing_template_and_a_written_default(self):
+    def test_lifecycle_checks_notice_a_shadowing_template_and_a_foreign_record(self):
         with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
             home = Path(temp)
             executable = home / 'bin' / 'argand'
@@ -531,30 +551,64 @@ class PackagingTests(unittest.TestCase):
             identity = {'version': '0.2.0',
                         'binary_sha256': hashlib.sha256(executable.read_bytes()).hexdigest()}
             build_info.write_text(json.dumps(identity))
-            lifecycle.check_installed_files(executable, template, build_info, '0.2.0')
-            user_files = {home / 'home/.config/argand/argand.toml': lifecycle.CONFIG}
+            lifecycle.check_installed_files(executable, template, build_info, '0.2.0', '0.2.0')
+            shadowing = executable.parent / 'argand.toml'
+            shutil.copyfile(TEMPLATE, shadowing)
+            with self.assertRaisesRegex(ValueError, 'a template sits beside'):
+                lifecycle.check_installed_files(executable, template, build_info, '0.2.0', '0.2.0')
+            shadowing.unlink()
+            with self.assertRaisesRegex(ValueError, 'is not recorded as the 0.3.0 executable'):
+                lifecycle.check_installed_files(executable, template, build_info, '0.3.0', '0.2.0')
+            with self.assertRaisesRegex(ValueError, "reported 'argand 0.2.0'"):
+                lifecycle.check_installed_files(executable, template, build_info, '0.2.0', '0.3.0')
+            # The stand-in for an earlier release declares a lower version and holds the same program.
+            earlier = home / 'earlier.json'
+            earlier.write_text(json.dumps({**identity, 'version': lifecycle.OLDER}))
+            lifecycle.check_installed_files(executable, template, earlier, lifecycle.OLDER, '0.2.0')
+
+    @unittest.skipUnless(os.name == 'posix', POSIX)
+    def test_lifecycle_treats_the_session_as_the_application_s_own_once_it_has_run(self):
+        with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
+            home = Path(temp)
+            user_files = {home / 'home/.config/argand/argand.toml': lifecycle.CONFIG,
+                          home / 'home/.local/state/argand/session.toml': lifecycle.SESSION}
             for path, text in user_files.items():
                 path.parent.mkdir(parents=True)
                 path.write_text(text)
             lifecycle.check_user_files(user_files, home / 'home')
-            shadowing = executable.parent / 'argand.toml'
-            shutil.copyfile(TEMPLATE, shadowing)
-            with self.assertRaisesRegex(ValueError, 'a template sits beside'):
-                lifecycle.check_installed_files(executable, template, build_info, '0.2.0')
-            shadowing.unlink()
-            with self.assertRaisesRegex(ValueError, 'is not the 0.3.0 executable'):
-                lifecycle.check_installed_files(executable, template, build_info, '0.3.0')
+            session = home / 'home/.local/state/argand/session.toml'
+            session.write_text('# What the application wrote.\n')
+            with self.assertRaisesRegex(ValueError, 'session.toml changed'):
+                lifecycle.check_user_files(user_files, home / 'home')
+            lifecycle.check_user_files(user_files, home / 'home', started=True)
+            session.unlink()
+            with self.assertRaisesRegex(ValueError, 'session.toml was removed'):
+                lifecycle.check_user_files(user_files, home / 'home', started=True)
+            session.write_text(lifecycle.SESSION)
             stray = home / 'home/.config/argand/other/argand.toml'
             stray.parent.mkdir()
             stray.write_text(lifecycle.CONFIG)
-            with self.assertRaisesRegex(ValueError, "other than the user's own"):
-                lifecycle.check_user_files(user_files, home / 'home')
+            for started in (False, True):
+                with self.subTest(started=started), \
+                        self.assertRaisesRegex(ValueError, "other than the user's own"):
+                    lifecycle.check_user_files(user_files, home / 'home', started=started)
 
-    def test_container_scripts_parse(self):
+    def test_the_uninstaller_command_names_the_program_alone(self):
+        program = 'C:\\Apps\\Argand\\uninstall\\argand.exe'
+        for command in (f'"{program}" /SILENT', f'"{program}"', program):
+            with self.subTest(command):
+                self.assertEqual(lifecycle.uninstall_command({'UninstallString': command}), program)
+
+    def test_container_scripts_parse_and_install_what_they_run(self):
         for script in sorted((SCRIPTS / 'argand_release/container').glob('*.sh')):
             with self.subTest(script.name):
                 subprocess.run(['bash', '-n', str(script)], check=True)
                 self.assertTrue(script.read_bytes().startswith(b'#!') or script.name == 'common.sh')
+                if script.name != 'common.sh':
+                    # A base image is not assumed to hold the packaging tool's interpreter.
+                    first = next(line for line in script.read_text().splitlines()
+                                 if line.startswith(('apt-get install', 'dnf install')))
+                    self.assertIn('python3', first.split())
 
     def test_release_notes_and_version_rejections_without_cargo(self):
         notes = SCRIPTS / 'release-notes.sh'

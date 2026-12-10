@@ -18,6 +18,8 @@ VersionInfoProductVersion=$VERSION
 LicenseFile="$LICENSE"
 DefaultDirName={autopf}\Argand
 DisableProgramGroupPage=yes
+; Without this the Start menu folder is named "(Default)".
+DefaultGroupName=$NAME
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -38,6 +40,7 @@ Name: desktopicon; Description: "Create a desktop shortcut"; GroupDescription: "
 [Files]
 Source: "$STAGE\argand.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "$STAGE\BUILD-INFO.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "$STAGE\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "$STAGE\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "$STAGE\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "$STAGE_TEMPLATE"; DestDir: "{app}\share\argand"; Flags: ignoreversion

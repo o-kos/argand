@@ -14,6 +14,13 @@ License:        $LICENSES
 URL:            $URL
 Source0:        argand-%{version}.tar.gz
 ExclusiveArch:  x86_64
+# Loaded at run time rather than linked, so the dependency generator cannot see them.
+Requires:       vulkan-loader
+Requires:       libwayland-client
+Requires:       libwayland-cursor
+Requires:       libwayland-egl
+# The icons are installed into this theme.
+Requires:       hicolor-icon-theme
 
 %description
 $DESCRIPTION

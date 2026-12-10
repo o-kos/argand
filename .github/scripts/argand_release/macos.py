@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from . import APP, ICNS, IDENTIFIER, MACOS, NAME, check_version, run
+from . import APP, ICNS, IDENTIFIER, MACOS, NAME, check_version, run, sha256
 from .contents import documents, copy_template, write_build_info
 from .third_party import rust_notices
 
@@ -58,16 +58,41 @@ def app_bundle(binary_dir, stage, version, commit, notice_files, notice_inventor
     shutil.copyfile(ICNS, resources / 'argand.icns')
     copy_template(resources)
     documents(resources, APP, notice_files, notice_inventory)
-    write_build_info(resources / 'BUILD-INFO.json', version, commit, MACOS, binary)
     (contents / 'Info.plist').write_bytes(plistlib.dumps(info_plist(version)))
     (contents / 'PkgInfo').write_text('APPL????')
     return contents.parent
+
+
+def record(contents, version, commit):
+    """Write what the bundle holds, naming the executable as it is now, and return its digest.
+
+    A signature changes the executable, so its record has to follow one.
+    """
+    executable = contents / 'MacOS' / APP
+    write_build_info(contents / 'Resources/BUILD-INFO.json', version, commit, MACOS, executable)
+    return sha256(executable)
 
 
 def seal(app):
     """Sign without an identity, so the bundle's own integrity can be verified."""
     run('codesign', '--force', '--sign', '-', '--timestamp=none', str(app))
     run('codesign', '--verify', '--deep', '--strict', str(app))
+
+
+def sealed_app(binary_dir, stage, version, commit, notice_files, notice_inventory):
+    """A signed `Argand.app` whose record names the executable inside it."""
+    app = app_bundle(binary_dir, stage, version, commit, notice_files, notice_inventory)
+    contents = app / 'Contents'
+    # The record is a resource, so it is written into a signed bundle, which is
+    # then sealed again with the record inside. That must leave the executable
+    # as the record names it.
+    seal(app)
+    for _ in range(3):
+        recorded = record(contents, version, commit)
+        seal(app)
+        if recorded == sha256(contents / 'MacOS' / APP):
+            return app
+    raise ValueError('every signature changed the executable, so no record can name it')
 
 
 def disk_image(app, output, version):
@@ -86,6 +111,5 @@ def build_app(binary_dir, output, version, commit):
     check_version(MACOS, version)
     notice_files, notice_inventory = rust_notices()
     with tempfile.TemporaryDirectory(prefix='argand-release-') as temp:
-        app = app_bundle(binary_dir, temp, version, commit, notice_files, notice_inventory)
-        seal(app)
+        app = sealed_app(binary_dir, temp, version, commit, notice_files, notice_inventory)
         return disk_image(app, output / image_name(version), version)

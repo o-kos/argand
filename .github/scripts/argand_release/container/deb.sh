@@ -9,7 +9,8 @@ export DEBIAN_FRONTEND=noninteractive
 trap 'chown -R "$HOST_UID:$HOST_GID" "$output" "$tree/DEBIAN" 2> /dev/null || true' EXIT
 
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends dpkg-dev \
+# The libraries the executable links, so dpkg-shlibdeps can name their packages.
+apt-get install -y -qq --no-install-recommends python3 dpkg-dev \
     libasound2t64 libfontconfig1 libvulkan1 libwayland-client0 libxcb1 libxkbcommon0 libxkbcommon-x11-0
 
 # dpkg-shlibdeps reads the dependencies from a source package's control file.
@@ -26,8 +27,9 @@ if [ "$status" -ne 0 ] || [ -z "$depends" ]; then
     echo "dpkg-shlibdeps could not derive the dependencies of the staged executable" >&2
     exit 1
 fi
-# Loaded at run time rather than linked: the Vulkan loader and Wayland.
-depends="$depends, libvulkan1, libwayland-client0, libwayland-cursor0, libwayland-egl0"
+# Loaded at run time rather than linked: the Vulkan loader and Wayland. The
+# icons are installed into the hicolor theme.
+depends="$depends, libvulkan1, libwayland-client0, libwayland-cursor0, libwayland-egl0, hicolor-icon-theme"
 
 python3 "$source/.github/scripts/package-release.py" deb \
     --tree "$tree" --output "$output" --version "$version" --depends "$depends"
