@@ -133,6 +133,10 @@ Goal: provide deep analysis of a selected region.
 - [Tagged releases from main](completed/242-exact-commit-release.md) (#242, PR #267):
   canonical tag validation and exact verified source checkout. Production release
   publication and broader distribution formats (#86) remain separate work.
+- [Platform packages and tagged distributions](completed/86-platform-distributions.md)
+  (#86, #40): Debian and RPM packages, a Windows installer whose executable carries
+  its icon and version, and an Apple Silicon application bundle in a disk image,
+  packaged by one tool that CI runs on every branch. Releases stay unsigned.
 
 ## Cross-cutting work
 
