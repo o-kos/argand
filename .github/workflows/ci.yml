@@ -78,7 +78,7 @@ jobs:
         run: cargo clippy --all-targets --locked --features source-toolkit,toolkit-test-support
 
       - name: Test
-        if: github.event_name != 'pull_request' || !github.pull_request.draft
+        if: github.event_name != 'pull_request' || !github.event.pull_request.draft
         run: cargo test --locked --features source-toolkit,toolkit-test-support
 
   # The application is the reason these two exist. A runner has no GPU, so
@@ -103,7 +103,7 @@ jobs:
         run: cargo test --locked --features source-toolkit,toolkit-test-support
 
   macos:
-    if: github.event_name != 'pull_request' || !github.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: macos
     runs-on: macos-latest
     steps:
@@ -122,7 +122,7 @@ jobs:
   # The same release build, packaging and lifecycle checks a tag runs, so the
   # pipeline is exercised on a branch and its artifacts can be downloaded.
   package:
-    if: github.event_name != 'pull_request' || !github.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: package
     uses: ./.github/workflows/package.yml
     with:
@@ -132,7 +132,7 @@ jobs:
 
   result:
     # Draft success must not satisfy the required full-validation context.
-    name: ${{ github.event_name == 'pull_request' && github.pull_request.draft && 'ci/quick' || 'ci/full' }}
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'ci/quick' || 'ci/full' }}
     needs: [linux, windows, macos, package]
     if: always()
     runs-on: ubuntu-latest
@@ -140,13 +140,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Require the results for this mode
         env:
-          FULL: ${{ github.event_name != 'pull_request' || !github.pull_request.draft }}
+          FULL: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
           LINUX_RESULT: ${{ needs.linux.result }}
           WINDOWS_RESULT: ${{ needs.windows.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
         run: bash .github/scripts/ci-result.sh "$FULL" "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"
       - name: Require every packaging platform
-        if: github.event_name != 'pull_request' || !github.pull_request.draft
+        if: github.event_name != 'pull_request' || !github.event.pull_request.draft
         env:
           LINUX_RESULT: ${{ needs.package.outputs.linux }}
           WINDOWS_RESULT: ${{ needs.package.outputs.windows }}
