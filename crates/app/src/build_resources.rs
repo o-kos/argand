@@ -19,7 +19,8 @@ pub struct Version {
     pub patch: String,
 }
 
-/// The resource script that gives `argand.exe` its icon and its version.
+/// The resource script that gives `argand.exe` its icon and its version, with
+/// the line endings of this source left out.
 pub fn resource_script(icon: &Path, version: &Version, description: &str) -> String {
     // A script escapes a backslash, and a path may hold either separator.
     let icon = icon
@@ -67,4 +68,6 @@ BEGIN
 END
 "
     )
+    // A Windows checkout may give this source other line endings.
+    .replace("\r\n", "\n")
 }

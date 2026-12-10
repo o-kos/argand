@@ -305,6 +305,10 @@ distributions' package lists, and by the two runs above:
   returns before its last files are gone.
 - The macOS record named the executable before the ad-hoc signature changed it.
 - The RPM declared none of what the application loads rather than links.
+- The resource script is one multi-line string literal, and the repository
+  sets no line-ending rule, so a Windows checkout would have carried CRLF into
+  the script and into a test that compares LF. The script now drops the
+  source's carriage returns.
 
 Not run: the Rust has not been compiled, and no real artifact has been built or
 installed. The application has been started only on the owner's machine, from
