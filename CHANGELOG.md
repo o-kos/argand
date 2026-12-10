@@ -23,6 +23,7 @@ promise applies to.
 
 - Keep the Recording metadata corner button attached to the ruler intersection throughout window resizing in both orientations (#278).
 - Improve readability of rotated vertical ruler labels by applying perceptual contrast and gamma correction matching GPUI's monochrome text rendering (#273).
+- Preserve the pre-maximize window size across X11 minimize and macOS maximize transitions, and reopen macOS windows on their previous display (#38, #37).
 
 ## [0.3.0] - 2026-11-30
 
