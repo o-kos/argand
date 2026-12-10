@@ -75,13 +75,27 @@ def check_installed_files(executable, template, build_info, release):
         raise ValueError(f'{executable} reported {reported!r}')
 
 
+# Links that lead back into a Windows profile, and where installers unpack themselves.
+SKIPPED_DIRECTORIES = {'Application Data', 'Local Settings', 'Temporary Internet Files', 'Temp'}
+
+
+def configurations(home):
+    """Every argand.toml below a home directory, without following links."""
+    found = []
+    for directory, names, files in os.walk(home, followlinks=False):
+        names[:] = [name for name in names if name not in SKIPPED_DIRECTORIES]
+        if 'argand.toml' in files:
+            found.append(Path(directory) / 'argand.toml')
+    return found
+
+
 def check_user_files(user_files, home):
     """Both user files are what they were, and no other configuration was written."""
     for path, text in user_files.items():
         if path.read_text() != text:
             raise ValueError(f'{path} changed')
     config = next(path for path in user_files if path.name == 'argand.toml')
-    stray = sorted(str(path) for path in home.rglob('argand.toml') if path != config)
+    stray = sorted(str(path) for path in configurations(home) if path != config)
     if stray:
         raise ValueError(f'configuration files other than the user\'s own: {stray}')
 
