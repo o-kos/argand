@@ -13,15 +13,16 @@ trap 'chown -R "$HOST_UID:$HOST_GID" "$work"' EXIT
 source /src/.github/scripts/argand_release/container/common.sh
 
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends "$packages/argand_${older}_amd64.deb" desktop-file-utils python3
+# Not quiet: an uninstallable dependency has to say which one it is.
+apt-get install -y --no-install-recommends "$packages/argand_${older}_amd64.deb" desktop-file-utils python3
 check_installed "$older"
 write_user_files
 
-apt-get install -y -qq --no-install-recommends "$packages/argand_${newer}_amd64.deb"
+apt-get install -y --no-install-recommends "$packages/argand_${newer}_amd64.deb"
 check_installed "$newer"
 check_user_files
 
-apt-get install -y -qq --no-install-recommends xvfb xauth mesa-vulkan-drivers fonts-dejavu-core
+apt-get install -y --no-install-recommends xvfb xauth mesa-vulkan-drivers fonts-dejavu-core
 start_under_xvfb
 check_user_configuration
 

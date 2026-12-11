@@ -490,7 +490,7 @@ class PackagingTests(unittest.TestCase):
                         if line.startswith('depends="$depends, '))
         declared = {part.strip('"') for part in declared.split(', ')}
         self.assertLessEqual({'libvulkan1', 'libwayland-client0', 'libwayland-cursor0',
-                              'libwayland-egl0', 'hicolor-icon-theme'}, declared)
+                              'libwayland-egl1', 'hicolor-icon-theme'}, declared)
         entry = DESKTOP_ENTRY.read_text()
         self.assertIn(f'Name={NAME}\n', entry)
         self.assertIn(f'Icon={IDENTIFIER}\n', entry)

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -85,15 +86,25 @@ def check_installed_files(executable, template, build_info, release, program):
         raise ValueError(f'{executable} reported {reported!r}')
 
 
-# Links that lead back into a Windows profile, and where installers unpack themselves.
+# Where installers unpack themselves, and the links of a Windows profile that lead back into it.
 SKIPPED_DIRECTORIES = {'Application Data', 'Local Settings', 'Temporary Internet Files', 'Temp'}
+
+
+def linked(directory, name):
+    """A junction or a symbolic link: an older Python follows a junction into its target."""
+    try:
+        return bool(getattr(os.lstat(os.path.join(directory, name)), 'st_file_attributes', 0)
+                    & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    except OSError:
+        return True
 
 
 def configurations(home):
     """Every argand.toml below a home directory, without following links."""
     found = []
     for directory, names, files in os.walk(home, followlinks=False):
-        names[:] = [name for name in names if name not in SKIPPED_DIRECTORIES]
+        names[:] = [name for name in names
+                    if name not in SKIPPED_DIRECTORIES and not linked(directory, name)]
         if 'argand.toml' in files:
             found.append(Path(directory) / 'argand.toml')
     return found
@@ -171,7 +182,8 @@ def windows_installer(dist, binary_dir):
     with tempfile.TemporaryDirectory(prefix='argand-lifecycle-') as temp:
         temp = Path(temp)
         older = installer.compile_installer(
-            portable.stage_app(binary_dir, WINDOWS, OLDER, 'fixture', temp), temp, OLDER)
+            portable.stage_app(binary_dir, WINDOWS, OLDER, 'fixture', temp, program=current),
+            temp, OLDER)
         home = Path(os.environ['USERPROFILE'])
         user_files = {Path(os.environ['APPDATA']) / APP / 'argand.toml': CONFIG,
                       Path(os.environ['LOCALAPPDATA']) / APP / 'session.toml': SESSION}

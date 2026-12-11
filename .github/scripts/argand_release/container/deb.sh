@@ -30,7 +30,7 @@ if [ "$status" -ne 0 ] || [ -z "$depends" ]; then
 fi
 # Loaded at run time rather than linked: the Vulkan loader and Wayland. The
 # icons are installed into the hicolor theme.
-depends="$depends, libvulkan1, libwayland-client0, libwayland-cursor0, libwayland-egl0, hicolor-icon-theme"
+depends="$depends, libvulkan1, libwayland-client0, libwayland-cursor0, libwayland-egl1, hicolor-icon-theme"
 
 python3 "$source/.github/scripts/package-release.py" deb \
     --tree "$tree" --output "$output" --version "$version" --depends "$depends"

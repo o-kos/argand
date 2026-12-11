@@ -12,8 +12,14 @@ from .pe import check_windows, check_windows_resources
 from .third_party import rust_notices
 
 
-def stage_portable(stage, product, binary_dir, target, version, commit, notice_files, notice_inventory):
-    """Fill one archive's directory. The installer lays its files out the same way."""
+def stage_portable(stage, product, binary_dir, target, version, commit, notice_files, notice_inventory,
+                   program=None):
+    """Fill one archive's directory. The installer lays its files out the same way.
+
+    `version` is what the package declares and `program` the version the
+    executable carries in its resources: the stand-in for an earlier release
+    declares a lower version and holds the current build.
+    """
     windows = target.endswith('msvc')
     suffix = '.exe' if windows else ''
     binary = binary_dir.resolve() / (product + suffix)
@@ -23,7 +29,7 @@ def stage_portable(stage, product, binary_dir, target, version, commit, notice_f
     if windows:
         dependencies = check_windows(binary)
         if product == APP:
-            check_windows_resources(binary, version)
+            check_windows_resources(binary, program or version)
     stage.mkdir(parents=True)
     shutil.copy2(binary, stage / binary.name)
     documents(stage, product, notice_files, notice_inventory)
@@ -61,11 +67,12 @@ def archive(stage, output, windows):
     return path
 
 
-def stage_app(binary_dir, target, version, commit, directory):
+def stage_app(binary_dir, target, version, commit, directory, program=None):
     """Stage `argand` for the Windows installer, with the notices beside it."""
     notice_files, notice_inventory = rust_notices()
     stage = Path(directory) / f'{APP}-v{version}-{target}'
-    stage_portable(stage, APP, binary_dir, target, version, commit, notice_files, notice_inventory)
+    stage_portable(stage, APP, binary_dir, target, version, commit, notice_files, notice_inventory,
+                   program)
     return stage
 
 
