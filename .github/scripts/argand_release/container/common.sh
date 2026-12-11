@@ -61,11 +61,11 @@ check_installed() {
         fail "argand --version reported '$(argand --version)', expected 'argand $newer'"
     # What the package declares about itself.
     expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' \
-        /usr/share/doc/argand/BUILD-INFO.json)
+        /usr/share/argand/BUILD-INFO.json)
     [ "$expected" = "$version" ] ||
         fail "the installed package declares version $expected, expected $version"
     expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["binary_sha256"])' \
-        /usr/share/doc/argand/BUILD-INFO.json)
+        /usr/share/argand/BUILD-INFO.json)
     [ "$(sha256sum /usr/bin/argand | cut -d ' ' -f 1)" = "$expected" ] ||
         fail "the installed executable is not the one that was packaged"
     desktop-file-validate /usr/share/applications/io.github.o_kos.argand.desktop ||
@@ -81,7 +81,7 @@ check_installed() {
 check_removed() {
     local path left
     for path in /usr/bin/argand /usr/share/applications/io.github.o_kos.argand.desktop \
-        /usr/share/argand/argand.toml /usr/share/doc/argand; do
+        /usr/share/argand /usr/share/doc/argand; do
         [ ! -e "$path" ] || fail "$path is left behind"
     done
     # Removing the package may take a library away that brought the icon theme.

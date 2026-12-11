@@ -99,10 +99,19 @@ def linked(directory, name):
         return True
 
 
-def configurations(home):
-    """Every argand.toml below a home directory, without following links."""
+def configurations(home, exclude=()):
+    """Every argand.toml below a home directory, without following links or entering `exclude`.
+
+    A per-user installation lives inside the profile, and holds the template
+    the installer placed: that is not a default written into a person's
+    configuration.
+    """
+    excluded = {os.path.normcase(os.path.abspath(path)) for path in exclude}
     found = []
     for directory, names, files in os.walk(home, followlinks=False):
+        if os.path.normcase(os.path.abspath(directory)) in excluded:
+            names[:] = []
+            continue
         names[:] = [name for name in names
                     if name not in SKIPPED_DIRECTORIES and not linked(directory, name)]
         if 'argand.toml' in files:
@@ -110,7 +119,7 @@ def configurations(home):
     return found
 
 
-def check_user_files(user_files, home, started=False):
+def check_user_files(user_files, home, started=False, exclude=()):
     """Both user files are what they were, and no other configuration was written.
 
     Once the application has run, the session file is its own to rewrite, and
@@ -124,7 +133,7 @@ def check_user_files(user_files, home, started=False):
         elif not path.is_file() or path.read_text() != text:
             raise ValueError(f'{path} changed')
     config = next(path for path in user_files if path.name == 'argand.toml')
-    stray = sorted(str(path) for path in configurations(home) if path != config)
+    stray = sorted(str(path) for path in configurations(home, exclude) if path != config)
     if stray:
         raise ValueError(f'configuration files other than the user\'s own: {stray}')
 
@@ -146,6 +155,7 @@ def shortcut(scope):
 
 
 def check_windows(release, scope):
+    """The installation of that release as the system lists it. Returns its directory."""
     program = version()
     entry = uninstall_entry(scope)
     if not entry:
@@ -172,6 +182,7 @@ def check_windows(release, scope):
     if (reported.get('ProductName'), reported.get('CompanyName')) != (NAME, PUBLISHER) \
             or reported.get('FileVersion') not in shown:
         raise ValueError(f'{scope}: the file properties report {reported}')
+    return application
 
 
 def windows_installer(dist, binary_dir):
@@ -193,15 +204,22 @@ def windows_installer(dist, binary_dir):
                                  'user\'s Argand files while it runs')
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
+        # The first launch makes the session file the application's own, for the
+        # scopes that follow too.
+        started = False
         for scope in SCOPES:
             for setup, release in ((older, OLDER), (released, current)):
                 subprocess.run([str(setup), *SILENT, scope, f'/LOG={temp / "install.log"}'], check=True)
-                check_windows(release, scope)
-                check_user_files(user_files, home)
+                application = check_windows(release, scope)
+                # What the installation holds beside the template the installer
+                # placed is still looked at, as everywhere else in the profile.
+                check_user_files(user_files, home, started,
+                                 exclude=(application / TEMPLATE_PLACE.parent,))
             entry = uninstall_entry(scope)
             application = Path(entry['Inno Setup: App Path'])
             report_launch(application / f'{APP}.exe', home)
             remove_windows(entry, scope, application)
+            started = True
             check_user_files(user_files, home, started=True)
 
 
@@ -239,12 +257,12 @@ def remove_windows(entry, scope, application):
 def mounted(image):
     """A disk image attached without opening a Finder window."""
     with tempfile.TemporaryDirectory(prefix='argand-volume-') as mount:
-        subprocess.run(['hdiutil', 'attach', '-quiet', '-readonly', '-nobrowse', '-noautoopen',
-                        '-mountpoint', mount, str(image)], check=True)
+        run('hdiutil', 'attach', '-readonly', '-nobrowse', '-noautoopen',
+            '-mountpoint', mount, str(image))
         try:
             yield Path(mount)
         finally:
-            subprocess.run(['hdiutil', 'detach', '-quiet', mount], check=True)
+            run('hdiutil', 'detach', mount)
 
 
 def check_macos(app, record, release):
@@ -259,7 +277,7 @@ def check_macos(app, record, release):
         raise ValueError(f'{app} declares {wrong}')
     if not (contents / 'Resources/argand.icns').read_bytes().startswith(b'icns'):
         raise ValueError(f'{app} has no icon file')
-    subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
+    run('codesign', '--verify', '--deep', '--strict', str(app))
     check_installed_files(contents / 'MacOS' / APP, contents / 'Resources' / TEMPLATE_PLACE,
                           record, release, program)
 

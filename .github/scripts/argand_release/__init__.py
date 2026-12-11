@@ -67,4 +67,10 @@ def sha256(path):
 
 
 def run(*args):
-    return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT).strip()
+    """Run a command and return what it printed. A failure reports what the command said."""
+    result = subprocess.run(args, text=True, errors='replace', check=False, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT)
+    if result.returncode:
+        raise RuntimeError(f'{" ".join(map(str, args))} exited with {result.returncode}:'
+                           f'\n{result.stdout.strip()}')
+    return result.stdout.strip()

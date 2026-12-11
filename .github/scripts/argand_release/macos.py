@@ -92,20 +92,25 @@ def sealed_app(binary_dir, stage, version, commit, notice_files, notice_inventor
 
 def disk_image(app, output, version):
     """A compressed image holding the bundle, its record and a link to /Applications."""
+    output = Path(output).resolve()
     with tempfile.TemporaryDirectory(prefix='argand-dmg-') as temp:
         folder = Path(temp)
         shutil.copytree(app, folder / app.name, symlinks=True)
         shutil.copyfile(app.parent / 'BUILD-INFO.json', folder / 'BUILD-INFO.json')
         os.symlink('/Applications', folder / 'Applications')
-        run('hdiutil', 'create', '-quiet', '-volname', f'{NAME} {version}', '-srcfolder', str(folder),
+        # Not quiet: hdiutil names the reason of a failure, which a failure reports.
+        run('hdiutil', 'create', '-volname', f'{NAME} {version}', '-srcfolder', str(folder),
             '-ov', '-format', 'UDZO', str(output))
-    run('hdiutil', 'verify', '-quiet', str(output))
+    run('hdiutil', 'verify', str(output))
     return output
 
 
 def build_app(binary_dir, output, version, commit):
     check_version(MACOS, version)
     notice_files, notice_inventory = rust_notices()
+    output = Path(output).resolve()
+    # hdiutil does not create the directory of the image it writes.
+    output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='argand-release-') as temp:
         app = sealed_app(binary_dir, temp, version, commit, notice_files, notice_inventory)
         return disk_image(app, output / image_name(version), version)

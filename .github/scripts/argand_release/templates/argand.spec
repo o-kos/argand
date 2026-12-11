@@ -39,7 +39,7 @@ cp -a usr %{buildroot}/
 %license LICENSE
 /usr/bin/argand
 /usr/share/applications/io.github.o_kos.argand.desktop
-/usr/share/argand/argand.toml
+/usr/share/argand
 /usr/share/icons/hicolor/*/apps/io.github.o_kos.argand.png
 /usr/share/icons/hicolor/scalable/apps/io.github.o_kos.argand.svg
 /usr/share/doc/argand

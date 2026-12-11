@@ -426,6 +426,15 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual((contents / 'PkgInfo').read_text(), 'APPL????')
             self.assertEqual(macos.image_name('0.2.0'), f'{APP}-v0.2.0-{MACOS}.dmg')
 
+    @unittest.skipUnless(os.name == 'posix', POSIX)
+    def test_a_failed_command_reports_what_it_said(self):
+        # Some packaging tools run on a CI runner only: a failure there has to
+        # carry the tool's own message.
+        with self.assertRaisesRegex(RuntimeError, 'create failed - Resource busy') as failed:
+            macos.run('sh', '-c', 'echo "hdiutil: create failed - Resource busy" >&2; exit 1')
+        self.assertIn('exited with 1', str(failed.exception))
+        self.assertEqual(macos.run('sh', '-c', 'echo out; echo err >&2'), 'out\nerr')
+
     def test_installer_script_carries_the_identity_and_a_fixed_app_id(self):
         stage = Path('C:/staging {1}/argand-v0.2.0')
         text = installer.script_text(stage, Path('C:/out {2}'), '0.2.0')
@@ -461,8 +470,11 @@ class PackagingTests(unittest.TestCase):
                              DESKTOP_ENTRY.read_bytes())
             icons = sorted(tree.glob(f'usr/share/icons/hicolor/*/apps/{IDENTIFIER}.*'))
             self.assertEqual(len(icons), len(linux.ICON_SIZES) + 1)
-            self.assertEqual(json.loads((tree / 'usr/share/doc/argand/BUILD-INFO.json').read_text())['commit'],
-                             'fixture-commit')
+            # Not among the documents: images and minimal systems leave those out
+            # when they install a package.
+            record = tree / 'usr' / TEMPLATE_PLACE.parent / 'BUILD-INFO.json'
+            self.assertEqual(json.loads(record.read_text())['commit'], 'fixture-commit')
+            self.assertFalse((tree / 'usr/share/doc/argand/BUILD-INFO.json').exists())
             self.assertTrue((tree / 'usr/share/doc/argand/licenses/rust/INDEX.json').is_file())
 
     def test_package_metadata_names_the_same_application_everywhere(self):
@@ -480,6 +492,8 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('License:        MIT AND ISC\n', spec)
         self.assertIn('%global debug_package %{nil}', spec)
         self.assertNotIn('$', spec)
+        # The record sits beside the template, so the package owns that directory.
+        self.assertIn('/usr/share/argand\n', spec)
         # What the application loads rather than links, and where its icons live: the
         # dependency generator cannot see either, so both packages declare them.
         for requirement in ('vulkan-loader', 'libwayland-client', 'libwayland-cursor',
@@ -529,6 +543,7 @@ class PackagingTests(unittest.TestCase):
             listing = subprocess.check_output(['dpkg-deb', '--contents', str(package)], text=True)
             self.assertIn('./usr/bin/argand\n', listing)
             self.assertIn(f'./usr/{TEMPLATE_PLACE.as_posix()}\n', listing)
+            self.assertIn('./usr/share/argand/BUILD-INFO.json\n', listing)
             self.assertIn('./usr/share/doc/argand/copyright\n', listing)
             self.assertNotIn('./bin/argand.toml', listing)
 
@@ -609,6 +624,30 @@ class PackagingTests(unittest.TestCase):
                 with self.subTest(started=started), \
                         self.assertRaisesRegex(ValueError, "other than the user's own"):
                     lifecycle.check_user_files(user_files, home / 'home', started=started)
+
+    @unittest.skipUnless(os.name == 'posix', POSIX)
+    def test_lifecycle_tells_an_installed_template_from_a_written_configuration(self):
+        # A per-user installation lives inside the profile, and holds the template
+        # the installer placed.
+        with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
+            home = Path(temp) / 'home'
+            user_files = {home / '.config/argand/argand.toml': lifecycle.CONFIG,
+                          home / '.local/state/argand/session.toml': lifecycle.SESSION}
+            for path, text in user_files.items():
+                path.parent.mkdir(parents=True)
+                path.write_text(text)
+            application = home / 'AppData/Local/Programs/Argand'
+            placed = application / TEMPLATE_PLACE
+            placed.parent.mkdir(parents=True)
+            shutil.copyfile(TEMPLATE, placed)
+            with self.assertRaisesRegex(ValueError, "other than the user's own"):
+                lifecycle.check_user_files(user_files, home)
+            lifecycle.check_user_files(user_files, home, exclude=(placed.parent,))
+            # What else an installation holds is looked at like everything else.
+            beside = application / TEMPLATE.name
+            shutil.copyfile(TEMPLATE, beside)
+            with self.assertRaisesRegex(ValueError, "other than the user's own"):
+                lifecycle.check_user_files(user_files, home, exclude=(placed.parent,))
 
     def test_the_packaging_tool_is_wholly_tracked(self):
         # A file that git ignores is still on its author's disk, so only CI would miss it.

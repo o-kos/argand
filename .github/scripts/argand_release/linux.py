@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 from . import (APP, COPYRIGHT, DESKTOP_ENTRY, ICONS, ICON_SIZES, IDENTIFIER, LINUX, MAINTAINER,
-               REPOSITORY, ROOT, SCRIPTS, TEMPLATES, check_version, description)
+               REPOSITORY, ROOT, SCRIPTS, TEMPLATES, TEMPLATE_PLACE, check_version, description)
 from .contents import documents, copy_template, write_build_info
 from .third_party import licenses, rust_notices
 
@@ -54,7 +54,9 @@ def system_tree(binary_dir, tree, version, commit, notice_files, notice_inventor
     docs = tree / 'usr/share/doc' / APP
     docs.mkdir(parents=True)
     documents(docs, APP, notice_files, notice_inventory)
-    write_build_info(docs / 'BUILD-INFO.json', version, commit, LINUX, binary)
+    # Beside the template, not among the documents: images and minimal systems
+    # leave those out when they install a package.
+    write_build_info(tree / 'usr' / TEMPLATE_PLACE.parent / 'BUILD-INFO.json', version, commit, LINUX, binary)
     return tree
 
 

@@ -48,8 +48,8 @@ Every `vX.Y.Z` tag publishes the artifacts below on the
 this README, the licence, the changelog, third-party notices under `licenses/`
 and `BUILD-INFO.json` with the source commit and binary SHA-256. On macOS the
 record sits at the root of the disk image, beside `Argand.app`: a file inside a
-signed bundle would change the signature it records. `SHA256SUMS`
-covers every artifact:
+signed bundle would change the signature it records. In the Linux packages it is
+installed under `/usr/share/argand/`. `SHA256SUMS` covers every artifact:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS

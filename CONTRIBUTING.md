@@ -644,7 +644,10 @@ existing `aspec` archive names are unchanged. Every artifact includes the README
 MIT licence, changelog and `BUILD-INFO.json` recording the source commit,
 target, source-toolkit mode, binary SHA-256 and validated Windows native
 imports. On macOS the record is at the root of the disk image, outside the
-signed bundle, because it names the signed executable. `SHA256SUMS` covers all
+signed bundle, because it names the signed executable. The Debian and RPM
+packages install it under `/usr/share/argand/`, beside the template and not
+among the documents: container images and minimal systems leave the documents
+out when they install a package. `SHA256SUMS` covers all
 of them; the release body is the version's changelog section. Verification
 failures happen before building and publishing.
 
