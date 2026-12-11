@@ -380,6 +380,7 @@ dependencies = [
  "async-channel",
  "clap",
  "dirs 6.0.0",
+ "embed-resource",
  "gpui-kit",
  "icu_decimal",
  "icu_locale_core",

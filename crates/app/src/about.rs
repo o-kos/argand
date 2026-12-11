@@ -17,3 +17,7 @@ pub fn display_date(date: &str) -> String {
 #[cfg(test)]
 #[path = "build_metadata_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "build_resources_test.rs"]
+mod resources_tests;

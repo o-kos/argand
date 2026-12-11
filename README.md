@@ -43,38 +43,108 @@ axes with a colored spectrum trace.
 
 ## Install
 
-Every `vX.Y.Z` tag publishes separate `argand-vX.Y.Z-<target>` GUI and
-`aspec-vX.Y.Z-<target>` command line archives for `x86_64-unknown-linux-gnu`
-and `x86_64-pc-windows-msvc` on the
+Every `vX.Y.Z` tag publishes the artifacts below on the
 [releases page](https://github.com/o-kos/argand/releases/latest). Each includes
-this README, the licence, the changelog, third-party notices under `licenses/`,
-and `BUILD-INFO.json` with the source commit and binary SHA-256. `SHA256SUMS` covers all four archives:
+this README, the licence, the changelog, third-party notices under `licenses/`
+and `BUILD-INFO.json` with the source commit and binary SHA-256. On macOS the
+record sits at the root of the disk image, beside `Argand.app`: a file inside a
+signed bundle would change the signature it records. In the Linux packages it is
+installed under `/usr/share/argand/`. `SHA256SUMS` covers every artifact:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-On Windows, extract the ZIP and run `argand.exe`. The executable uses a static
-C runtime and needs no Visual C++ Redistributable. Windows 10 version 1703 or newer and a
-working graphics driver are required. Windows supplies the ICU `icuuc.dll` and
-`icuin.dll` system libraries. Keep the executable, bundled documents and `licenses/`
-together when redistributing.
+| Platform | Artifacts |
+| --- | --- |
+| Linux x86-64 | `argand_vX.Y.Z_amd64.deb`, `argand-X.Y.Z-1.x86_64.rpm`, `argand-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x86-64 | `argand-vX.Y.Z-x86_64-pc-windows-msvc-setup.exe`, `argand-vX.Y.Z-x86_64-pc-windows-msvc.zip` |
+| macOS, Apple Silicon | `argand-vX.Y.Z-aarch64-apple-darwin.dmg` |
+| Command line, Linux and Windows | `aspec-vX.Y.Z-<target>.tar.gz`, `aspec-vX.Y.Z-<target>.zip` |
 
-On Linux, extract the tarball and run `./argand` from the extracted directory.
-The archive contains the executable and its documents/licenses, without bundled
-system shared libraries or a library-path override. It is not fully static.
-The baseline is Ubuntu 24.04 x86-64 (glibc 2.39), or a compatible newer desktop.
-The distribution must provide compatible runtime libraries, a running X11 or
-Wayland desktop, fonts/font configuration and a working Vulkan graphics driver
-with its ICD. The package is not a promise of support for every Linux distribution;
-older glibc systems cannot run these binaries.
+Nothing is signed or notarized: the project holds no code-signing certificate
+and no Apple Developer identity. Windows SmartScreen and macOS Gatekeeper
+therefore warn about every download.
 
-The `aspec` archives retain their existing names and contain a standalone CLI
-executable. Linux aspec uses the same Ubuntu 24.04 glibc baseline. To open a
-stereo I/Q FLAC capture in the GUI, pass its path to `argand` or use File → Open.
-Release packaging checks exercise both binaries' `--version` and render a small
-stereo PCM16 FLAC capture through the packaged CLI; they do not exercise GUI
-rendering on a GPU.
+### Linux
+
+The packages and the archive share one baseline: Ubuntu 24.04 x86-64 (glibc
+2.39), or a compatible newer desktop. The binary is not fully static, and it is
+not a promise of support for every distribution; older glibc systems cannot run
+it. The distribution must provide compatible runtime libraries, a running X11 or
+Wayland desktop, fonts and font configuration, and a working Vulkan graphics
+driver with its ICD. No shared libraries are bundled and no library path is
+overridden.
+
+```sh
+sudo apt install ./argand_vX.Y.Z_amd64.deb     # Debian and Ubuntu
+sudo dnf install ./argand-X.Y.Z-1.x86_64.rpm   # Fedora
+```
+
+To upgrade, install the newer package the same way. To remove the application,
+use `sudo apt remove argand` or `sudo dnf remove argand`. Neither touches your
+configuration or session. The packages install the application with its desktop
+entry and icons. The Debian package is built and tested on Ubuntu 24.04, the
+RPM package on Fedora 44.
+
+To run without installing, extract the tarball and run `./argand` from the
+extracted directory.
+
+### Windows
+
+Run the installer. It installs for the current user without administrator
+rights, or for every user when it is started elevated. It adds Argand to the
+Start menu and to the list of installed apps, upgrades an earlier installation
+in place, and uninstalls from there. For a silent installation, append
+`/VERYSILENT`. The executable carries the Argand icon and its version.
+
+The ZIP needs no installation: extract it and run `argand.exe`. Keep the
+executable, `share/` and `licenses/` together when redistributing.
+
+The executable uses a static C runtime and needs no Visual C++ Redistributable.
+Windows 10 version 1703 or newer and a working graphics driver are required.
+Windows supplies the ICU `icuuc.dll` and `icuin.dll` system libraries.
+
+### macOS
+
+Open the disk image and drag `Argand.app` into Applications. To upgrade,
+replace the application with the newer one. Gatekeeper refuses to open an
+application that is not notarized: try to open it once, then allow it under
+System Settings → Privacy & Security. The application is built for Apple
+Silicon and has been tested on macOS 26 only.
+
+### Configuration
+
+Every Argand distribution carries `argand.toml`, the complete commented default
+configuration, as a file to copy and edit. The application does not read that
+copy. It reads a file beside its executable first, which only a portable
+installation should have, and then your own configuration.
+
+| | Template | Your configuration | Session |
+| --- | --- | --- | --- |
+| Linux package | `/usr/share/argand/argand.toml` | `~/.config/argand/argand.toml` | `~/.local/state/argand/session.toml` |
+| Linux archive | `share/argand/argand.toml` in the extracted directory | same as the package | same as the package |
+| Windows installer | `share\argand\argand.toml` in the installation directory | `%APPDATA%\argand\argand.toml` | `%LOCALAPPDATA%\argand\session.toml` |
+| Windows ZIP | `share\argand\argand.toml` in the extracted directory | same as the installer | same as the installer |
+| macOS | `Argand.app/Contents/Resources/share/argand/argand.toml` | `~/Library/Application Support/argand/argand.toml` | `~/Library/Application Support/argand/session.toml` |
+
+Installing, upgrading and removing the application leaves both of your files
+untouched. The `aspec` archives contain a standalone CLI executable; Linux
+`aspec` uses the same Ubuntu 24.04 glibc baseline.
+
+### What the checks cover
+
+Release packaging exercises both binaries' `--version` and renders a small
+stereo PCM16 FLAC capture through the packaged CLI. Each Linux package, the
+Windows installer and the macOS bundle is then installed and upgraded on a clean
+system of its own, beside a user configuration and a session file that must come
+through byte for byte. On Linux the installed application is also started
+without a GPU, under Xvfb with Mesa's software Vulkan driver, and must load that
+user configuration. As after any start, the session file then holds what the
+application wrote, because that file is its own. Removing the package must leave
+the configuration as it was and the session file in place. No check observes
+the application's window on Windows or macOS, and none shows how an icon appears
+in Explorer, the Dock or Finder.
 
 ## Build
 
@@ -87,9 +157,10 @@ cargo test --locked
 cargo build --release --locked        # target/release/{aspec,argand}
 ```
 
-Full CI runs those four commands on Linux, and tests plus release builds on
-Windows and macOS. Draft PRs run only formatting and Clippy on Linux, plus the
-small CI-policy test. Ready PRs request full validation before merge.
+Full CI runs those four commands on Linux and the tests on Windows and macOS,
+then builds, packages and checks the release artifacts of all three platforms.
+Draft PRs run only formatting, Clippy and the policy tests on Linux. Ready PRs
+request full validation before merge.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for
 the full validation and release procedure, and [CHANGELOG.md](CHANGELOG.md)
 for what changed when.

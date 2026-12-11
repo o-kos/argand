@@ -62,6 +62,9 @@ jobs:
         run: |
           python3 .github/scripts/test-ci-result.py
 
+      - name: Test release gate policy
+        run: python3 .github/scripts/test-release-result.py
+
       - name: Test checkout artifact identity
         run: python3 .github/scripts/test-checkout-identity.py
 
@@ -78,20 +81,10 @@ jobs:
         if: github.event_name != 'pull_request' || !github.event.pull_request.draft
         run: cargo test --locked --features source-toolkit,toolkit-test-support
 
-      - name: Build release
-        if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-        run: cargo build --release --locked --features source-toolkit
-
-      - name: Package and smoke-test Linux release builds
-        if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-        run: |
-          python3 .github/scripts/package-release.py \
-            --binary-dir target/release --target x86_64-unknown-linux-gnu \
-            --output packaging-check
-
   # The application is the reason these two exist. A runner has no GPU, so
   # nothing here opens a window: what is covered is that the workspace builds
-  # and that everything not needing one still passes.
+  # and that everything not needing one still passes. The release build and
+  # packaging moved to package.yml, which CI calls below.
   windows:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: windows
@@ -108,17 +101,6 @@ jobs:
 
       - name: Test
         run: cargo test --locked --features source-toolkit,toolkit-test-support
-
-      - name: Build release with static CRT
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static
-        run: cargo build --release --locked --features source-toolkit --target x86_64-pc-windows-msvc
-
-      - name: Package and smoke-test Windows release builds
-        run: |
-          python .github/scripts/package-release.py \
-            --binary-dir target/x86_64-pc-windows-msvc/release \
-            --target x86_64-pc-windows-msvc --output packaging-check
 
   macos:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -137,13 +119,21 @@ jobs:
       - name: Test
         run: cargo test --locked --features source-toolkit,toolkit-test-support
 
-      - name: Build release
-        run: cargo build --release --locked --features source-toolkit
+  # The same release build, packaging and lifecycle checks a tag runs, so the
+  # pipeline is exercised on a branch and its artifacts can be downloaded.
+  package:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: package
+    uses: ./.github/workflows/package.yml
+    with:
+      ref: ${{ github.sha }}
+    permissions:
+      contents: read
 
   result:
     # Draft success must not satisfy the required full-validation context.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'ci/quick' || 'ci/full' }}
-    needs: [linux, windows, macos]
+    needs: [linux, windows, macos, package]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -155,3 +145,10 @@ jobs:
           WINDOWS_RESULT: ${{ needs.windows.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
         run: bash .github/scripts/ci-result.sh "$FULL" "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"
+      - name: Require every packaging platform
+        if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+        env:
+          LINUX_RESULT: ${{ needs.package.outputs.linux }}
+          WINDOWS_RESULT: ${{ needs.package.outputs.windows }}
+          MACOS_RESULT: ${{ needs.package.outputs.macos }}
+        run: bash .github/scripts/release-result.sh "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"

@@ -325,8 +325,8 @@ The hook and remote CI are unchanged by scoped local-validation decisions. Remot
 
 | Trigger | GitHub validation | Aggregate status |
 | --- | --- | --- |
-| Open/update/reopen a Draft PR; return to Draft | Linux formatting and Clippy, plus the small CI-policy test | `ci/quick` |
-| Move to Ready; update/reopen a Ready PR | Formatting/Clippy on Linux; tests and release builds on Linux, Windows and macOS | `ci/full` |
+| Open/update/reopen a Draft PR; return to Draft | Linux formatting and Clippy, plus the small policy tests | `ci/quick` |
+| Move to Ready; update/reopen a Ready PR | Formatting/Clippy on Linux; tests, then release packaging with its install, start, upgrade and removal checks, on Linux, Windows and macOS | `ci/full` |
 | Push to `main`; manual workflow dispatch | Full validation | `ci/full` |
 
 Returning to Draft cancels the superseded PR run. In-progress main runs are not
@@ -388,7 +388,7 @@ when upgrading the Linux image. `test-ubuntu-packages.py` runs before installati
 in both CI tiers, using signed local repositories and download-only APT operations.
 The aggregate `ci/full` is the required check after the staged protection migration.
 
-No runner has a GPU, so no job opens a window. What the three of them cover is that the workspace builds on every supported platform and that everything not needing a window passes; the application's own configuration and geometry logic is written to be testable without one.
+No test job has a GPU, so none of them opens a window. What they cover is that the workspace builds on every supported platform and that everything not needing a window passes; the application's own configuration and geometry logic is written to be testable without one. `package.yml`, which full CI and the release workflow call, goes one step further on Linux only: it starts the installed application under Xvfb with Mesa's software Vulkan driver and requires the log to show a user configuration loaded. The Windows and macOS runners have no desktop session to start it in, so there the checks stop at the executable's `--version`.
 
 Performance probes are explicit `[[bench]]` targets with `harness = false` and
 `test = false`. Ordinary `cargo test --locked` does not build them. The
@@ -557,22 +557,42 @@ exact verified SHA. The commit need not be main's current tip. Ordinary merges d
 not release, and the workflow adds no user-role checks or local release command.
 
 The tag starts `.github/workflows/release.yml`, which verifies the tag against the
-workspace version and changelog, runs source-toolkit tests and builds both `argand`
-and `aspec` in source-toolkit mode for `x86_64-unknown-linux-gnu` on Ubuntu 24.04
-and `x86_64-pc-windows-msvc` on Windows. Windows release builds select a static CRT
-with `-C target-feature=+crt-static` and an explicit target. No installed GPUI Kit
+workspace version and changelog, runs source-toolkit tests, then calls
+`.github/workflows/package.yml` from the verified commit. That workflow builds
+`argand` and `aspec` in source-toolkit mode on every platform, packages each
+target's artifacts and checks that each one installs, starts, upgrades and
+removes. Windows release builds select a static CRT with
+`-C target-feature=+crt-static` and an explicit target. No installed GPUI Kit
 SDK is used by these portable builds.
 
-`.github/scripts/package-release.py` is shared with full CI, so packaging and
-headless runtime checks pass on the Ready release PR before an explicitly authorized tag is created for
-it. It verifies both packaged binaries' versions and renders the synthetic stereo
-PCM16 2 kHz FLAC fixture with packaged aspec. On Linux it copies the executable directly without bundling system shared
+`package.yml` is shared with full CI, which calls it on every branch and
+publishes the artifacts as workflow artifacts. The pipeline a tag runs is
+therefore exercised, and its artifacts can be downloaded, before any release.
+A tag publishes:
+
+- on Linux, the portable archives, a Debian package built inside a pinned
+  Ubuntu 24.04 image and an RPM package built inside a pinned Fedora image;
+- on Windows, the portable archives and an installer compiled with the Inno
+  Setup on the runner image;
+- on macOS, `Argand.app`, sealed with an ad-hoc signature, inside a disk image.
+
+The container images are pinned by digest in
+`.github/scripts/argand_release/linux.py`. Each Linux package is built in one
+container and checked in a fresh one, so only what the package declares is
+installed before the application is started. `Depends` comes from
+`dpkg-shlibdeps` and the RPM requirements from rpmbuild, so a check also catches
+a library that was not declared.
+
+`.github/scripts/package-release.py` is the packaging tool; its modules live in
+`argand_release/`. It verifies both packaged binaries' versions and renders the
+synthetic stereo PCM16 2 kHz FLAC fixture with packaged aspec. On Linux it copies the executable directly without bundling system shared
 libraries or overriding the library path. Compatible runtime libraries, desktop
 and font configuration, and graphics drivers come from the operating system;
 see the baseline in [README.md](README.md#install). On Windows it rejects non-OS
-DLL imports, including dynamic Visual C++ runtimes. The Windows baseline is version
+DLL imports, including dynamic Visual C++ runtimes, and requires the icon and
+version resources in `argand.exe`. The Windows baseline is version
 10 1703 or newer, which supplies the `icuuc.dll` and `icuin.dll` ICU components;
-see [Microsoft's ICU documentation](https://learn.microsoft.com/en-us/windows/win32/intl/international-components-for-unicode--icu-).
+see [Microsoft's ICU documentation](https://learn.microsoft.com/en-us/windows/win32/intl/international-components-for-unicode--icu/).
 An import rejection includes the complete sorted import list for diagnosis, while
 retaining the existing acceptance rules. Archives preserve embedded
 Lucide/Feather icon and DejaVu font attribution. The packaging routine also copies
@@ -585,21 +605,51 @@ unfetched packages for other platforms are not distributed. These checks do not
 replace manual GPU/desktop validation. The packaging-policy test uses existing OS binaries
 and synthetic PE data without compiling Rust.
 
+Every Argand artifact carries `crates/app/assets/argand.toml` unchanged at
+`share/argand/argand.toml` relative to its installation root, and never beside an
+executable: a file beside the executable outranks the user's own configuration,
+so a packaged default there would shadow it. Packaging refuses a copy that
+differs from the source. Every lifecycle check re-reads the installed copy
+beside a user configuration and a session file that must survive installation,
+upgrade and removal.
+
+Releases are unsigned and not notarized, and nothing is published to a package
+manager: the project holds no Authenticode certificate and no Apple Developer
+identity, so SmartScreen and Gatekeeper warn about every artifact. Signing would
+need a certificate and its secrets in GitHub, notarization an Apple Developer
+identity, and a package manager an external account or repository and an
+already published release.
+
+The release is all or nothing. The publish job runs only after
+`release-result.sh` finds `success` from every packaging platform and
+`verify-release` finds exactly the expected artifacts and nothing else. Only
+then are `SHA256SUMS` and the release created, so an incomplete or failed
+platform cannot publish a partial official release.
+
 The output directory must not already exist. For a previously validated source
-release build, the standalone packaging command is:
+release build, the standalone packaging commands are:
 
 ```sh
-python3 .github/scripts/package-release.py \
-  --binary-dir target/release --target x86_64-unknown-linux-gnu --output dist
+python3 .github/scripts/package-release.py package \
+  --binary-dir target/x86_64-unknown-linux-gnu/release \
+  --target x86_64-unknown-linux-gnu --output dist
+python3 .github/scripts/package-release.py verify-release --dist dist
 ```
 
-Each platform publishes separate `argand-vX.Y.Z-<target>` and
-`aspec-vX.Y.Z-<target>` archives (tar.gz on Linux, ZIP on Windows), preserving
-existing CLI artifact names. Both include the README, MIT licence, changelog and
-`BUILD-INFO.json` recording the source commit, target, source-toolkit mode, binary
-SHA-256 and validated Windows native imports. `SHA256SUMS` covers all four archives; the release
-body is the version's changelog section. Verification failures happen before
-building and publishing.
+On Linux the Debian and RPM packages are built through Docker, on Windows the
+installer needs Inno Setup 6, and on macOS the disk image needs `hdiutil`.
+
+Each platform's artifacts are listed under [Install](README.md#install); the
+existing `aspec` archive names are unchanged. Every artifact includes the README,
+MIT licence, changelog and `BUILD-INFO.json` recording the source commit,
+target, source-toolkit mode, binary SHA-256 and validated Windows native
+imports. On macOS the record is at the root of the disk image, outside the
+signed bundle, because it names the signed executable. The Debian and RPM
+packages install it under `/usr/share/argand/`, beside the template and not
+among the documents: container images and minimal systems leave the documents
+out when they install a package. `SHA256SUMS` covers all
+of them; the release body is the version's changelog section. Verification
+failures happen before building and publishing.
 
 Published Releases and tags are not automatically overwritten. Recovery requires
 a separate explicit owner decision.
