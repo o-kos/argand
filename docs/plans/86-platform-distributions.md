@@ -217,48 +217,48 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| A Windows build shows the Argand icon in Explorer, on the taskbar and as its window class icon (reworded by the owner), and its file properties name the application and its version. | Packaging refuses a Windows binary without icon resource 1 and the expected `VERSIONINFO`; the Windows runner also reads the version information through the operating system. | Pending | No native Windows session is available: Explorer, taskbar and Alt+Tab appearance is not observed. |
-| A macOS build produces an `.app` that runs from Applications and shows the Argand icon in the Dock and in Finder. | CI builds `Argand.app` and the DMG, copies the app from the mounted image into an Applications directory and checks `Info.plist`, the icon, the seal and `--version` of the bundled binary. | Pending | Dock and Finder appearance is not observed. Running is established only if the runner launch attempt succeeds. |
-| The Linux desktop entry keeps working, and the three describe the same application: one name, one identifier, one icon. | `.deb` and `.rpm` install the existing entry and icons, validated in their containers; a policy test compares name, identifier, version and icon source across the entry, package metadata, installer script and `Info.plist`. | Pending | No desktop session observation. |
-| `cargo build` on a platform whose packaging is not involved is unaffected. | CI builds Linux and macOS; the resource step is compiled for Windows targets only. | Pending | The SDK-mode developer build is not exercised for this change, because nothing is compiled locally and CI builds in source mode. |
+| A Windows build shows the Argand icon in Explorer, on the taskbar and as its window class icon (reworded by the owner), and its file properties name the application and its version. | Packaging refuses a Windows binary without icon resource 1 and the expected `VERSIONINFO`; the Windows runner also reads the version information through the operating system. | Met in CI. Packaging checked icon resource 1 and the version properties, the Windows runner read the version information through the operating system, and the opened executable and installer carry the expected properties. | No native Windows session is available: Explorer, taskbar and Alt+Tab appearance is not observed. |
+| A macOS build produces an `.app` that runs from Applications and shows the Argand icon in the Dock and in Finder. | CI builds `Argand.app` and the DMG, copies the app from the mounted image into an Applications directory and checks `Info.plist`, the icon, the seal and `--version` of the bundled binary. | Met in CI. The bundle was built, copied from the mounted image into an Applications directory and checked, and the launch attempt succeeded. | Dock and Finder appearance is not observed, and no window: running is shown only by the launch attempt on the runner, which loaded the user's configuration and stayed running until the check ended it. |
+| The Linux desktop entry keeps working, and the three describe the same application: one name, one identifier, one icon. | `.deb` and `.rpm` install the existing entry and icons, validated in their containers; a policy test compares name, identifier, version and icon source across the entry, package metadata, installer script and `Info.plist`. | Met. Both Linux lifecycles validated the entry and the icons in their containers, the policy test compares the identity across the entry, the package metadata, the installer script and `Info.plist`, and the opened packages hold the same entry and icons. | No desktop session observation. |
+| `cargo build` on a platform whose packaging is not involved is unaffected. | CI builds Linux and macOS; the resource step is compiled for Windows targets only. | Met in CI. Linux, Windows and macOS built and tested, and the Windows packaging checked the resources. | The SDK-mode developer build is not exercised for this change, because nothing is compiled locally and CI builds in source mode. |
 
 ### #86
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| Tag validation checks main ancestry, workspace version and the matching changelog entry before publishing. | The existing `verify` job precedes every build and publish job; its rejections are covered by `test_release_notes_and_version_rejections_without_cargo`. | Pending | Publication is not exercised before a real tag. |
-| Linux, Windows and macOS explicitly pass the required checks and build with their native GUI dependencies; incomplete or failed platform builds cannot publish a partial official release. | Three packaging jobs; publish runs only after a result check requiring `success` from each platform and a check that the required artifact set is complete. Policy tests iterate failed, cancelled, skipped and absent results, and missing files. | Pending | None. |
-| Artifacts install, start, upgrade and uninstall on clean supported OS environments, with the proper application name, icons, desktop integration and runtime dependencies. | Lifecycle tests: `.deb` in `ubuntu:24.04`, `.rpm` in a pinned Fedora, the installer on Windows Server 2025, the DMG on macOS 26. Start is `--version` everywhere, a GUI start under Xvfb on Linux. | Pending | GUI start on Windows and macOS only if the runner attempts succeed. Clean environments are containers and ephemeral runners, not physical machines. Other distributions are untested. |
-| Every Argand distribution includes `crates/app/assets/argand.toml` from the single source. | Packaging copies the file and refuses to continue if the copy differs from the source; lifecycle tests re-read the installed copy. | Pending | None. |
-| The installed template location and the editable user configuration path are documented for each package; a packaged default must not shadow the user's configuration. | README table per artifact; packaging refuses a template beside an executable. | Pending | None. |
-| Install/upgrade/uninstall preserves existing user configuration and session data; packages do not write defaults into the home directory; a non-default numeric locale is tested across an upgrade. | Lifecycle tests place `argand.toml` with `number_format = "de-DE"` and a session file first, compare both byte for byte after the upgrade, and find no other `argand.toml` under the home directory. The Linux start test requires the log to show the user's file loaded. Once the application has run, its session file may hold what it wrote, and removal must leave that file and the unchanged configuration in place. No package has maintainer scripts. | Pending | The application reads the configuration only in the Linux start test. |
-| Artifact contents and the sample configuration are verified in CI, including configuration loading and agreement with built-in defaults. | Packaging checks run for every artifact in CI; `cargo test` on three platforms keeps the template equal to `Config::default()`; the Linux start test shows a configuration being loaded. | Pending | None. |
-| Assets, checksums and notes are published only after the complete matrix succeeds; signing, notarization and package-manager requirements, credentials and failure handling are defined explicitly. | The publish gate; `SHA256SUMS` over every artifact; README and CONTRIBUTING state that artifacts are unsigned, what SmartScreen and Gatekeeper then do, what signing and each package manager would require, and that publication is all-or-nothing. | Pending | None. |
-| The tag-to-release process and supported installation commands are documented, and the full pipeline is exercised without publishing a production release first. | README and CONTRIBUTING; full CI on the branch produces the artifacts through the same reusable jobs and publishes them as workflow artifacts. | Pending | The release trigger and publish job are not exercised before a real tag. |
+| Tag validation checks main ancestry, workspace version and the matching changelog entry before publishing. | The existing `verify` job precedes every build and publish job; its rejections are covered by `test_release_notes_and_version_rejections_without_cargo`. | Met by the existing `verify` job, which this change did not alter, and by its test. | Publication is not exercised before a real tag. |
+| Linux, Windows and macOS explicitly pass the required checks and build with their native GUI dependencies; incomplete or failed platform builds cannot publish a partial official release. | Three packaging jobs; publish runs only after a result check requiring `success` from each platform and a check that the required artifact set is complete. Policy tests iterate failed, cancelled, skipped and absent results, and missing files. | Met. The fifth full run's gate required `success` from each platform through the outputs the reusable workflow declares, and the policy tests cover the other results. | None. |
+| Artifacts install, start, upgrade and uninstall on clean supported OS environments, with the proper application name, icons, desktop integration and runtime dependencies. | Lifecycle tests: `.deb` in `ubuntu:24.04`, `.rpm` in a pinned Fedora, the installer on Windows Server 2025, the DMG on macOS 26. Start is `--version` everywhere, a GUI start under Xvfb on Linux. | Met in CI. Both Linux packages with a start under Xvfb, the installer in both scopes and the bundle with a successful launch attempt. | The GUI start on Windows and macOS is the reported launch attempt, which succeeded in two runs and is not a required check. Clean environments are containers and ephemeral runners, not physical machines. Other distributions are untested. |
+| Every Argand distribution includes `crates/app/assets/argand.toml` from the single source. | Packaging copies the file and refuses to continue if the copy differs from the source; lifecycle tests re-read the installed copy. | Met. Byte for byte the source in every artifact that was opened, and every lifecycle check re-reads the installed copy. | None. |
+| The installed template location and the editable user configuration path are documented for each package; a packaged default must not shadow the user's configuration. | README table per artifact; packaging refuses a template beside an executable. | Met. The README names the installed location and the user paths for each artifact, packaging refuses a template beside an executable, and every lifecycle check finds no other `argand.toml` under the home directory. | None. |
+| Install/upgrade/uninstall preserves existing user configuration and session data; packages do not write defaults into the home directory; a non-default numeric locale is tested across an upgrade. | Lifecycle tests place `argand.toml` with `number_format = "de-DE"` and a session file first, compare both byte for byte after the upgrade, and find no other `argand.toml` under the home directory. The Linux start test requires the log to show the user's file loaded. Once the application has run, its session file may hold what it wrote, and removal must leave that file and the unchanged configuration in place. No package has maintainer scripts. | Met in CI. Every lifecycle check compared both user files before the first start and the configuration after it, and found no other configuration file. | Only the Linux start test requires the user's configuration to be loaded. The launch attempts on Windows and macOS logged it too, but are reported rather than required. |
+| Artifact contents and the sample configuration are verified in CI, including configuration loading and agreement with built-in defaults. | Packaging checks run for every artifact in CI; `cargo test` on three platforms keeps the template equal to `Config::default()`; the Linux start test shows a configuration being loaded. | Met. The packaging checks ran on every platform, `cargo test` passed on the three, and the Linux starts show the user's configuration loaded. | None. |
+| Assets, checksums and notes are published only after the complete matrix succeeds; signing, notarization and package-manager requirements, credentials and failure handling are defined explicitly. | The publish gate; `SHA256SUMS` over every artifact; README and CONTRIBUTING state that artifacts are unsigned, what SmartScreen and Gatekeeper then do, what signing and each package manager would require, and that publication is all-or-nothing. | Met as far as a tag allows: the gate, `verify-release` and the checksum step are in place with policy tests, and the README and CONTRIBUTING state the rest. | The publish job runs for the first time at a real tag. |
+| The tag-to-release process and supported installation commands are documented, and the full pipeline is exercised without publishing a production release first. | README and CONTRIBUTING; full CI on the branch produces the artifacts through the same reusable jobs and publishes them as workflow artifacts. | Met. The fifth full run produced every artifact through the jobs a tag runs, and the README and CONTRIBUTING document the process. | The release trigger and publish job are not exercised before a real tag. |
 
 ## Implementation steps
 
-- [ ] Windows executable resources: resource script generated in `build.rs`
+- [x] Windows executable resources: resource script generated in `build.rs`
       through a pure module with a sibling test, icon resource 1 and
       `VERSIONINFO`, embedded for Windows targets only through `embed-resource`
       as a build dependency of `argand`.
-- [ ] Packaging core in `package-release.py`: shared identity, the
+- [x] Packaging core in `package-release.py`: shared identity, the
       `aarch64-apple-darwin` target, the template in the Linux and Windows
       archives, `Argand.app` with generated `Info.plist`, the DMG on macOS, and
       the PE resource check for Windows binaries. Policy tests with fixtures.
-- [ ] Linux system packages: the FHS tree, `.deb` and `.rpm` built in pinned
+- [x] Linux system packages: the FHS tree, `.deb` and `.rpm` built in pinned
       containers, packaging inputs under `.github/scripts/argand_release/`.
       Fixture tests for control and spec generation.
-- [ ] Windows installer: Inno Setup script template, compilation in packaging,
+- [x] Windows installer: Inno Setup script template, compilation in packaging,
       `test-release-lifecycle.py`.
-- [ ] Lifecycle tests: Linux packages in their containers including the GUI
+- [x] Lifecycle tests: Linux packages in their containers including the GUI
       start test, the Windows installer, the macOS bundle and DMG. Each checks
       preservation of user files and absence of written defaults.
-- [ ] Attempt a launch of the installed application on the Windows and macOS
+- [x] Attempt a launch of the installed application on the Windows and macOS
       runners and record the outcome.
-- [ ] Workflows: reusable `package.yml`, `ci.yml` full mode, `release.yml` with
+- [x] Workflows: reusable `package.yml`, `ci.yml` full mode, `release.yml` with
       macOS and the publish gate, with policy tests.
-- [ ] Documentation: README `Install`, CONTRIBUTING `Releasing` and the CI
+- [x] Documentation: README `Install`, CONTRIBUTING `Releasing` and the CI
       statement about opening windows, `overview.md`, `CHANGELOG.md`.
 - [ ] Complete validation: local checks that need no compiler, dispatched
       full CI on the branch with artifacts inspected, external review.
@@ -269,9 +269,10 @@ tasks.
 
 ## Validation
 
-Status on 2026-12-10, before any CI run. Every implementation step is written
-and committed; none is marked complete, because completion includes the check
-its line names, and those need CI.
+Status on 2026-12-10, before any CI run: every implementation step was written
+and committed, none marked complete, because completion includes the check its
+line names and those need CI. What was checked and found that day follows; the
+status of 2026-12-14, after the fifth dispatched full run, comes after it.
 
 Passed locally, none of it with a compiler:
 
@@ -327,30 +328,110 @@ distributions' package lists, and by the two runs above:
   choice, and the `symphonia` crates, `option-ext`, `cbindgen` and `dwrote`
   are MPL-2.0.
 
-Not run: the Rust has not been compiled, and no real artifact has been built or
-installed. The application has been started only on the owner's machine, from
-the local SDK build, to exercise the start check's functions.
+Not run at that date: the Rust had not been compiled, and no real artifact had
+been built or installed. The application had been started only on the owner's
+machine, from the local SDK build, to exercise the start check's functions.
 
 The owner decided that no Rust compilation runs locally for this change. The
 four standard gate commands are therefore not run on the owner's machine; CI
 runs them instead. This is an owner-approved deviation from the usual local
 gate.
 
+What the dispatched full runs found. Each round was corrected before the next
+run:
+
+- The first run: Inno Setup resolved its output directory against the script's
+  own directory, which is removed after the compilation, so the installer was
+  lost. `dpkg-shlibdeps` on Ubuntu 24.04 has no `--package` option. The macOS
+  record named the executable before the ad-hoc signature changed it. The Linux
+  lifecycle scripts received package file names where they expect versions.
+  Removing the RPM could take the icon theme away with a dependency. The
+  uninstaller command is also recorded without quotes.
+- The second run: Ubuntu 24.04 names the Wayland EGL package `libwayland-egl1`.
+  The Windows stand-in for an earlier release was compared with the version its
+  executable carries in its resources. apt reports an uninstallable dependency
+  by name. A scan of a Windows profile stops at every junction, not only at the
+  names known to lead back into the profile.
+- The third run: the Debian and RPM packages install `BUILD-INFO.json` under
+  `/usr/share/argand`, where it was among the documents before. The Windows
+  check took the template the installer places in a per-user installation for a
+  configuration the application had written. The disk image was written through
+  a relative path into a directory that nothing created, and a failed command
+  reported its status alone.
+- The fourth run: all three packaging jobs passed and the gate of the full CI
+  failed, because the reusable packaging workflow declared no outputs and the
+  gate read no platform result. Each platform's result is declared as an output
+  of the workflow now, and a policy test requires the callers to read exactly
+  those.
+- Found by reading after the fourth run: the Debian build writes its control
+  files and its copyright file into the tree it is given, so the RPM built from
+  the same tree shipped Debian's copyright file. Each package is built from a
+  tree of its own now, and the RPM refuses a tree that holds the metadata of a
+  Debian build. The installer carried no copyright. Of the files that every
+  artifact ships byte for byte, only the pinned notice had a line-ending rule;
+  the rule now covers the README, the licence, the changelog and the template
+  at the root of the repository, and nothing else.
+
+Status on 2026-12-14, after the fifth dispatched run:
+
+- [Full CI run 49255739417](https://github.com/o-kos/argand/actions/runs/49255739417)
+  passed on the revision that holds every code change of this Pull Request: the
+  `linux`, `windows` and `macos` tests, the three packaging jobs with their
+  lifecycle checks, `package result` and `ci/full`. It is the first run in
+  which the gate received each platform's result.
+- The Debian lifecycle passed from 0.0.0 to 0.3.0 on `ubuntu:24.04` and the
+  RPM lifecycle on Fedora 44. Each started the installed application under
+  Xvfb for the whole limit of 20 seconds with `number_format = "de-DE"` from
+  the user's configuration in its log.
+- On Windows the installer was installed, checked, started and removed for the
+  per-user and the per-machine scope. On macOS the bundle was moved into an
+  Applications directory, replaced from the newer image, checked, started and
+  removed.
+- The launch attempt on Windows and macOS succeeded in each of the two runs
+  that reached it, six attempts in all: the application was still running
+  after 15 seconds when the check ended it, and its log shows the user's
+  configuration loaded. Two runs do not make it reliable, so it stays reported
+  rather than required; promoting it is listed under Post-completion.
+- The Draft run of the Pull Request on the same revision passed as
+  `ci/quick`.
+
+The artifacts of that run were downloaded and opened:
+
+- `argand.toml` is byte for byte the source file in the Linux archive, the
+  Debian and the RPM package, the Windows archive and the application bundle.
+  The installer's copy was not opened here; its lifecycle check re-reads the
+  installed copy on the runner.
+- Every `BUILD-INFO.json` names the built commit. The Debian and the RPM
+  package hold the same executable, and its SHA-256 is the recorded one.
+- The RPM ships no Debian copyright file. Its documents are the changelog, the
+  licence, the README and the notices, and its requirements include the Vulkan
+  loader, the three Wayland client libraries and the icon theme.
+- `argand.exe` carries the product name, the description, both versions, the
+  copyright and icon sizes from 16 to 256, and imports operating-system
+  libraries only. The version properties of the installer carry the same
+  copyright.
+- The bundle holds an arm64 executable with a code signature and its seal, and
+  an `Info.plist` with the identifier `io.github.o_kos.argand`, version 0.3.0
+  and the document types for WAV and FLAC. The build record is at the root of
+  the image beside `Argand.app` and the link to Applications.
+
 Local, without a compiler:
 
-- [ ] `cargo fmt --all -- --check`, which runs rustfmt alone.
-- [ ] Python packaging and gate policy tests.
-- [ ] Workflow YAML parsed, shell scripts parsed with `bash -n`.
+- [x] `cargo fmt --all -- --check`, which runs rustfmt alone. The Draft run of
+      the Pull Request repeats it on the last code revision.
+- [x] Python packaging and gate policy tests: 29 packaging, 9 Ubuntu-source,
+      4 CI-result and 3 release-gate tests.
+- [x] Workflow YAML parsed, shell scripts parsed with `bash -n`.
 
 By CI on this branch:
 
-- [ ] Draft `ci/quick`: formatting and all-target Clippy on Linux, on every
+- [x] Draft `ci/quick`: formatting and all-target Clippy on Linux, on every
       push.
-- [ ] Dispatched full CI: `cargo test --locked` and
+- [x] Dispatched full CI: `cargo test --locked` and
       `cargo build --release --locked` on Linux, Windows and macOS, plus every
       platform's packaging and lifecycle test; its artifacts are inspected.
 
-- [ ] The pre-push hook cannot pass without a local build, so pushes for this
+- [x] The pre-push hook cannot pass without a local build, so pushes for this
       Pull Request use `git push --no-verify`; the Pull Request records why.
 - [ ] External review of the exact final revision.
 
@@ -364,6 +445,8 @@ recorded as unverified rather than passed.
 
 - The first real tag exercises the release trigger and publication; that
   release remains an owner-authorized action.
+- Promote the Windows and macOS launch attempt to a required check once
+  further full runs have shown it reliable.
 - Signing, notarization and package-manager publication if the owner obtains
   credentials and decides to publish.
 - Intel Mac and universal macOS builds if requested.
