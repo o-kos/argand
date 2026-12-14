@@ -221,11 +221,17 @@ class PackagingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'revision mismatch'):
                 third_party.supplemental_notices(package, source)
 
-    def test_pinned_notice_bytes_survive_windows_style_checkout(self):
-        notice_path = Path('.github/scripts/notices/taffy-0.15.0.LICENSE')
-        expected = 'f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a'
-        original = (ROOT / notice_path).read_bytes()
-        self.assertEqual(hashlib.sha256(original).hexdigest(), expected)
+    # What every release artifact ships byte for byte. The notice is pinned by
+    # its digest in `third_party.py`.
+    SHIPPED = ('.github/scripts/notices/taffy-0.15.0.LICENSE', 'README.md', 'LICENSE',
+               'CHANGELOG.md', 'crates/app/assets/argand.toml')
+
+    def test_files_shipped_in_artifacts_keep_their_bytes_through_a_windows_checkout(self):
+        # A checkout that converts line endings would otherwise put CRLF into
+        # what the other platforms ship with LF.
+        original = {relative: (ROOT / relative).read_bytes() for relative in self.SHIPPED}
+        self.assertEqual(hashlib.sha256(original[self.SHIPPED[0]]).hexdigest(),
+                         'f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a')
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
 
@@ -233,23 +239,30 @@ class PackagingTests(unittest.TestCase):
                 return subprocess.run(['git', '-C', str(root), *args], check=True,
                                       text=True, capture_output=True)
 
+            def checkout():
+                """Take every file out of the index again, with the attributes in force."""
+                for relative in self.SHIPPED:
+                    (root / relative).unlink()
+                git('checkout-index', '--all')
+
             git('init', '--quiet')
             git('config', 'core.autocrlf', 'true')
-            target = root / notice_path
-            target.parent.mkdir(parents=True)
-            target.write_bytes(original)
-            git('add', '--', notice_path.as_posix())
-            target.unlink()
-            git('checkout-index', '--all')
-            self.assertNotEqual(hashlib.sha256(target.read_bytes()).hexdigest(), expected)
+            for relative, data in original.items():
+                (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative).write_bytes(data)
+                git('add', '--', relative)
+            checkout()
+            for relative in self.SHIPPED:
+                self.assertNotEqual((root / relative).read_bytes(), original[relative], relative)
             shutil.copyfile(ROOT / '.gitattributes', root / '.gitattributes')
             git('add', '--', '.gitattributes')
-            target.unlink()
-            git('checkout-index', '--all')
-            self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), expected)
-            attributes = git('check-attr', 'text', 'eol', '--', notice_path.as_posix()).stdout
-            self.assertIn('text: set', attributes)
-            self.assertIn('eol: lf', attributes)
+            checkout()
+            for relative in self.SHIPPED:
+                with self.subTest(relative):
+                    self.assertEqual((root / relative).read_bytes(), original[relative])
+            attributes = git('check-attr', 'text', 'eol', '--', *self.SHIPPED).stdout
+            self.assertEqual(attributes.count('text: set'), len(self.SHIPPED))
+            self.assertEqual(attributes.count('eol: lf'), len(self.SHIPPED))
 
     def test_pe_imports_accept_os_and_reject_non_os_in_both_tables(self):
         with tempfile.TemporaryDirectory() as temp:

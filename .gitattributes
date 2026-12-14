@@ -1,1 +1,7 @@
+# Shipped byte for byte in every release artifact, whatever a checkout's line
+# endings are.
 .github/scripts/notices/*.LICENSE text eol=lf
+/README.md text eol=lf
+/LICENSE text eol=lf
+/CHANGELOG.md text eol=lf
+crates/app/assets/argand.toml text eol=lf
