@@ -126,6 +126,10 @@ def write_rpm(tree, output, version, declared):
     """
     tree = Path(tree)
     check_version(LINUX, version)
+    # The Debian build adds its metadata to the tree it is given.
+    if any(path.exists() for path in (tree / 'DEBIAN', tree / 'usr/share/doc' / APP / 'copyright')):
+        raise ValueError('the tree holds the metadata of a Debian build; '
+                         'stage the RPM from a tree of its own')
     with tempfile.TemporaryDirectory(prefix='argand-rpm-') as temp:
         top = Path(temp)
         for name in ('SOURCES', 'SPECS', 'BUILD', 'RPMS', 'SRPMS'):
@@ -133,7 +137,7 @@ def write_rpm(tree, output, version, declared):
         prefix = f'{APP}-{version}'
         archive = top / 'SOURCES' / f'{prefix}.tar.gz'
         with tarfile.open(archive, 'x:gz') as tar:
-            # Only the installed tree: a Debian build may have left its metadata beside it.
+            # Only the installed tree.
             for path in sorted((tree / 'usr').rglob('*')):
                 tar.add(path, arcname=f'{prefix}/' + path.relative_to(tree).as_posix(), filter=_root_owned)
             tar.add(ROOT / 'LICENSE', arcname=f'{prefix}/LICENSE', filter=_root_owned)
@@ -158,6 +162,21 @@ def container(image, script, *arguments, mounts=()):
         raise RuntimeError('the Linux system packages are built and tested with Docker') from error
 
 
+def build_both(tree, output, version, declared):
+    """The `.deb` of a staged tree and its `.rpm`, each from its pinned image."""
+    output = Path(output)
+    # The Debian build writes its metadata into the tree it is given, so it
+    # builds from a copy of its own: the RPM would otherwise ship Debian's
+    # copyright file beside its own documents.
+    with tempfile.TemporaryDirectory(prefix='argand-debian-') as temp:
+        debian = shutil.copytree(tree, Path(temp) / 'tree')
+        container(UBUNTU, 'deb.sh', SOURCE, TREE, f'{OUT}/{deb_name(version)}', version,
+                  mounts=[(debian, TREE, 'rw'), (output, OUT, 'rw')])
+    container(FEDORA, 'rpm.sh', SOURCE, TREE, f'{OUT}/{rpm_name(version)}', version, declared,
+              mounts=[(tree, TREE, 'ro'), (output, OUT, 'rw')])
+    return [output / deb_name(version), output / rpm_name(version)]
+
+
 def build_system_packages(binary_dir, output, version, commit):
     """Build the `.deb` in the pinned Ubuntu image and the `.rpm` in the pinned Fedora one."""
     check_version(LINUX, version)
@@ -166,8 +185,4 @@ def build_system_packages(binary_dir, output, version, commit):
     with tempfile.TemporaryDirectory(prefix='argand-system-') as temp:
         tree = system_tree(binary_dir, Path(temp) / 'tree', version, commit,
                            notice_files, notice_inventory)
-        container(UBUNTU, 'deb.sh', SOURCE, TREE, f'{OUT}/{deb_name(version)}', version,
-                  mounts=[(tree, TREE, 'rw'), (output, OUT, 'rw')])
-        container(FEDORA, 'rpm.sh', SOURCE, TREE, f'{OUT}/{rpm_name(version)}', version,
-                  licenses(notice_inventory), mounts=[(tree, TREE, 'ro'), (output, OUT, 'rw')])
-    return [output / deb_name(version), output / rpm_name(version)]
+        return build_both(tree, output, version, licenses(notice_inventory))

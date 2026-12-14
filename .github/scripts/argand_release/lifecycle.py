@@ -47,12 +47,7 @@ def linux_packages(dist, binary_dir):
         notice_files, notice_inventory = linux.rust_notices()
         tree = linux.system_tree(binary_dir, temp / 'tree', OLDER, 'fixture',
                                  notice_files, notice_inventory)
-        ubuntu, fedora = linux.UBUNTU, linux.FEDORA
-        linux.container(ubuntu, 'deb.sh', linux.SOURCE, linux.TREE, f'{linux.OUT}/{linux.deb_name(OLDER)}',
-                        OLDER, mounts=[(tree, linux.TREE, 'rw'), (packages, linux.OUT, 'rw')])
-        linux.container(fedora, 'rpm.sh', linux.SOURCE, linux.TREE, f'{linux.OUT}/{linux.rpm_name(OLDER)}',
-                        OLDER, linux.licenses(notice_inventory),
-                        mounts=[(tree, linux.TREE, 'ro'), (packages, linux.OUT, 'rw')])
+        linux.build_both(tree, packages, OLDER, linux.licenses(notice_inventory))
         formats = ((linux.UBUNTU, 'deb-lifecycle.sh', linux.deb_name),
                    (linux.FEDORA, 'rpm-lifecycle.sh', linux.rpm_name))
         for image, script, name in formats:

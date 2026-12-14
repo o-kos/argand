@@ -547,6 +547,31 @@ class PackagingTests(unittest.TestCase):
             self.assertIn('./usr/share/doc/argand/copyright\n', listing)
             self.assertNotIn('./bin/argand.toml', listing)
 
+    @unittest.skipUnless(shutil.which('dpkg-deb') is not None, DPKG)
+    def test_an_rpm_is_refused_from_a_tree_the_debian_build_wrote_into(self):
+        # The Debian build adds its metadata to the tree it is given. An RPM
+        # built from that tree shipped Debian's copyright file.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            tree = linux.system_tree(binaries(root / 'binaries'), root / 'tree', '0.2.0', 'fixture-commit',
+                                     *fixture_notices())
+            linux.write_deb(tree, root / linux.deb_name('0.2.0'), '0.2.0', 'libc6 (>= 2.34)')
+            with self.assertRaisesRegex(ValueError, 'metadata of a Debian build'):
+                linux.write_rpm(tree, root / linux.rpm_name('0.2.0'), '0.2.0', 'MIT')
+
+    @unittest.skipUnless(os.name == 'posix' and Path('/bin/true').exists(), LINUX_BINARY)
+    def test_the_deb_and_the_rpm_are_built_from_separate_trees(self):
+        with tempfile.TemporaryDirectory() as temp:
+            dist = Path(temp) / 'dist'
+            dist.mkdir()
+            with patch.object(linux, 'container') as container, \
+                    patch.object(linux, 'rust_notices', return_value=fixture_notices()):
+                linux.build_system_packages(binaries(Path(temp) / 'binaries'), dist, '0.2.0', 'fixture-commit')
+            trees = [call.kwargs['mounts'][0][0] for call in container.call_args_list]
+            scripts = [call.args[1] for call in container.call_args_list]
+        self.assertEqual(scripts, ['deb.sh', 'rpm.sh'])
+        self.assertNotEqual(trees[0], trees[1])
+
     def test_release_set_refuses_anything_but_the_whole_release(self):
         expected = release_set.artifact_names('0.2.0')
         self.assertEqual(len(expected), 8)
