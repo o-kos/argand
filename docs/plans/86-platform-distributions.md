@@ -150,7 +150,15 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
   On macOS the record sits at the root of the disk image, beside `Argand.app`,
   and names the signed executable: every further signature changes the
   executable, so a record inside the bundle could not name the executable the
-  bundle ends up with.
+  bundle ends up with. In the Debian and RPM packages it is installed under
+  `/usr/share/argand`, beside the template and not among the documents:
+  container images and minimal systems leave `/usr/share/doc` out when they
+  install a package.
+- The Windows check looks for a configuration written anywhere under the
+  user's profile, except in the directory of the template the installer
+  placed: a per-user installation lives inside the profile. The session file
+  is the application's own from the first launch on, for every installation
+  scope that follows.
 - Both user files are compared byte for byte up to the first start of the
   application, which is the Linux Xvfb start and the reported launch attempts
   on the other two systems. The application rewrites the session file that is
