@@ -442,6 +442,7 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('AppId={{' + installer.APP_ID + '}', text)
         self.assertEqual(installer.APP_ID, 'B9A84F2D-5983-489F-BCAA-0F1DC3A79EF2')
         for line in ('AppName="Argand"', 'AppVersion=0.2.0', 'VersionInfoCompany="Oleg Kosyankov"',
+                     f'VersionInfoCopyright="{COPYRIGHT}"',
                      'OutputBaseFilename=argand-v0.2.0-x86_64-pc-windows-msvc-setup',
                      # The lifecycle check looks for the shortcut in a folder of this name.
                      f'DefaultGroupName={NAME}', 'PrivilegesRequired=lowest', 'CloseApplications=yes'):

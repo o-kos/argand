@@ -12,6 +12,7 @@ AppSupportURL="$REPOSITORY"
 AppUpdatesURL="$REPOSITORY/releases"
 VersionInfoVersion=$VERSION
 VersionInfoCompany="$PUBLISHER"
+VersionInfoCopyright="$COPYRIGHT"
 VersionInfoDescription="$DESCRIPTION"
 VersionInfoProductName="$NAME"
 VersionInfoProductVersion=$VERSION

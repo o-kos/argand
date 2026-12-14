@@ -7,8 +7,8 @@ import string
 import subprocess
 import tempfile
 
-from . import (APP, ICON, NAME, PUBLISHER, REPOSITORY, ROOT, TEMPLATES, TEMPLATE_PLACE, WINDOWS,
-               check_version, description)
+from . import (APP, COPYRIGHT, ICON, NAME, PUBLISHER, REPOSITORY, ROOT, TEMPLATES, TEMPLATE_PLACE,
+               WINDOWS, check_version, description)
 from .portable import stage_app
 
 SCRIPT = TEMPLATES / 'argand.iss'
@@ -33,6 +33,7 @@ def script_text(stage, output, version):
         'APP_ID': APP_ID,
         'NAME': NAME,
         'VERSION': version,
+        'COPYRIGHT': COPYRIGHT,
         'PUBLISHER': PUBLISHER,
         'DESCRIPTION': description(),
         'REPOSITORY': REPOSITORY,
