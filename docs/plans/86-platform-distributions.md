@@ -227,14 +227,14 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
 | Tag validation checks main ancestry, workspace version and the matching changelog entry before publishing. | The existing `verify` job precedes every build and publish job; its rejections are covered by `test_release_notes_and_version_rejections_without_cargo`. | Met by the existing `verify` job, which this change did not alter, and by its test. | Publication is not exercised before a real tag. |
-| Linux, Windows and macOS explicitly pass the required checks and build with their native GUI dependencies; incomplete or failed platform builds cannot publish a partial official release. | Three packaging jobs; publish runs only after a result check requiring `success` from each platform and a check that the required artifact set is complete. Policy tests iterate failed, cancelled, skipped and absent results, and missing files. | Met. The fifth full run's gate required `success` from each platform through the outputs the reusable workflow declares, and the policy tests cover the other results. | None. |
+| Linux, Windows and macOS explicitly pass the required checks and build with their native GUI dependencies; incomplete or failed platform builds cannot publish a partial official release. | Three packaging jobs; publish runs only after a result check requiring `success` from each platform and a check that the required artifact set is complete. Policy tests iterate failed, cancelled, skipped and absent results, and missing files. | Met. The gate of the passing full run required `success` from each platform through the outputs the reusable workflow declares, and the policy tests cover the other results. | None. |
 | Artifacts install, start, upgrade and uninstall on clean supported OS environments, with the proper application name, icons, desktop integration and runtime dependencies. | Lifecycle tests: `.deb` in `ubuntu:24.04`, `.rpm` in a pinned Fedora, the installer on Windows Server 2025, the DMG on macOS 26. Start is `--version` everywhere, a GUI start under Xvfb on Linux. | Met in CI. Both Linux packages with a start under Xvfb, the installer in both scopes and the bundle with a successful launch attempt. | The GUI start on Windows and macOS is the reported launch attempt, which succeeded in two runs and is not a required check. Clean environments are containers and ephemeral runners, not physical machines. Other distributions are untested. |
 | Every Argand distribution includes `crates/app/assets/argand.toml` from the single source. | Packaging copies the file and refuses to continue if the copy differs from the source; lifecycle tests re-read the installed copy. | Met. Byte for byte the source in every artifact that was opened, and every lifecycle check re-reads the installed copy. | None. |
 | The installed template location and the editable user configuration path are documented for each package; a packaged default must not shadow the user's configuration. | README table per artifact; packaging refuses a template beside an executable. | Met. The README names the installed location and the user paths for each artifact, packaging refuses a template beside an executable, and every lifecycle check finds no other `argand.toml` under the home directory. | None. |
 | Install/upgrade/uninstall preserves existing user configuration and session data; packages do not write defaults into the home directory; a non-default numeric locale is tested across an upgrade. | Lifecycle tests place `argand.toml` with `number_format = "de-DE"` and a session file first, compare both byte for byte after the upgrade, and find no other `argand.toml` under the home directory. The Linux start test requires the log to show the user's file loaded. Once the application has run, its session file may hold what it wrote, and removal must leave that file and the unchanged configuration in place. No package has maintainer scripts. | Met in CI. Every lifecycle check compared both user files before the first start and the configuration after it, and found no other configuration file. | Only the Linux start test requires the user's configuration to be loaded. The launch attempts on Windows and macOS logged it too, but are reported rather than required. |
 | Artifact contents and the sample configuration are verified in CI, including configuration loading and agreement with built-in defaults. | Packaging checks run for every artifact in CI; `cargo test` on three platforms keeps the template equal to `Config::default()`; the Linux start test shows a configuration being loaded. | Met. The packaging checks ran on every platform, `cargo test` passed on the three, and the Linux starts show the user's configuration loaded. | None. |
 | Assets, checksums and notes are published only after the complete matrix succeeds; signing, notarization and package-manager requirements, credentials and failure handling are defined explicitly. | The publish gate; `SHA256SUMS` over every artifact; README and CONTRIBUTING state that artifacts are unsigned, what SmartScreen and Gatekeeper then do, what signing and each package manager would require, and that publication is all-or-nothing. | Met as far as a tag allows: the gate, `verify-release` and the checksum step are in place with policy tests, and the README and CONTRIBUTING state the rest. | The publish job runs for the first time at a real tag. |
-| The tag-to-release process and supported installation commands are documented, and the full pipeline is exercised without publishing a production release first. | README and CONTRIBUTING; full CI on the branch produces the artifacts through the same reusable jobs and publishes them as workflow artifacts. | Met. The fifth full run produced every artifact through the jobs a tag runs, and the README and CONTRIBUTING document the process. | The release trigger and publish job are not exercised before a real tag. |
+| The tag-to-release process and supported installation commands are documented, and the full pipeline is exercised without publishing a production release first. | README and CONTRIBUTING; full CI on the branch produces the artifacts through the same reusable jobs and publishes them as workflow artifacts. | Met. The passing full run produced every artifact through the jobs a tag runs, and the README and CONTRIBUTING document the process. | The release trigger and publish job are not exercised before a real tag. |
 
 ## Implementation steps
 
@@ -272,7 +272,8 @@ tasks.
 Status on 2026-12-10, before any CI run: every implementation step was written
 and committed, none marked complete, because completion includes the check its
 line names and those need CI. What was checked and found that day follows; the
-status of 2026-12-14, after the fifth dispatched full run, comes after it.
+status of 2026-12-14, after the first dispatched full run to pass, comes
+after it.
 
 Passed locally, none of it with a compiler:
 
@@ -340,30 +341,35 @@ gate.
 What the dispatched full runs found. Each round was corrected before the next
 run:
 
-- The first run: Inno Setup resolved its output directory against the script's
+- The first run, on 2026-12-10, failed in the policy tests, in the resource
+  test and in packaging: a `.gitignore` rule kept the packaging package's
+  `__init__.py` out of the repository, so the tool could not be imported, and
+  the resource test expected `FILEVERSION 0,3,4,0` where the generator writes
+  `0, 3, 4, 0`. The run that followed was cancelled and superseded.
+- The next run: Inno Setup resolved its output directory against the script's
   own directory, which is removed after the compilation, so the installer was
   lost. `dpkg-shlibdeps` on Ubuntu 24.04 has no `--package` option. The macOS
   record named the executable before the ad-hoc signature changed it. The Linux
   lifecycle scripts received package file names where they expect versions.
   Removing the RPM could take the icon theme away with a dependency. The
   uninstaller command is also recorded without quotes.
-- The second run: Ubuntu 24.04 names the Wayland EGL package `libwayland-egl1`.
+- The next run: Ubuntu 24.04 names the Wayland EGL package `libwayland-egl1`.
   The Windows stand-in for an earlier release was compared with the version its
   executable carries in its resources. apt reports an uninstallable dependency
   by name. A scan of a Windows profile stops at every junction, not only at the
   names known to lead back into the profile.
-- The third run: the Debian and RPM packages install `BUILD-INFO.json` under
+- The next run: the Debian and RPM packages install `BUILD-INFO.json` under
   `/usr/share/argand`, where it was among the documents before. The Windows
   check took the template the installer places in a per-user installation for a
   configuration the application had written. The disk image was written through
   a relative path into a directory that nothing created, and a failed command
   reported its status alone.
-- The fourth run: all three packaging jobs passed and the gate of the full CI
+- The next run: all three packaging jobs passed and the gate of the full CI
   failed, because the reusable packaging workflow declared no outputs and the
   gate read no platform result. Each platform's result is declared as an output
   of the workflow now, and a policy test requires the callers to read exactly
   those.
-- Found by reading after the fourth run: the Debian build writes its control
+- Found by reading after that run: the Debian build writes its control
   files and its copyright file into the tree it is given, so the RPM built from
   the same tree shipped Debian's copyright file. Each package is built from a
   tree of its own now, and the RPM refuses a tree that holds the metadata of a
@@ -372,7 +378,7 @@ run:
   the rule now covers the README, the licence, the changelog and the template
   at the root of the repository, and nothing else.
 
-Status on 2026-12-14, after the fifth dispatched run:
+Status on 2026-12-14, after the first dispatched run to pass:
 
 - [Full CI run 49255739417](https://github.com/o-kos/argand/actions/runs/49255739417)
   passed on the revision that holds every code change of this Pull Request: the
