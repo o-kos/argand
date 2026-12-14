@@ -11,6 +11,15 @@ on:
         description: The commit to build and package
         type: string
         required: true
+    # What each platform concluded, for the gate of the caller. A reused
+    # workflow passes on only the outputs that are declared here.
+    outputs:
+      linux:
+        value: ${{ jobs.result.outputs.linux }}
+      windows:
+        value: ${{ jobs.result.outputs.windows }}
+      macos:
+        value: ${{ jobs.result.outputs.macos }}
 
 # Nothing here writes to the repository.
 permissions:
