@@ -545,7 +545,7 @@ change touches launch-time event delivery and must preserve editing guards.
       launch with a file and subsequent opening of another file through Launch
       Services from the packaged bundle. Keep native Finder appearance and
       hands-on desktop acceptance separate from runner evidence.
-- [ ] Record current-revision CI, artifact inspection and the third review.
+- [x] Record current-revision CI, artifact inspection and the third review.
 
 The Finder follow-up passed [full CI run 49492417503](https://github.com/o-kos/argand/actions/runs/49492417503): its macOS lifecycle opened the FLAC using
 Launch Services on cold start and the WAV in the same process. Successful
@@ -561,6 +561,31 @@ prompt owns the first. The pending action stays attached to the document that
 prompted it. The initial CI exposed an overlong Shell constructor; the
 selection-hint constructor now mirrors the existing analysis-hint constructor
 without a lint suppression.
+
+### Third review follow-up
+
+The third review confirmed the earlier fixes and cold/warm opening through
+Launch Services. All four new findings were accepted:
+
+1. A later Open could interfere while the first Open was waiting for Save.
+   Competing requests are now refused during the Save As prompt and a save
+   with a document continuation. Ordinary background saves are unaffected.
+   The regressions cover a second Open during each of these phases and
+   cancellation of the Save As prompt.
+2. The Debian file name in the install example and artifact table now matches
+   the actual file, with no `v` before the version.
+3. Windows lifecycle checks both fixture paths before creating either file,
+   creates them exclusively, and removes only its own observed fixture data.
+   Policy tests cover a pre-existing session and cleanup on success and failure.
+4. The contributor guide distinguishes install/upgrade/removal checks from
+   the contents, version and aspec render checks of the portable archives.
+
+The follow-up passed [full CI run 49498314522](https://github.com/o-kos/argand/actions/runs/49498314522), including both macOS document-open events and
+all package lifecycle checks. In a fresh clone 36 packaging, 9 Ubuntu-source,
+4 CI-result and 4 release-gate tests passed without compiling Rust locally.
+The downloaded artifacts were verified against their build records.
+The three review rounds are exhausted; no additional round has been run
+against the follow-up fixes.
 
 ## Post-completion
 
