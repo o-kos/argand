@@ -512,6 +512,27 @@ Dependency evidence has a limit: Linux opens `libwayland-client.so.0`,
 `libEGL` is not. It was absent in the container where the application started
 under Xvfb. That start is not a test of every native graphics path.
 
+### Second review follow-up
+
+The second review found no blocking defect in the release or CI gates and
+reported six issues. Five have been addressed: macOS packaging refuses an
+existing output directory, Windows lifecycle rejects incomplete installation
+entries, macOS compares user files after initial installation, Linux verifies
+that an upgrade did not change the software Vulkan driver before preparing the
+test stack, and release-set verification rejects directories. The acceptance
+table distinguishes checked resources and trial launch from observed desktop
+appearance.
+
+The dispatched [full CI run 49486125758](https://github.com/o-kos/argand/actions/runs/49486125758) passed all platform tests, packaging and lifecycle jobs,
+`package result` and `ci/full`. A fresh clone passed 35 packaging, 9 Ubuntu-source,
+4 CI-result and 4 release-gate tests without a local Rust build. The downloaded
+artifact records were verified against the binaries and the run's source.
+
+Open before the final review: the macOS bundle declares alternate WAV and FLAC
+document types, but the application does not handle document-open events from
+Finder. The direct bundle launch tested by CI does not verify that path. The
+handling of this review finding is pending an owner decision.
+
 ## Post-completion
 
 - The first real tag exercises the release trigger and publication; that
