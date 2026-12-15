@@ -52,5 +52,8 @@ embed-resource = "3.0"
 argand-core = { workspace = true, features = ["testutil"] }
 argand-io = { workspace = true, features = ["testutil"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+url = "2.5"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true

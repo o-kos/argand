@@ -18,6 +18,15 @@ missing timestamp spans and short input, and publish only complete output. The
 native WAVE reader remains responsible for RF64/BW64; the decoder's WAVE reader
 continues to accept RIFF only.
 
+## Opening documents from macOS
+
+The GPUI application registers for Launch Services document-open events before
+its event loop starts. The Shell receives the first local file URL of each
+event after the window exists. It uses the same guarded open path as the File
+menu. A second request while the unsaved-edits prompt is active cannot replace
+the pending request, and the answer applies only to the document it asked about.
+The event bridge neither reads files nor creates additional windows.
+
 ## Saving (#186)
 
 The Save menu and app-level shortcut use `Shell::can_save_edits` for availability.

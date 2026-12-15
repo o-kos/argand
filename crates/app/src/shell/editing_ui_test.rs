@@ -357,8 +357,13 @@ fn opening_another_file_asks_about_unsaved_edits_first(cx: &mut TestAppContext) 
     shell.update_in(cx, |shell, window, cx| {
         shell.open(Origin::new(PathBuf::from("/captures/b.iqw")), window, cx);
     });
+    // A Finder event can arrive while the unsaved-edits prompt is still open.
+    shell.update_in(cx, |shell, window, cx| {
+        shell.open(Origin::new(PathBuf::from("/captures/c.iqw")), window, cx);
+    });
     cx.simulate_prompt_answer("Discard");
     cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
     assert_eq!(opened(cx), Some(PathBuf::from("/captures/b.iqw")));
 }
 
