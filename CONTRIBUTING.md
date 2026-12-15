@@ -560,8 +560,10 @@ The tag starts `.github/workflows/release.yml`, which verifies the tag against t
 workspace version and changelog, runs source-toolkit tests, then calls
 `.github/workflows/package.yml` from the verified commit. That workflow builds
 `argand` and `aspec` in source-toolkit mode on Linux and Windows, and `argand`
-alone on macOS, which ships no `aspec`. It packages each target's artifacts and
-checks that each one installs, upgrades and removes. On Linux it also starts the
+alone on macOS, which ships no `aspec`. The portable archives are checked for
+their contents, binary versions and an `aspec` render. CI installs, upgrades and
+removes the two Linux packages, Windows Setup and the macOS bundle. On Linux it
+also starts the
 installed application under Xvfb with Mesa's software Vulkan driver. On macOS
 it requires a cold and a warm document open via Launch Services. On Windows it
 attempts a start and records the outcome. Windows release builds

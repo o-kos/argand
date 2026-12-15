@@ -113,7 +113,7 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 
 - Artifact set per tag, all covered by `SHA256SUMS`:
   - `argand-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz` (existing),
-    `argand_vX.Y.Z_amd64.deb`, `argand-X.Y.Z-1.x86_64.rpm`;
+    `argand_X.Y.Z_amd64.deb`, `argand-X.Y.Z-1.x86_64.rpm`;
   - `argand-vX.Y.Z-x86_64-pc-windows-msvc.zip` (existing) and
     `argand-vX.Y.Z-x86_64-pc-windows-msvc-setup.exe`;
   - `argand-vX.Y.Z-aarch64-apple-darwin.dmg` containing `Argand.app`;

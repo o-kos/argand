@@ -57,7 +57,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 | Platform | Artifacts |
 | --- | --- |
-| Linux x86-64 | `argand_vX.Y.Z_amd64.deb`, `argand-X.Y.Z-1.x86_64.rpm`, `argand-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux x86-64 | `argand_X.Y.Z_amd64.deb`, `argand-X.Y.Z-1.x86_64.rpm`, `argand-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz` |
 | Windows x86-64 | `argand-vX.Y.Z-x86_64-pc-windows-msvc-setup.exe`, `argand-vX.Y.Z-x86_64-pc-windows-msvc.zip` |
 | macOS, Apple Silicon | `argand-vX.Y.Z-aarch64-apple-darwin.dmg` |
 | Command line, Linux and Windows | `aspec-vX.Y.Z-<target>.tar.gz`, `aspec-vX.Y.Z-<target>.zip` |
@@ -77,7 +77,7 @@ driver with its ICD. No shared libraries are bundled and no library path is
 overridden.
 
 ```sh
-sudo apt install ./argand_vX.Y.Z_amd64.deb     # Debian and Ubuntu
+sudo apt install ./argand_X.Y.Z_amd64.deb     # Debian and Ubuntu
 sudo dnf install ./argand-X.Y.Z-1.x86_64.rpm   # Fedora
 ```
 
