@@ -117,14 +117,16 @@ jobs:
           name: release-notes
           path: notes
 
-      # A release is all or nothing: every platform must have succeeded, and
-      # exactly the expected artifacts must have arrived.
+      # A release is all or nothing: every platform and the packaging workflow
+      # itself must have succeeded, and exactly the expected artifacts must have
+      # arrived.
       - name: Require every packaging platform
         env:
           LINUX_RESULT: ${{ needs.package.outputs.linux }}
           WINDOWS_RESULT: ${{ needs.package.outputs.windows }}
           MACOS_RESULT: ${{ needs.package.outputs.macos }}
-        run: bash .github/scripts/release-result.sh "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"
+          WORKFLOW_RESULT: ${{ needs.package.result }}
+        run: bash .github/scripts/release-result.sh "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT" "$WORKFLOW_RESULT"
 
       - name: Require exactly the complete release
         run: python3 .github/scripts/package-release.py verify-release --dist dist

@@ -145,10 +145,13 @@ jobs:
           WINDOWS_RESULT: ${{ needs.windows.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
         run: bash .github/scripts/ci-result.sh "$FULL" "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"
+      # The outputs of the reused workflow are set even when one of its steps
+      # fails, so its own result is required beside them.
       - name: Require every packaging platform
         if: github.event_name != 'pull_request' || !github.event.pull_request.draft
         env:
           LINUX_RESULT: ${{ needs.package.outputs.linux }}
           WINDOWS_RESULT: ${{ needs.package.outputs.windows }}
           MACOS_RESULT: ${{ needs.package.outputs.macos }}
-        run: bash .github/scripts/release-result.sh "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"
+          WORKFLOW_RESULT: ${{ needs.package.result }}
+        run: bash .github/scripts/release-result.sh "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT" "$WORKFLOW_RESULT"
