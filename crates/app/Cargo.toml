@@ -44,7 +44,7 @@ toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
-[build-dependencies]
+[target.'cfg(target_os = "windows")'.build-dependencies]
 # Already in the locked graph as the toolkit's own resource compiler.
 embed-resource = "3.0"
 

@@ -23,12 +23,19 @@ fn main() {
         println!("cargo:rustc-env=ARGAND_GIT_{name}={value}");
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        // Windows reads an application's icon and version from its executable,
+        // and nothing else supplies them there. The compiler of the resources
+        // is a dependency of a build on Windows, where it runs.
+        #[cfg(not(windows))]
+        panic!("the Windows resources are embedded by a build on Windows");
+        #[cfg(windows)]
         embed_windows_resources(&manifest);
     }
 }
 
 /// Windows reads an application's icon and version from its executable, and
 /// nothing else supplies them there.
+#[cfg(windows)]
 fn embed_windows_resources(manifest: &std::path::Path) {
     let script =
         std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default()).join("argand.rc");
@@ -47,6 +54,7 @@ fn embed_windows_resources(manifest: &std::path::Path) {
 }
 
 /// The three numeric parts of the package version, as Cargo reports them.
+#[cfg(windows)]
 fn package_version() -> build_resources::Version {
     let part = |name: &str| std::env::var(format!("CARGO_PKG_VERSION_{name}")).unwrap_or_default();
     build_resources::Version {
