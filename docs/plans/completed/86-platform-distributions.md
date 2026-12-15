@@ -528,10 +528,24 @@ The dispatched [full CI run 49486125758](https://github.com/o-kos/argand/actions
 4 CI-result and 4 release-gate tests without a local Rust build. The downloaded
 artifact records were verified against the binaries and the run's source.
 
-Open before the final review: the macOS bundle declares alternate WAV and FLAC
-document types, but the application does not handle document-open events from
-Finder. The direct bundle launch tested by CI does not verify that path. The
-handling of this review finding is pending an owner decision.
+### Finder document opening follow-up
+
+The owner directed: «Чини, после исправления давай накинем новый tag и убедимся,
+что в github появился release с пакетами». Apply the Finder fix in this Draft
+Pull Request; release preparation, version and publication are separate from
+implementation. The existing Class A role assignments apply because this
+change touches launch-time event delivery and must preserve editing guards.
+
+- [ ] Register the toolkit's macOS open-URL callback before the event loop starts.
+      Hand a local file path to the window after it is ready, and handle later
+      requests through the same route. Argand remains single-document: open
+      the first valid local file from each system event. Do not fetch remote
+      URLs, bypass unsaved changes, or change the Windows/Linux entry points.
+- [ ] Check percent-encoded paths and rejection of nonlocal inputs. Exercise
+      launch with a file and subsequent opening of another file through Launch
+      Services from the packaged bundle. Keep native Finder appearance and
+      hands-on desktop acceptance separate from runner evidence.
+- [ ] Record current-revision CI, artifact inspection and the third review.
 
 ## Post-completion
 
