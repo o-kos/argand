@@ -70,9 +70,10 @@ fn the_resource_compiler_finds_an_icon_outside_the_ansi_code_page() {
         .arg(&script)
         .status()
         .expect("the resource compiler starts");
+    let resource_written = output.is_file();
     let _ = std::fs::remove_dir_all(&scratch);
     assert!(
-        status.success() && output.is_file(),
+        status.success() && resource_written,
         "the resource compiler did not find the icon: {status}"
     );
 }
