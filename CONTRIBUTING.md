@@ -388,7 +388,7 @@ when upgrading the Linux image. `test-ubuntu-packages.py` runs before installati
 in both CI tiers, using signed local repositories and download-only APT operations.
 The aggregate `ci/full` is the required check after the staged protection migration.
 
-No test job has a GPU, so none of the `cargo test` jobs opens a window. What they cover is that the workspace builds on every supported platform and that everything not needing a window passes; the application's own configuration and geometry logic is written to be testable without one. `package.yml`, which full CI and the release workflow call, goes one step further: on Linux it starts the installed application under Xvfb with Mesa's software Vulkan driver and requires the log to show a user configuration loaded. On Windows and macOS it attempts a start of the installed application as well, but records the outcome instead of requiring it, because no check there can tell whether a window opened. What it requires on every platform is the installed executable's `--version`.
+No test job has a GPU, so none of the `cargo test` jobs opens a window. What they cover is that the workspace builds on every supported platform and that everything not needing a window passes; the application's own configuration and geometry logic is written to be testable without one. `package.yml`, which full CI and the release workflow call, goes one step further: on Linux it starts the installed application under Xvfb with Mesa's software Vulkan driver and requires the log to show a user configuration loaded. On macOS it uses Launch Services to open a FLAC on startup and a WAV in the same running bundle, checking the recorded successful opens. On Windows it attempts a start and reports the outcome without requiring it. What it requires on every platform is the installed executable's `--version`.
 
 Performance probes are explicit `[[bench]]` targets with `harness = false` and
 `test = false`. Ordinary `cargo test --locked` does not build them. The
@@ -562,8 +562,9 @@ workspace version and changelog, runs source-toolkit tests, then calls
 `argand` and `aspec` in source-toolkit mode on Linux and Windows, and `argand`
 alone on macOS, which ships no `aspec`. It packages each target's artifacts and
 checks that each one installs, upgrades and removes. On Linux it also starts the
-installed application, under Xvfb with Mesa's software Vulkan driver; on Windows
-and macOS it attempts a start and records the outcome. Windows release builds
+installed application under Xvfb with Mesa's software Vulkan driver. On macOS
+it requires a cold and a warm document open via Launch Services. On Windows it
+attempts a start and records the outcome. Windows release builds
 select a static CRT with `-C target-feature=+crt-static` and an explicit target.
 No installed GPUI Kit SDK is used by these portable builds.
 

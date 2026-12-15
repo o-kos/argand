@@ -147,9 +147,10 @@ operation byte for byte. On Linux the installed application is also started
 without a GPU, under Xvfb with Mesa's software Vulkan driver, and must load that
 user configuration. Once the application has run, its session file holds what it
 wrote, because that file is its own, and what follows must leave it as it is
-then. On Windows and macOS a start is attempted too, and its outcome is recorded
-rather than required: no check there can see whether a window opened, and none
-shows how an icon appears in Explorer, the Dock or Finder.
+then. On macOS, the installed bundle must open a FLAC via Launch Services on
+startup and a WAV in the same running process, as requested by Finder's Open
+With. A Windows start is attempted and reported, not required. These checks do
+not show how an icon appears in Explorer, the Dock or Finder.
 
 ## Build
 

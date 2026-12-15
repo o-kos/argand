@@ -162,8 +162,7 @@ jobs:
             --binary-dir target/aarch64-apple-darwin/release \
             --target aarch64-apple-darwin --output dist
 
-      # Whether a runner can host the application is reported, not required.
-      - name: Install, upgrade and remove the bundle
+      - name: Install, upgrade, open documents and remove the bundle
         run: |
           python3 .github/scripts/test-release-lifecycle.py macos \
             --dist dist --binary-dir target/aarch64-apple-darwin/release

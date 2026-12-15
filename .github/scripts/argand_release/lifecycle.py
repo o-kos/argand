@@ -11,12 +11,15 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
 import time
+import tomllib
+import wave
 
-from . import (APP, IDENTIFIER, NAME, PUBLISHER, TEMPLATE, TEMPLATE_PLACE, WINDOWS, run, sha256,
+from . import (APP, IDENTIFIER, NAME, PUBLISHER, ROOT, TEMPLATE, TEMPLATE_PLACE, WINDOWS, run, sha256,
                version)
 from . import installer, linux, macos, portable
 
@@ -295,16 +298,74 @@ def check_macos(app, record, release):
                           record, release, program)
 
 
+def bundle_processes(app):
+    """Only instances of the executable in this check's temporary bundle."""
+    executable = str(app / 'Contents/MacOS' / APP)
+    processes = subprocess.check_output(['ps', '-axww', '-o', 'pid=,command='], text=True)
+    return {int(pid) for pid, command in (line.split(maxsplit=1) for line in processes.splitlines())
+            if command == executable or command.startswith(f'{executable} ')}
+
+
+def wait_for_recent(session, capture):
+    """History only records a capture after its reader has opened successfully."""
+    deadline = time.monotonic() + LAUNCH_SECONDS
+    while time.monotonic() < deadline:
+        with session.open('rb') as stream:
+            recent = tomllib.load(stream).get('recent', [])
+        if recent and Path(recent[0]['path']) == capture:
+            return
+        time.sleep(0.25)
+    raise ValueError(f'Launch Services did not open {capture.name}')
+
+
+def check_macos_document_open(app, home, session):
+    """Send document events to a cold bundle and to the same running instance."""
+    cold = home / 'cold #т.flac'
+    warm = home / 'warm %.wav'
+    shutil.copyfile(ROOT / '.github/scripts/fixtures/iq-2k.flac', cold)
+    with wave.open(str(warm), 'wb') as audio:
+        audio.setparams((1, 2, 48000, 0, 'NONE', 'not compressed'))
+        audio.writeframes(bytes(48000 * 2))
+    log = home / 'argand-open.log'
+    log.touch()
+    try:
+        subprocess.run(
+            ['open', '-n', '-a', str(app), '--env', f'HOME={home}', '--stderr', str(log), str(cold)],
+            check=True, timeout=LAUNCH_SECONDS)
+        wait_for_recent(session, cold)
+        processes = bundle_processes(app)
+        if len(processes) != 1:
+            raise ValueError(f'expected one running bundle after opening {cold.name}, got {processes}')
+        subprocess.run(['open', '-a', str(app), str(warm)], check=True, timeout=LAUNCH_SECONDS)
+        wait_for_recent(session, warm)
+        if bundle_processes(app) != processes:
+            raise ValueError('opening a document in the running bundle replaced the process')
+        print('Launch Services opened the FLAC on startup and the WAV in the same process', flush=True)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print(log.read_text(errors='replace'), flush=True)
+        raise
+    finally:
+        for pid in bundle_processes(app):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGTERM)
+        deadline = time.monotonic() + LAUNCH_SECONDS
+        while bundle_processes(app):
+            if time.monotonic() >= deadline:
+                raise ValueError(f'the temporary bundle did not exit: {app}')
+            time.sleep(0.25)
+
+
 def macos_bundle(dist, binary_dir):
     current = version()
     image = dist / macos.image_name(current)
     if not image.is_file():
         raise ValueError(f'missing {image}; package the release before checking it')
     with tempfile.TemporaryDirectory(prefix='argand-lifecycle-') as temp:
-        temp = Path(temp)
+        temp = Path(temp).resolve()
         home = temp / 'home'
         support = home / 'Library/Application Support/argand'
-        user_files = {support / 'argand.toml': CONFIG, support / 'session.toml': SESSION}
+        session = support / 'session.toml'
+        user_files = {support / 'argand.toml': CONFIG, session: SESSION}
         for path, content in user_files.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
@@ -320,7 +381,8 @@ def macos_bundle(dist, binary_dir):
             shutil.copytree(volume / f'{NAME}.app', installed, symlinks=True)
             check_macos(installed, volume / 'BUILD-INFO.json', current)
         check_user_files(user_files, home)
-        report_launch(installed / 'Contents/MacOS' / APP, home, user_files)
+        check_macos_document_open(installed, home, session)
+        user_files[session] = session.read_bytes()
         shutil.rmtree(installed)
         check_user_files(user_files, home)
 
