@@ -193,4 +193,4 @@ jobs:
           LINUX_RESULT: ${{ needs.linux.result }}
           WINDOWS_RESULT: ${{ needs.windows.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
-        run: bash .github/scripts/release-result.sh "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"
+        run: bash .github/scripts/ci-result.sh true "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"

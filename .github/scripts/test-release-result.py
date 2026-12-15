@@ -62,6 +62,17 @@ class ReleaseResultTests(unittest.TestCase):
             with self.subTest(count):
                 self.assertFalse(self.accepts(*("success",) * count))
 
+    def test_packaging_checks_platforms_before_the_caller_checks_the_workflow(self):
+        package = (WORKFLOWS / "package.yml").read_text()
+        lines = nested(package, "jobs", "result")
+        commands = [line.strip() for line in lines if line.lstrip().startswith("run:")]
+        self.assertEqual(commands, [
+            'run: bash .github/scripts/ci-result.sh true "$LINUX_RESULT" "$WINDOWS_RESULT" "$MACOS_RESULT"',
+        ])
+        for platform in PLATFORMS:
+            self.assertIn(f"{platform.upper()}_RESULT: ${{{{ needs.{platform}.result }}}}",
+                          [line.strip() for line in lines])
+
     def test_the_packaging_workflow_hands_each_platform_s_result_to_its_callers(self):
         package = (WORKFLOWS / "package.yml").read_text()
         declared = [line.strip() for line in nested(package, "on", "workflow_call", "outputs")]
