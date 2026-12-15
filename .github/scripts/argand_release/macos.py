@@ -101,17 +101,17 @@ def disk_image(app, output, version):
         os.symlink('/Applications', folder / 'Applications')
         # Not quiet: hdiutil names the reason of a failure, which a failure reports.
         run('hdiutil', 'create', '-volname', f'{NAME} {version}', '-srcfolder', str(folder),
-            '-ov', '-format', 'UDZO', str(output))
+            '-format', 'UDZO', str(output))
     run('hdiutil', 'verify', str(output))
     return output
 
 
 def build_app(binary_dir, output, version, commit):
     check_version(MACOS, version)
+    output = Path(output)
+    # Each packaging command writes to a new directory.
+    output.mkdir(parents=True)
     notice_files, notice_inventory = rust_notices()
-    output = Path(output).resolve()
-    # hdiutil does not create the directory of the image it writes.
-    output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='argand-release-') as temp:
         app = sealed_app(binary_dir, temp, version, commit, notice_files, notice_inventory)
         return disk_image(app, output / image_name(version), version)

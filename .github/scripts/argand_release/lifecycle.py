@@ -134,11 +134,15 @@ def uninstall_entry(scope):
     """What Add/Remove Programs lists, and where the installation is."""
     import winreg
     try:
-        with winreg.OpenKey(getattr(winreg, SCOPES[scope]), UNINSTALL, 0,
-                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
-            return {name: winreg.QueryValueEx(key, name)[0] for name in ENTRY_FIELDS}
+        key = winreg.OpenKey(getattr(winreg, SCOPES[scope]), UNINSTALL, 0,
+                             winreg.KEY_READ | winreg.KEY_WOW64_64KEY)
     except FileNotFoundError:
         return None
+    with key:
+        try:
+            return {name: winreg.QueryValueEx(key, name)[0] for name in ENTRY_FIELDS}
+        except FileNotFoundError as error:
+            raise ValueError(f'Argand has an incomplete installation entry for {scope}') from error
 
 
 def shortcut(scope):
@@ -310,6 +314,7 @@ def macos_bundle(dist, binary_dir):
         # Moving a bundle into Applications, then replacing it with a newer one.
         shutil.copytree(older, installed, symlinks=True)
         check_macos(installed, temp / 'BUILD-INFO.json', OLDER)
+        check_user_files(user_files, home)
         with mounted(image) as volume:
             shutil.rmtree(installed)
             shutil.copytree(volume / f'{NAME}.app', installed, symlinks=True)

@@ -33,6 +33,7 @@ check_test_stack_untouched
 apt-get install -y --no-install-recommends "$packages/argand_${newer}_amd64.deb"
 check_installed "$newer"
 check_declares_the_same
+check_test_stack_untouched
 check_user_files
 
 apt-get install -y --no-install-recommends xvfb xauth mesa-vulkan-drivers fonts-dejavu-core

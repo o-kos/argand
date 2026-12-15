@@ -34,6 +34,7 @@ check_test_stack_untouched
 dnf install -y -q "$strict" "$packages/argand-${newer}-1.x86_64.rpm"
 check_installed "$newer"
 check_declares_the_same
+check_test_stack_untouched
 check_user_files
 
 dnf install -y -q "$strict" xorg-x11-server-Xvfb xorg-x11-xauth mesa-vulkan-drivers dejavu-sans-fonts

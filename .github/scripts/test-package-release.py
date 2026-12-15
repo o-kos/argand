@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 import tomllib
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import MagicMock, call, patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -603,6 +603,17 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(scripts, ['deb.sh', 'rpm.sh'])
         self.assertNotEqual(trees[0], trees[1])
 
+    def test_macos_packaging_refuses_an_existing_output_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            dist = Path(temp)
+            existing_image = dist / macos.image_name('0.2.0')
+            existing_image.write_bytes(b'previous image')
+            with patch.object(macos, 'check_version'), patch.object(macos, 'run') as command:
+                with self.assertRaises(FileExistsError):
+                    macos.build_app(dist / 'binaries', dist, '0.2.0', 'fixture-commit')
+                command.assert_not_called()
+            self.assertEqual(existing_image.read_bytes(), b'previous image')
+
     def test_release_set_refuses_anything_but_the_whole_release(self):
         expected = release_set.artifact_names('0.2.0')
         self.assertEqual(len(expected), 8)
@@ -618,6 +629,10 @@ class PackagingTests(unittest.TestCase):
             (dist / 'argand-v0.2.0-aarch64-apple-darwin.tar.gz').write_bytes(b'stray')
             with self.assertRaisesRegex(ValueError, 'unexpected'):
                 release_set.verify(dist, '0.2.0')
+            last.mkdir()
+            with self.assertRaisesRegex(ValueError, re.escape(f"not files ['{expected[-1]}']")):
+                release_set.verify(dist, '0.2.0')
+            last.rmdir()
             last.write_bytes(b'')
             with self.assertRaisesRegex(ValueError, 'empty'):
                 release_set.verify(dist, '0.2.0')
@@ -734,6 +749,17 @@ class PackagingTests(unittest.TestCase):
         for command in (f'"{program}" /SILENT', f'"{program}"', f'{program} /SILENT', program):
             with self.subTest(command):
                 self.assertEqual(lifecycle.uninstall_command({'UninstallString': command}), program)
+
+    def test_an_incomplete_windows_installation_entry_is_not_absent(self):
+        registry = MagicMock()
+        registry.KEY_READ = 1
+        registry.KEY_WOW64_64KEY = 2
+        registry.QueryValueEx.side_effect = FileNotFoundError('missing registry value')
+        with patch.dict(sys.modules, {'winreg': registry}):
+            with self.assertRaisesRegex(ValueError, 'incomplete installation entry'):
+                lifecycle.uninstall_entry('/CURRENTUSER')
+            registry.OpenKey.side_effect = FileNotFoundError('missing registry key')
+            self.assertIsNone(lifecycle.uninstall_entry('/CURRENTUSER'))
 
     def windows_lifecycle(self, root, installed_before=None, second_installation=False):
         """Run the Windows lifecycle against a modelled installer.
@@ -858,7 +884,8 @@ class PackagingTests(unittest.TestCase):
         expected = ['write_user_files', 'remember_test_stack',
                     'check_installed "$older"', 'check_user_files', 'remember_dependencies',
                     'check_test_stack_untouched',
-                    'check_installed "$newer"', 'check_declares_the_same', 'check_user_files',
+                    'check_installed "$newer"', 'check_declares_the_same',
+                    'check_test_stack_untouched', 'check_user_files',
                     'start_under_xvfb', 'check_user_configuration', 'keep_session',
                     'remove', 'check_removed', 'check_user_files']
         for script in ('deb-lifecycle.sh', 'rpm-lifecycle.sh'):

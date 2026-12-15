@@ -25,9 +25,10 @@ def verify(dist, version):
     present = sorted(path.name for path in dist.iterdir())
     missing = sorted(set(expected) - set(present))
     unexpected = sorted(set(present) - set(expected))
+    invalid = sorted(name for name in expected if name in present and not (dist / name).is_file())
     empty = sorted(name for name in expected
-                   if name in present and (dist / name).stat().st_size == 0)
-    if missing or unexpected or empty:
+                   if name in present and name not in invalid and (dist / name).stat().st_size == 0)
+    if missing or unexpected or invalid or empty:
         raise ValueError(f'incomplete release in {dist}: missing {missing}, '
-                         f'unexpected {unexpected}, empty {empty}')
+                         f'unexpected {unexpected}, not files {invalid}, empty {empty}')
     return [dist / name for name in expected]
