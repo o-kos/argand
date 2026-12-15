@@ -495,8 +495,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        // System document-open events can arrive while a modal prompt is visible.
-        if self.unsaved_prompt_active {
+        // A system request must not overtake an open or close waiting for a save.
+        if self.pending_document_prompt
+            || self
+                .saving
+                .as_ref()
+                .is_some_and(|save| save.of.then.is_some())
+        {
             return false;
         }
         if matches!(pending, Pending::Close) {
@@ -532,12 +537,12 @@ impl Shell {
             .unwrap_or_default();
         // The writer refuses a changed source, so Save is not offered for one.
         let document = self.opened_documents;
-        self.unsaved_prompt_active = true;
+        self.pending_document_prompt = true;
         let answer = Self::ask_unsaved(&name, !self.capture_changed(), window, cx);
         cx.spawn_in(window, async move |shell, cx| {
             let answer = answer.recv().await;
             let _ = shell.update_in(cx, |shell, window, cx| {
-                shell.unsaved_prompt_active = false;
+                shell.pending_document_prompt = false;
                 if shell.opened_documents != document {
                     return;
                 }

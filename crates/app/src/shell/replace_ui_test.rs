@@ -462,10 +462,16 @@ fn saving_before_open_clears_the_published_files_recent_reference_override(
     });
     shell.update_in(cx, |shell, window, cx| {
         assert!(shell.set_reference(0., window, cx));
-        shell.open(Origin::new(second.clone()), window, cx);
+        shell.save_over_then(
+            Some(editing_ui::Pending::Open(Origin::new(second.clone()))),
+            window,
+            cx,
+        );
+        assert!(shell.saving.is_some());
+        // The worker has not been polled yet, so the first open is waiting for its save.
+        shell.open(Origin::new(dir.join("third.wav")), window, cx);
     });
-    assert!(cx.has_pending_prompt());
-    cx.simulate_prompt_answer("Save");
+    assert!(!cx.has_pending_prompt());
     wait_until(cx, &shell, "save then open", |shell| {
         shell
             .editing()
@@ -772,6 +778,10 @@ fn raw_reference_undo_retains_headerless_sample_save_and_prompt_cancel(cx: &mut 
     });
     cx.simulate_prompt_answer("Save");
     wait_for_save_chooser(cx);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.open(Origin::new(dir.join("third.wav")), window, cx);
+    });
+    assert!(!cx.has_pending_prompt());
     cx.simulate_new_path_selection(|_| None);
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
@@ -782,6 +792,15 @@ fn raw_reference_undo_retains_headerless_sample_save_and_prompt_cancel(cx: &mut 
         assert!(shell.editing().unwrap().is_dirty());
     });
     assert!(!cx.has_pending_prompt());
+    shell.update_in(cx, |shell, window, cx| {
+        shell.open(Origin::new(second), window, cx);
+    });
+    assert!(
+        cx.has_pending_prompt(),
+        "cancel releases the pending document prompt"
+    );
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
 }
 
 #[gpui_kit::test]

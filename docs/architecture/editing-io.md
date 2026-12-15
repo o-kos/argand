@@ -23,8 +23,9 @@ continues to accept RIFF only.
 The GPUI application registers for Launch Services document-open events before
 its event loop starts. The Shell receives the first local file URL of each
 event after the window exists. It uses the same guarded open path as the File
-menu. A second request while the unsaved-edits prompt is active cannot replace
-the pending request, and the answer applies only to the document it asked about.
+menu. A second request cannot replace an open or close waiting for an
+unsaved-edits answer, its Save As dialog, or the requested save. The answer
+applies only to the document it asked about.
 The event bridge neither reads files nor creates additional windows.
 Closing the single window quits the application, so a later document-open
 event starts a fresh instance instead of being sent to a process without a window.

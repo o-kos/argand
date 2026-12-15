@@ -566,7 +566,7 @@ struct Shell {
 
     /// Set while the open file is let go of and replaced, when nothing may open or close.
     replacement_active: bool,
-    unsaved_prompt_active: bool,
+    pending_document_prompt: bool,
     /// Counts opened documents, so a finished save knows whether its document is still the one shown.
     opened_documents: u64,
     frequency: crate::navigation::frequency::View,
@@ -720,7 +720,7 @@ impl Shell {
             clipboard: None,
 
             replacement_active: false,
-            unsaved_prompt_active: false,
+            pending_document_prompt: false,
             opened_documents: 0,
             frequency: crate::navigation::frequency::View::default(),
             frequency_scheme: None,
