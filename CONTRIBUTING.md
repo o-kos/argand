@@ -562,8 +562,9 @@ workspace version and changelog, runs source-toolkit tests, then calls
 `argand` and `aspec` in source-toolkit mode on Linux and Windows, and `argand`
 alone on macOS, which ships no `aspec`. The portable archives are checked for
 their contents, binary versions and an `aspec` render. CI installs, upgrades and
-removes the two Linux packages, Windows Setup and the macOS bundle. On Linux it
-also starts the
+removes the two Linux packages, Windows Setup and the macOS bundle. The Windows
+lifecycle only runs on a disposable GitHub-hosted runner because it uses the
+real installer identity and profile paths. On Linux it also starts the
 installed application under Xvfb with Mesa's software Vulkan driver. On macOS
 it requires a cold and a warm document open via Launch Services. On Windows it
 attempts a start and records the outcome. Windows release builds

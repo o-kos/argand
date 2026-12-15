@@ -584,8 +584,14 @@ The follow-up passed [full CI run 49498314522](https://github.com/o-kos/argand/a
 all package lifecycle checks. In a fresh clone 36 packaging, 9 Ubuntu-source,
 4 CI-result and 4 release-gate tests passed without compiling Rust locally.
 The downloaded artifacts were verified against their build records.
-The three review rounds are exhausted; no additional round has been run
-against the follow-up fixes.
+The owner authorized one targeted follow-up. It confirmed the save
+continuation, Debian names and portability wording. The Windows check
+previously used the session it observed after launch for cleanup, which could
+include bytes written by another instance. The check now runs only on a
+disposable GitHub-hosted runner and removes a fixture only if its original
+bytes remain. Lifecycle preservation still compares the post-launch session as
+a separate observation. Regression tests exercise the real snapshot function
+with changed session bytes and verify that the cleanup leaves them intact.
 
 ## Post-completion
 

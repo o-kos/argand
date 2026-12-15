@@ -184,13 +184,18 @@ def check_windows(release, scope):
     return application
 
 
-def remove_windows_fixture(path, user_files):
-    """Remove only a fixture that still has the bytes observed by this check."""
-    if path.is_file() and not path.is_symlink() and path.read_bytes() == user_files[path]:
+def remove_windows_fixture(path, original):
+    """Never claim ownership of session bytes merely observed after launch."""
+    if path.is_file() and not path.is_symlink() and path.read_bytes() == original:
         path.unlink()
 
 
 def windows_installer(dist, binary_dir):
+    # This check installs and removes the real AppId in both scopes and uses
+    # native profile paths. Do not run it in a user's persistent profile.
+    if (os.environ.get('GITHUB_ACTIONS'), os.environ.get('RUNNER_ENVIRONMENT')) != (
+            'true', 'github-hosted'):
+        raise ValueError('Windows installer lifecycle requires a disposable GitHub-hosted runner')
     current = version()
     released = dist / installer.installer_name(current)
     if not released.is_file():
@@ -216,7 +221,7 @@ def windows_installer(dist, binary_dir):
         for path, content in user_files.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open('xb') as stream:
-                fixtures.callback(remove_windows_fixture, path, user_files)
+                fixtures.callback(remove_windows_fixture, path, content)
                 stream.write(content)
         for scope in SCOPES:
             other = next(name for name in SCOPES if name != scope)

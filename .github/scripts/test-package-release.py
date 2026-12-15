@@ -761,7 +761,8 @@ class PackagingTests(unittest.TestCase):
             registry.OpenKey.side_effect = FileNotFoundError('missing registry key')
             self.assertIsNone(lifecycle.uninstall_entry('/CURRENTUSER'))
 
-    def windows_lifecycle(self, root, installed_before=None, second_installation=False):
+    def windows_lifecycle(self, root, installed_before=None, second_installation=False,
+                          external_session=None):
         """Run the Windows lifecycle against a modelled installer.
 
         Returns the commands that were run, the stand-ins for its checks and
@@ -793,16 +794,23 @@ class PackagingTests(unittest.TestCase):
         def remove(entry, scope, application):
             del installed[scope]
 
+        def launch(executable, home):
+            if external_session is not None:
+                (root / 'local/argand/session.toml').write_bytes(external_session)
+            return 'it could not be started'
+
         stand_ins = {'older': patch.object(installer, 'compile_installer', return_value=root / 'older'),
                      'stage': patch.object(portable, 'stage_app', return_value=root / 'stage'),
                      'entry': patch.object(lifecycle, 'uninstall_entry', side_effect=entry),
                      'checked': patch.object(lifecycle, 'check_windows'),
                      'files': patch.object(lifecycle, 'check_user_files'),
-                     'launched': patch.object(lifecycle, 'report_launch'),
+                     'launched': patch.object(lifecycle, 'report_launch', wraps=lifecycle.report_launch),
+                     'process': patch.object(lifecycle, 'launch', side_effect=launch),
                      'removed': patch.object(lifecycle, 'remove_windows', side_effect=remove),
                      'run': patch.object(lifecycle.subprocess, 'run', side_effect=run)}
         environment = {'USERPROFILE': str(root / 'profile'), 'APPDATA': str(root / 'roaming'),
-                       'LOCALAPPDATA': str(root / 'local')}
+                       'LOCALAPPDATA': str(root / 'local'),
+                       'GITHUB_ACTIONS': 'true', 'RUNNER_ENVIRONMENT': 'github-hosted'}
         with patch.dict(os.environ, environment), contextlib.ExitStack() as stack:
             mocks = {name: stack.enter_context(patcher) for name, patcher in stand_ins.items()}
             try:
@@ -831,6 +839,22 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual((stand_ins['launched'].call_count, stand_ins['removed'].call_count), (2, 2))
             self.assertFalse((root / 'roaming/argand/argand.toml').exists())
             self.assertFalse((root / 'local/argand/session.toml').exists())
+
+    def test_the_windows_lifecycle_refuses_a_persistent_profile(self):
+        for environment in ({}, {'GITHUB_ACTIONS': 'true', 'RUNNER_ENVIRONMENT': 'self-hosted'}):
+            with self.subTest(environment), patch.dict(os.environ, environment, clear=True):
+                with self.assertRaisesRegex(ValueError, 'disposable GitHub-hosted runner'):
+                    lifecycle.windows_installer(Path('dist'), Path('bin'))
+
+    def test_the_windows_lifecycle_does_not_remove_a_session_observed_after_launch(self):
+        with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
+            root = Path(temp)
+            other_session = b'version = 13\n# Written by another process\n'
+            _, stand_ins, refused = self.windows_lifecycle(root, external_session=other_session)
+            self.assertEqual(refused, {})
+            self.assertEqual(stand_ins['launched'].call_count, 2)
+            self.assertEqual((root / 'local/argand/session.toml').read_bytes(), other_session)
+            self.assertFalse((root / 'roaming/argand/argand.toml').exists())
 
     def test_the_windows_lifecycle_leaves_a_preexisting_session_alone(self):
         with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
