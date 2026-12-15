@@ -212,9 +212,9 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
   artifact set, before the release is created.
 - GUI start evidence: Linux packages are started under Xvfb with software
   Vulkan in their container, and the log must show the user's configuration
-  loaded. Launching the application is attempted once on the Windows and macOS
-  runners and kept as a required check only if it passes reliably; otherwise
-  it is recorded as a limit.
+  loaded. On Windows the direct launch remains a reported attempt. On macOS,
+  Launch Services must open two recordings in the bundle: the first at startup
+  and the second in the same process.
 
 ## Rejected alternatives
 
@@ -241,7 +241,7 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
 | A Windows build shows the Argand icon in Explorer, on the taskbar and as its window class icon (reworded by the owner), and its file properties name the application and its version. | Packaging refuses a Windows binary without icon resource 1 and the expected `VERSIONINFO`; the Windows runner also reads the version information through the operating system. | Executable resources and properties verified in CI. Packaging checked icon resource 1 and the version properties, the Windows runner read the version information through the operating system, and the opened executable and installer carry the expected properties. | No native Windows session is available: Explorer, taskbar and Alt+Tab appearance is not observed. |
-| A macOS build produces an `.app` that runs from Applications and shows the Argand icon in the Dock and in Finder. | CI builds `Argand.app` and the DMG, copies the app from the mounted image into an Applications directory and checks `Info.plist`, the icon, the seal, the document roles and `--version` of the bundled binary. | Bundle and trial launch verified in CI. The bundle was built, copied from the mounted image into an Applications directory and checked, and the launch attempt succeeded. | Dock and Finder appearance is not observed, and no window: running is shown only by the launch attempt on the runner, which loaded the user's configuration and stayed running until the check ended it. |
+| A macOS build produces an `.app` that runs from Applications and shows the Argand icon in the Dock and in Finder. | CI builds `Argand.app` and the DMG, copies the app from the mounted image into an Applications directory and checks `Info.plist`, the icon, the seal, the document roles and `--version` of the bundled binary. | Bundle and document opening verified in CI. Launch Services opened a FLAC at startup and a WAV in the same process. | Dock and Finder appearance and hands-on Finder interaction are not observed. The runner exercises document delivery through Launch Services. |
 | The Linux desktop entry keeps working, and the three describe the same application: one name, one identifier, one icon. | `.deb` and `.rpm` install the existing entry and icons, validated in their containers; a policy test compares name, identifier, version and icon source across the entry, package metadata, installer script and `Info.plist`. | Met. Both Linux lifecycles validated the entry and the icons in their containers, the policy test compares the identity across the entry, the package metadata, the installer script and `Info.plist`, and the opened packages hold the same entry and icons. | No desktop session observation. |
 | `cargo build` on a platform whose packaging is not involved is unaffected. | CI builds Linux and macOS; the resource step is compiled for Windows targets only. | Met in CI. Linux, Windows and macOS built and tested, and the Windows packaging checked the resources. | The SDK-mode developer build is not exercised for this change, because nothing is compiled locally and CI builds in source mode. |
 
@@ -251,10 +251,10 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 | --- | --- | --- | --- |
 | Tag validation checks main ancestry, workspace version and the matching changelog entry before publishing. | The existing `verify` job precedes every build and publish job; its rejections are covered by `test_release_notes_and_version_rejections_without_cargo`. | Met by the existing `verify` job, which this change did not alter, and by its test. | Publication is not exercised before a real tag. |
 | Linux, Windows and macOS explicitly pass the required checks and build with their native GUI dependencies; incomplete or failed platform builds cannot publish a partial official release. | Three packaging jobs; publish runs only after a result check requiring `success` from each platform and from the packaging workflow itself, plus a check that the required artifact set is complete. Policy tests iterate failed, cancelled, skipped and absent results, and missing files. | Met. The passing full run required the packaging workflow result as well as each platform result. The policy tests cover unsuccessful or absent results and both callers. | None. |
-| Artifacts install, start, upgrade and uninstall on clean supported OS environments, with the proper application name, icons, desktop integration and runtime dependencies. | Lifecycle tests: `.deb` in `ubuntu:24.04`, `.rpm` in a pinned Fedora, the installer on Windows Server 2025, the DMG on macOS 26. Start is `--version` everywhere and a GUI start under Xvfb on Linux. Before adding the graphics test stack Linux checks linked libraries, unchanged package dependencies across upgrade and that the package has not installed the software Vulkan driver. Windows upgrades both scopes without a scope flag and rejects a second installation. | Met in CI. Both Linux packages with a start under Xvfb, the installer in both scopes and the bundle with a successful launch attempt. | The GUI start on Windows and macOS is the reported launch attempt, which succeeded in two runs and is not a required check. Clean environments are containers and ephemeral runners, not physical machines. Other distributions are untested. |
+| Artifacts install, start, upgrade and uninstall on clean supported OS environments, with the proper application name, icons, desktop integration and runtime dependencies. | Lifecycle tests: `.deb` in `ubuntu:24.04`, `.rpm` in a pinned Fedora, the installer on Windows Server 2025, the DMG on macOS 26. Start is `--version` everywhere and a GUI start under Xvfb on Linux. Before adding the graphics test stack Linux checks linked libraries, unchanged package dependencies across upgrade and that the package has not installed the software Vulkan driver. Windows upgrades both scopes without a scope flag and rejects a second installation. | Met in CI. Both Linux packages with a start under Xvfb, the installer in both scopes and the bundle opening documents through Launch Services. | The Windows GUI start is reported, not required. The macOS document-open check is required but does not check the Finder interface. Clean environments are containers and ephemeral runners, not physical machines. Other distributions are untested. |
 | Every Argand distribution includes `crates/app/assets/argand.toml` from the single source. | Packaging copies the file and refuses to continue if the copy differs from the source; lifecycle tests re-read the installed copy. | Met. Byte for byte the source in every artifact that was opened, and every lifecycle check re-reads the installed copy. | None. |
 | The installed template location and the editable user configuration path are documented for each package; a packaged default must not shadow the user's configuration. | README table per artifact; packaging refuses a template beside an executable. | Met. The README names the installed location and the user paths for each artifact, packaging refuses a template beside an executable, and the Linux check scans the container root filesystem and test home for stray `argand.toml` files, while Windows and macOS check the designated user profile or test home. | None. |
-| Install/upgrade/uninstall preserves existing user configuration and session data; packages do not write defaults into the home directory; a non-default numeric locale is tested across an upgrade. | Before initial installation the checks seed `argand.toml` with `number_format = "de-DE"` and a valid older-format session. Package operations preserve both files byte for byte. After launch the baseline for the session is the file the application wrote, which removal must also preserve. Linux requires the user configuration in the start log. No package has maintainer scripts. | Met in CI. The lifecycle checks preserved both files across the package operations, including removal after the session snapshot. | Only the Linux start test requires the user's configuration to be loaded. The launch attempts on Windows and macOS logged it too, but are reported rather than required. |
+| Install/upgrade/uninstall preserves existing user configuration and session data; packages do not write defaults into the home directory; a non-default numeric locale is tested across an upgrade. | Before initial installation the checks seed `argand.toml` with `number_format = "de-DE"` and a valid older-format session. Package operations preserve both files byte for byte. After launch the baseline for the session is the file the application wrote, which removal must also preserve. Linux requires the user configuration in the start log. No package has maintainer scripts. | Met in CI. The lifecycle checks preserved both files across the package operations, including removal after the session snapshot. | Only the Linux start test requires the user's configuration to be loaded. The Windows start is reported rather than required. The macOS check requires that both documents open and are recorded in the isolated session. |
 | Artifact contents and the sample configuration are verified in CI, including configuration loading and agreement with built-in defaults. | Packaging checks run for every artifact in CI; `cargo test` on three platforms keeps the template equal to `Config::default()`; the Linux start test shows a configuration being loaded. | Met. The packaging checks ran on every platform, `cargo test` passed on the three, and the Linux starts show the user's configuration loaded. | None. |
 | Assets, checksums and notes are published only after the complete matrix succeeds; signing, notarization and package-manager requirements, credentials and failure handling are defined explicitly. | The publish gate; `SHA256SUMS` over every artifact; README and CONTRIBUTING state that artifacts are unsigned, what SmartScreen and Gatekeeper then do, what signing and each package manager would require, and that publication is all-or-nothing. | Met as far as a tag allows: the gate, `verify-release` and the checksum step are in place with policy tests, and the README and CONTRIBUTING state the rest. | The publish job runs for the first time at a real tag. |
 | The tag-to-release process and supported installation commands are documented, and the full pipeline is exercised without publishing a production release first. | README and CONTRIBUTING; full CI on the branch produces the artifacts through the same reusable jobs and publishes them as workflow artifacts. | Met. The passing full run produced every artifact through the jobs a tag runs, and the README and CONTRIBUTING document the process. | The release trigger and publish job are not exercised before a real tag. |
@@ -277,8 +277,8 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 - [x] Lifecycle tests: Linux packages in their containers including the GUI
       start test, the Windows installer, the macOS bundle and DMG. Each checks
       preservation of user files and absence of written defaults.
-- [x] Attempt a launch of the installed application on the Windows and macOS
-      runners and record the outcome.
+- [x] Report the Windows launch attempt and require cold and warm document
+      opens in the installed macOS bundle via Launch Services.
 - [x] Workflows: reusable `package.yml`, `ci.yml` full mode, `release.yml` with
       macOS and the publish gate, with policy tests.
 - [x] Documentation: README `Install`, CONTRIBUTING `Releasing` and the CI
@@ -536,22 +536,37 @@ Pull Request; release preparation, version and publication are separate from
 implementation. The existing Class A role assignments apply because this
 change touches launch-time event delivery and must preserve editing guards.
 
-- [ ] Register the toolkit's macOS open-URL callback before the event loop starts.
+- [x] Register the toolkit's macOS open-URL callback before the event loop starts.
       Hand a local file path to the window after it is ready, and handle later
       requests through the same route. Argand remains single-document: open
       the first valid local file from each system event. Do not fetch remote
       URLs, bypass unsaved changes, or change the Windows/Linux entry points.
-- [ ] Check percent-encoded paths and rejection of nonlocal inputs. Exercise
+- [x] Check percent-encoded paths and rejection of nonlocal inputs. Exercise
       launch with a file and subsequent opening of another file through Launch
       Services from the packaged bundle. Keep native Finder appearance and
       hands-on desktop acceptance separate from runner evidence.
 - [ ] Record current-revision CI, artifact inspection and the third review.
 
+The Finder follow-up passed [full CI run 49492417503](https://github.com/o-kos/argand/actions/runs/49492417503): its macOS lifecycle opened the FLAC using
+Launch Services on cold start and the WAV in the same process. Successful
+recent entries confirm the files were opened, not just that the process
+started. The fixture paths include spaces, Unicode and literal percent/hash
+characters. This is native runner evidence of Launch Services delivery, not
+a hands-on test of Finder's menu or desktop appearance. The Windows direct GUI
+launch remains advisory. Closing the application's only window quits it, so
+a later file-open event starts a new instance.
+
+One additional regression covers a second open request while an unsaved-changes
+prompt owns the first. The pending action stays attached to the document that
+prompted it. The initial CI exposed an overlong Shell constructor; the
+selection-hint constructor now mirrors the existing analysis-hint constructor
+without a lint suppression.
+
 ## Post-completion
 
 - The first real tag exercises the release trigger and publication; that
   release remains an owner-authorized action.
-- Promote the Windows and macOS launch attempt to a required check once
+- Promote the Windows launch attempt to a required check once
   further full runs have shown it reliable.
 - Signing, notarization and package-manager publication if the owner obtains
   credentials and decides to publish.
