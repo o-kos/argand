@@ -26,9 +26,8 @@ Nothing is signed or notarized, and no package manager is published to.
 - Class: A. Release workflows and packaging scripts run rarely and fail
   expensively; a build script changes the shipped Windows executable; CI pulls
   container images; the distributions are published to users.
-- Primary (coordinator and executor): the model running this session
-  (`zai-api/GLM-5.4`), which the owner selected in the client instead of the
-  `Gemini 4 Neon` default. Owner communication, investigation, plan,
+- Primary (coordinator and executor): `GPT-6` for the continuation session.
+  Owner communication, investigation, plan,
   implementation, validation, Pull Request operations and final assessment.
 - Consultant: `gpt-6.2-astra` high via `codex exec -s read-only` only for a
   justified, targeted question; otherwise none.
@@ -127,7 +126,12 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 - Windows resources through `embed-resource`, not `winresource` as #40
   proposed: it is already in the locked graph, so no package is added. Icon
   resource identifier 1, `VERSIONINFO` with product name, description, file and
-  product version, copyright, original file name.
+  product version, copyright, original file name. The script declares code page
+  65001: without that the resource compiler reads the icon's path in the ANSI
+  code page of the machine that builds, and does not find an icon under a path
+  with other characters. `embed-resource` is a build dependency of Windows
+  hosts only, where its compiler runs; a build for a Windows target on another
+  system fails instead of embedding nothing.
 - The bundle is produced by `package-release.py` at packaging time, not by a
   separate script and not at build time. This meets #40's point that bundling
   is packaging rather than compilation.
@@ -154,26 +158,44 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
   `/usr/share/argand`, beside the template and not among the documents:
   container images and minimal systems leave `/usr/share/doc` out when they
   install a package.
+- Both user files are written before the first installation and compared byte
+  for byte after every package operation. The session stand-in is a session in
+  the layout of an earlier version. Once the application has run, what it left
+  in the session file is taken over, and the package operations after that,
+  removal included, are compared with it: the application may rewrite the file
+  that is its own, and a package may not.
 - The Windows check looks for a configuration written anywhere under the
   user's profile, except in the directory of the template the installer
-  placed: a per-user installation lives inside the profile. The session file
-  is the application's own from the first launch on, for every installation
-  scope that follows.
-- Both user files are compared byte for byte up to the first start of the
-  application, which is the Linux Xvfb start and the reported launch attempts
-  on the other two systems. The application rewrites the session file that is
-  its own when it starts, so after a start the check requires the configuration
-  unchanged and the session file present.
+  placed: a per-user installation lives inside the profile. The Linux checks
+  look through the whole system, the packaged template aside, because the
+  package operations run as the administrator with a home directory of their
+  own. The Windows check refuses to run where Argand is installed: it installs
+  and removes Argand under its real identity.
 - Inno Setup's uninstaller returns before it has removed its last files, so the
   Windows check waits for the removal.
 - Both Linux packages are built and lifecycle-tested inside pinned containers
   on the Ubuntu runner: `ubuntu:24.04` for `.deb`, a Fedora image for `.rpm`.
   The runner itself is not a clean environment and has no RPM tooling. Images
-  are pinned by digest.
+  are pinned by digest. Only what the package requires is installed before the
+  application is started: recommended packages on Ubuntu and weak dependencies
+  on Fedora stay out. The check refuses a package that changed whether the
+  software Vulkan driver is installed, and one that declares other
+  dependencies than the installation it replaced.
 - Windows installer: Inno Setup, which is on the runner image, so no tooling
-  is downloaded. Per-user install by default, per-machine when elevated; Start
-  Menu entry, Add/Remove Programs entry with icon and version, in-place
-  upgrade, uninstaller. No file associations on any platform.
+  is downloaded. It installs for the current user by default, asks a user with
+  administrator rights whether to install for everyone, and takes `/ALLUSERS`
+  and `/CURRENTUSER` on the command line. An upgrade keeps the mode of the
+  installation it replaces, which Inno Setup does only when it may ask:
+  without the dialog it installs for the current user whatever the previous
+  installation's mode was, a second installation beside the first. Start Menu
+  entry, Add/Remove Programs entry with icon and version, uninstaller. Setup
+  refuses a 32-bit system and a Windows older than version 10 1703, where the
+  executable cannot run. The compiler translates no constants in the paths it
+  reads itself, so a brace in them is written once.
+- Nothing makes Argand the default application for any format. The Linux
+  desktop entry names its MIME types and the bundle its document types, each
+  with its role, both as an alternate application, and the installer registers
+  none.
 - macOS bundle: generated `Info.plist` with the identifier, name, icon, version
   and document types for WAV and FLAC; `LSMinimumSystemVersion` 11.0, the
   Rust target's floor, while only macOS 26 is CI-tested; the bundle is sealed
@@ -185,8 +207,9 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
   decided in #242, so the full pipeline is exercised before a release through
   full CI on a branch, never by a manual release dispatch.
 - Publish gate: an explicit result check that requires `success` from each
-  platform, and a completeness check of the required artifact set, before the
-  release is created.
+  platform and from the packaging workflow itself, whose outputs are set even
+  when one of its steps fails, and a completeness check of the required
+  artifact set, before the release is created.
 - GUI start evidence: Linux packages are started under Xvfb with software
   Vulkan in their container, and the log must show the user's configuration
   loaded. Launching the application is attempted once on the Windows and macOS
@@ -241,7 +264,7 @@ glibc 2.39 and Debian 12 has glibc 2.36. The Debian package baseline is Ubuntu
 - [x] Windows executable resources: resource script generated in `build.rs`
       through a pure module with a sibling test, icon resource 1 and
       `VERSIONINFO`, embedded for Windows targets only through `embed-resource`
-      as a build dependency of `argand`.
+      as a build dependency for Windows hosts, with the code page declared.
 - [x] Packaging core in `package-release.py`: shared identity, the
       `aarch64-apple-darwin` target, the template in the Linux and Windows
       archives, `Argand.app` with generated `Info.plist`, the DMG on macOS, and

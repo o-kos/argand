@@ -93,17 +93,21 @@ extracted directory.
 ### Windows
 
 Run the installer. It installs for the current user without administrator
-rights, or for every user when it is started elevated. It adds Argand to the
-Start menu and to the list of installed apps, upgrades an earlier installation
-in place, and uninstalls from there. For a silent installation, append
-`/VERYSILENT`. The executable carries the Argand icon and its version.
+rights. A user with administrator rights is asked whether to install for
+everyone instead, and an upgrade keeps the mode of the installation it replaces.
+It adds Argand to the Start menu and to the list of installed apps, and
+uninstalls from there. For a silent installation, append `/VERYSILENT`. In a
+silent installation, `/ALLUSERS` installs for every user from an elevated
+prompt, and `/CURRENTUSER` for the current user alone. The executable carries
+the Argand icon and its version.
 
 The ZIP needs no installation: extract it and run `argand.exe`. Keep the
 executable, `share/` and `licenses/` together when redistributing.
 
 The executable uses a static C runtime and needs no Visual C++ Redistributable.
-Windows 10 version 1703 or newer and a working graphics driver are required.
-Windows supplies the ICU `icuuc.dll` and `icuin.dll` system libraries.
+Windows 10 version 1703 or newer and a working graphics driver are required. The
+installer refuses a 32-bit system and an older Windows. Windows supplies the ICU
+`icuuc.dll` and `icuin.dll` system libraries.
 
 ### macOS
 
@@ -129,22 +133,23 @@ installation should have, and then your own configuration.
 | macOS | `Argand.app/Contents/Resources/share/argand/argand.toml` | `~/Library/Application Support/argand/argand.toml` | `~/Library/Application Support/argand/session.toml` |
 
 Installing, upgrading and removing the application leaves both of your files
-untouched. The `aspec` archives contain a standalone CLI executable; Linux
-`aspec` uses the same Ubuntu 24.04 glibc baseline.
+untouched. The `aspec` archives contain a standalone CLI executable and no
+template; Linux `aspec` uses the same Ubuntu 24.04 glibc baseline.
 
 ### What the checks cover
 
 Release packaging exercises both binaries' `--version` and renders a small
 stereo PCM16 FLAC capture through the packaged CLI. Each Linux package, the
 Windows installer and the macOS bundle is then installed and upgraded on a clean
-system of its own, beside a user configuration and a session file that must come
-through byte for byte. On Linux the installed application is also started
+system of its own, beside a user configuration and a session file. Both are
+written before the first installation and must come through every package
+operation byte for byte. On Linux the installed application is also started
 without a GPU, under Xvfb with Mesa's software Vulkan driver, and must load that
-user configuration. As after any start, the session file then holds what the
-application wrote, because that file is its own. Removing the package must leave
-the configuration as it was and the session file in place. No check observes
-the application's window on Windows or macOS, and none shows how an icon appears
-in Explorer, the Dock or Finder.
+user configuration. Once the application has run, its session file holds what it
+wrote, because that file is its own, and what follows must leave it as it is
+then. On Windows and macOS a start is attempted too, and its outcome is recorded
+rather than required: no check there can see whether a window opened, and none
+shows how an icon appears in Explorer, the Dock or Finder.
 
 ## Build
 
