@@ -148,26 +148,35 @@ impl Shell {
             over: false,
             _scratch: editing.scratches(),
         };
+        let awaiting_document_change = of.then.is_some();
+        if awaiting_document_change {
+            self.pending_document_prompt = true;
+        }
         cx.spawn_in(window, async move |shell, cx| {
             let directory = cx
                 .background_executor()
                 .spawn(async move { saving::existing_directory(&directory) })
                 .await;
-            let Ok(Some(chosen)) = shell.update_in(cx, |shell, _, cx| {
+            let chosen = shell.update_in(cx, |shell, _, cx| {
                 shell
                     .save_matches(&of)
                     .then(|| cx.prompt_for_new_path(&directory, Some(&name)))
-            }) else {
-                return;
-            };
+            });
             // A cancelled dialog, a platform without one, and a failed dialog all mean no target.
-            let Ok(Ok(Some(target))) = chosen.await else {
-                return;
+            let target = match chosen {
+                Ok(Some(chosen)) => chosen.await.ok().and_then(Result::ok).flatten(),
+                _ => None,
             };
-            request.output = saving::target_output(request.output, request.meta.container, &target);
-            request.target = target;
             let _ = shell.update_in(cx, |shell, window, cx| {
-                shell.start_save(request, of, window, cx)
+                if awaiting_document_change {
+                    shell.pending_document_prompt = false;
+                }
+                if let Some(target) = target {
+                    request.output =
+                        saving::target_output(request.output, request.meta.container, &target);
+                    request.target = target;
+                    shell.start_save(request, of, window, cx);
+                }
             });
         })
         .detach();

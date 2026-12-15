@@ -1,4 +1,8 @@
-"""Exercise the merge gate against failed, cancelled, skipped and absent results."""
+"""Exercise the merge gate against failed, cancelled, skipped and absent results.
+
+Also require the workflow to take the mode from the event payload: `github` has
+no `pull_request` property, so a guard written that way holds for every Draft.
+"""
 
 import itertools
 from pathlib import Path
@@ -7,6 +11,7 @@ import unittest
 
 
 SCRIPT = Path(__file__).with_name("ci-result.sh")
+WORKFLOW = Path(__file__).parents[1] / "workflows" / "ci.yml"
 
 
 class CiResultTests(unittest.TestCase):
@@ -41,6 +46,13 @@ class CiResultTests(unittest.TestCase):
                           ("true", "success", "success", "success", "extra")]:
             with self.subTest(arguments=arguments):
                 self.assertFalse(self.accepts(*arguments))
+
+    def test_workflow_asks_the_event_payload_whether_a_pull_request_is_a_draft(self):
+        guards = [line.strip() for line in WORKFLOW.read_text().splitlines() if ".draft" in line]
+        self.assertTrue(guards)
+        for guard in guards:
+            with self.subTest(guard=guard):
+                self.assertIn("github.event.pull_request.draft", guard)
 
 
 if __name__ == "__main__":

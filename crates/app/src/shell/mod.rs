@@ -46,6 +46,8 @@ mod command;
 mod conversion_ui;
 mod disk_change_ui;
 mod editing_ui;
+#[cfg(target_os = "macos")]
+mod finder_open;
 mod hints;
 mod levelling_ui;
 mod reference_ui;
@@ -230,7 +232,11 @@ pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Optio
     // The toolkit's own icons -- the window controls among them -- are loaded
     // by path through an asset source. Without one they resolve to nothing and
     // the buttons render as blank space that still responds to a click.
-    gpui_kit::Application::with_platform(platform)
+    let application = gpui_kit::Application::with_platform(platform)
+        .with_quit_mode(gpui_kit::QuitMode::LastWindowClosed);
+    #[cfg(target_os = "macos")]
+    let finder_requests = finder_open::register(&application);
+    application
         .with_assets(crate::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
@@ -278,9 +284,11 @@ pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Optio
                 // whose error nobody reads would end it silently: there is nothing
                 // else this program does.
                 match &opened {
-                    Ok((window, shell)) => {
-                        cx.update(|cx| Shell::bind_choose_file(shell.downgrade(), *window, cx))
-                    }
+                    Ok((window, shell)) => cx.update(|cx| {
+                        Shell::bind_choose_file(shell.downgrade(), *window, cx);
+                        #[cfg(target_os = "macos")]
+                        finder_open::bind(finder_requests, shell.downgrade(), *window, cx);
+                    }),
                     Err(error) => {
                         tracing::error!(%error, "cannot open a window");
                         cx.update(|cx| cx.quit());
@@ -558,6 +566,7 @@ struct Shell {
 
     /// Set while the open file is let go of and replaced, when nothing may open or close.
     replacement_active: bool,
+    pending_document_prompt: bool,
     /// Counts opened documents, so a finished save knows whether its document is still the one shown.
     opened_documents: u64,
     frequency: crate::navigation::frequency::View,
@@ -663,13 +672,7 @@ impl Shell {
         let pinned = cx.subscribe(&analysis_hint, |shell, _, event, cx| {
             shell.information_panel_changed(hints::Panel::Analysis, *event, cx);
         });
-        let panel_owner = cx.entity().downgrade();
-        let selection_hint = cx.new(|cx| {
-            hints::PinnedHint::new(
-                move |window, cx| selection_panel::selection_panel(panel_owner.clone(), window, cx),
-                cx,
-            )
-        });
+        let selection_hint = Self::new_selection_hint(cx);
         let selection_pinned = cx.subscribe(&selection_hint, Self::selection_hint_changed);
         let reference = reference_ui::State::new(window, cx);
         let window_reports = Self::window_reports(&saved, cx);
@@ -717,6 +720,7 @@ impl Shell {
             clipboard: None,
 
             replacement_active: false,
+            pending_document_prompt: false,
             opened_documents: 0,
             frequency: crate::navigation::frequency::View::default(),
             frequency_scheme: None,
@@ -760,6 +764,16 @@ impl Shell {
         cx.new(|cx| {
             hints::PinnedHint::new(
                 move |window, cx| settings_ui::analysis_editor(owner.clone(), window, cx),
+                cx,
+            )
+        })
+    }
+
+    fn new_selection_hint(cx: &mut Context<Self>) -> Entity<hints::PinnedHint> {
+        let owner = cx.entity().downgrade();
+        cx.new(|cx| {
+            hints::PinnedHint::new(
+                move |window, cx| selection_panel::selection_panel(owner.clone(), window, cx),
                 cx,
             )
         })

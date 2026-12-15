@@ -495,6 +495,15 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // A system request must not overtake an open or close waiting for a save.
+        if self.pending_document_prompt
+            || self
+                .saving
+                .as_ref()
+                .is_some_and(|save| save.of.then.is_some())
+        {
+            return false;
+        }
         if matches!(pending, Pending::Close) {
             // Deferred popovers must not cover the unsaved-edits question.
             // Dismiss with their usual keep semantics, without bypassing guards.
@@ -527,19 +536,25 @@ impl Shell {
             })
             .unwrap_or_default();
         // The writer refuses a changed source, so Save is not offered for one.
+        let document = self.opened_documents;
+        self.pending_document_prompt = true;
         let answer = Self::ask_unsaved(&name, !self.capture_changed(), window, cx);
         cx.spawn_in(window, async move |shell, cx| {
-            let Ok(answer) = answer.recv().await else {
-                return;
-            };
-            let _ = shell.update_in(cx, |shell, window, cx| match answer {
-                // Save writes over the file where it can, and asks where otherwise.
-                0 if shell.can_save_over().is_ok() => {
-                    shell.save_over_then(Some(pending), window, cx)
+            let answer = answer.recv().await;
+            let _ = shell.update_in(cx, |shell, window, cx| {
+                shell.pending_document_prompt = false;
+                if shell.opened_documents != document {
+                    return;
                 }
-                0 => shell.save_as_then(false, Some(pending), window, cx),
-                1 => shell.carry_out(pending, window, cx),
-                _ => {}
+                match answer {
+                    // Save writes over the file where it can, and asks where otherwise.
+                    Ok(0) if shell.can_save_over().is_ok() => {
+                        shell.save_over_then(Some(pending), window, cx)
+                    }
+                    Ok(0) => shell.save_as_then(false, Some(pending), window, cx),
+                    Ok(1) => shell.carry_out(pending, window, cx),
+                    _ => {}
+                }
             });
         })
         .detach();
