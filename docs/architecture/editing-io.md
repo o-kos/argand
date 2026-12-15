@@ -26,6 +26,8 @@ event after the window exists. It uses the same guarded open path as the File
 menu. A second request while the unsaved-edits prompt is active cannot replace
 the pending request, and the answer applies only to the document it asked about.
 The event bridge neither reads files nor creates additional windows.
+Closing the single window quits the application, so a later document-open
+event starts a fresh instance instead of being sent to a process without a window.
 
 ## Saving (#186)
 
