@@ -1,12 +1,19 @@
-# Shared by the package lifecycle checks. A check script sources this and sets
-# WORK, a writable directory where a user's home directory is stood in for.
+# Shared by the package lifecycle checks. A check script sources this, sets
+# WORK, a writable directory where a user's home directory is stood in for, and
+# defines for its package manager:
+#   package_dependencies       what the installed package declares it depends on
+#   software_vulkan_installed  whether Mesa's software Vulkan driver is installed
 #
-#   write_user_files          a configuration with a non-default numeric locale, and a session file
+#   write_user_files          a non-default numeric locale, and a session file of an earlier layout
 #   check_installed VERSION   the executable, template, desktop entry and icons of the package declaring VERSION
+#   remember_test_stack       whether the software Vulkan driver is installed before any package operation
+#   remember_dependencies     what the installed package declares it depends on
+#   check_declares_the_same   the release declares what the installation it replaced declared
+#   check_test_stack_untouched  the package changed nothing about the software Vulkan driver
 #   check_removed             nothing of the package is left
-#   check_user_files          before the application has run: both user files are byte for byte what they were
-#   check_user_kept           after it has run: its own session file is still there, and the configuration is the user's
-#   check_user_configuration   the configuration alone, and no other configuration written
+#   check_user_files          both user files are byte for byte what they were
+#   keep_session              take over the session file as the application left it
+#   check_user_configuration   the configuration alone, and no other copy anywhere but the packaged template
 #   start_under_xvfb          start the application without a GPU and see it read the user's configuration
 #
 # The calling script names the earlier stand-in `older` and the real release
@@ -22,32 +29,40 @@ write_user_files() {
     home=$WORK/home
     mkdir -p "$home/.config/argand" "$home/.local/state/argand" "$WORK/before"
     printf 'number_format = "de-DE"\n' > "$home/.config/argand/argand.toml"
-    printf '# A session an earlier version left behind.\n' > "$home/.local/state/argand/session.toml"
+    # A session in the layout of an earlier version, which this one reads.
+    printf 'version = 13\n' > "$home/.local/state/argand/session.toml"
     cp "$home/.config/argand/argand.toml" "$WORK/before/argand.toml"
     cp "$home/.local/state/argand/session.toml" "$WORK/before/session.toml"
 }
 
 check_user_files() {
     cmp "$WORK/before/session.toml" "$WORK/home/.local/state/argand/session.toml" ||
-        fail "the user's session file changed"
+        fail "the user's session file changed or was removed"
     check_user_configuration
 }
 
-# The application may rewrite the session file that is its own. Removing the
-# package must not take it away.
-check_user_kept() {
-    [ -f "$WORK/home/.local/state/argand/session.toml" ] ||
-        fail "the user's session file was removed"
-    check_user_configuration
+# The application may write the session file that is its own. Once it has run,
+# what it left there is what the package operations that follow must leave.
+keep_session() {
+    session=$WORK/home/.local/state/argand/session.toml
+    [ -f "$session" ] || fail "the application left no session file"
+    cp "$session" "$WORK/before/session.toml"
 }
 
 check_user_configuration() {
     cmp "$WORK/before/argand.toml" "$WORK/home/.config/argand/argand.toml" ||
-        fail "the user's configuration changed"
+        fail "the user's configuration changed or was removed"
     local found
     found=$(find "$WORK/home" -name argand.toml)
     [ "$found" = "$WORK/home/.config/argand/argand.toml" ] ||
         fail "configuration files other than the user's own: $found"
+    # The package operations ran as the system's administrator, with a home
+    # directory of their own, so the whole system is looked at. The packaged
+    # template is the one other copy. Other file systems hold the repository
+    # and this check's own directories.
+    found=$(find / -xdev -name argand.toml 2> /dev/null |
+        grep -v -x /usr/share/argand/argand.toml || true)
+    [ -z "$found" ] || fail "a configuration was written outside the user's own: $found"
 }
 
 check_installed() {
@@ -57,6 +72,11 @@ check_installed() {
         fail "a template sits beside the executable, where it outranks the user's file"
     cmp /src/crates/app/assets/argand.toml /usr/share/argand/argand.toml ||
         fail "the installed template differs from its source"
+    # Nothing is installed yet but what the package requires, so every library
+    # the executable links has to have come with it.
+    if ldd /usr/bin/argand | grep -F 'not found' > /dev/null; then
+        fail "a library the executable links is not installed: $(ldd /usr/bin/argand | grep -F 'not found')"
+    fi
     [ "$(argand --version)" = "argand $newer" ] ||
         fail "argand --version reported '$(argand --version)', expected 'argand $newer'"
     # What the package declares about itself.
@@ -76,6 +96,29 @@ check_installed() {
     done
     [ -f /usr/share/icons/hicolor/scalable/apps/io.github.o_kos.argand.svg ] ||
         fail "the scalable icon is not installed"
+}
+
+remember_dependencies() {
+    declared=$(package_dependencies)
+}
+
+# The start test follows an upgrade. A library that the stand-in for an earlier
+# release brought would hide what the release fails to declare.
+check_declares_the_same() {
+    [ "$(package_dependencies)" = "$declared" ] ||
+        fail "the release declares other dependencies than the installation it replaced"
+}
+
+# The display stack of the start test is installed by the test. A package that
+# brought the software Vulkan driver could hide a missing declaration behind it,
+# so whether that driver is installed has to stay as it was before.
+remember_test_stack() {
+    stack=$(software_vulkan_installed && echo installed || echo absent)
+}
+
+check_test_stack_untouched() {
+    [ "$(software_vulkan_installed && echo installed || echo absent)" = "$stack" ] ||
+        fail "installing the package changed whether the software Vulkan driver is installed"
 }
 
 check_removed() {

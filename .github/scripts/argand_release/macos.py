@@ -29,6 +29,7 @@ def info_plist(version):
         'CFBundleDisplayName': NAME,
         'CFBundleDocumentTypes': [
             {'CFBundleTypeName': title, 'CFBundleTypeExtensions': [extension],
+             'CFBundleTypeRole': 'Editor',
              'LSItemContentTypes': [uti], 'LSHandlerRank': 'Alternate'}
             for title, uti, extension in DOCUMENT_TYPES],
         'CFBundleExecutable': APP,

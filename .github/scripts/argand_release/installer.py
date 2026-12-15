@@ -21,14 +21,12 @@ def installer_name(version):
     return f'{APP}-v{version}-{WINDOWS}-setup.exe'
 
 
-def literal(path):
-    """A path inside an Inno Setup string, where a brace opens a constant."""
-    return str(path).replace('{', '{{')
-
-
 def script_text(stage, output, version):
     """The installer script with every value in place."""
     stage = Path(stage)
+    # The compiler reads these paths itself and translates no constants in them,
+    # so a brace in a path is written as it is. AppId is the one value with
+    # braces of its own, which the template writes twice.
     values = {
         'APP_ID': APP_ID,
         'NAME': NAME,
@@ -37,12 +35,12 @@ def script_text(stage, output, version):
         'PUBLISHER': PUBLISHER,
         'DESCRIPTION': description(),
         'REPOSITORY': REPOSITORY,
-        'LICENSE': literal(ROOT / 'LICENSE'),
+        'LICENSE': ROOT / 'LICENSE',
         'STEM': installer_name(version).removesuffix('.exe'),
-        'OUTPUT': literal(output),
-        'ICON': literal(ICON),
-        'STAGE': literal(stage),
-        'STAGE_TEMPLATE': literal(stage / TEMPLATE_PLACE),
+        'OUTPUT': output,
+        'ICON': ICON,
+        'STAGE': stage,
+        'STAGE_TEMPLATE': stage / TEMPLATE_PLACE,
     }
     return string.Template(SCRIPT.read_text()).substitute(**values)
 

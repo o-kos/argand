@@ -1,5 +1,6 @@
 ; Argand installer. Expanded by package-release.py, which fills every dollar placeholder.
-; A literal brace is written twice, as Inno Setup requires.
+; The compiler translates no constants in the paths it reads itself, so a brace
+; in them is a brace. Only AppId holds one, written twice.
 
 [Setup]
 AppId={{$APP_ID}
@@ -22,8 +23,15 @@ DisableProgramGroupPage=yes
 ; Without this the Start menu folder is named "(Default)".
 DefaultGroupName=$NAME
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=commandline
+; A user with administrator rights chooses whom to install for, and an upgrade
+; keeps the mode of the installation it replaces. Without the dialog, Setup
+; ignores the mode of a previous installation and installs for its current user.
+PrivilegesRequiredOverridesAllowed=commandline dialog
+; The executable is x64 while Setup itself is 32-bit, and needs the first
+; Windows 10 release that supplies what it imports.
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.15063
 UninstallDisplayIcon={app}\argand.exe
 UninstallDisplayName="$NAME"
 OutputDir="$OUTPUT"

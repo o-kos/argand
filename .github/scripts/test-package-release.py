@@ -1,4 +1,5 @@
 """Validate release packaging without compiling Rust or starting a GUI."""
+import contextlib
 import hashlib
 import json
 import os
@@ -13,7 +14,7 @@ import tarfile
 import tempfile
 import tomllib
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -422,6 +423,11 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(info['CFBundlePackageType'], 'APPL')
             self.assertEqual([types['CFBundleTypeExtensions'] for types in info['CFBundleDocumentTypes']],
                              [['wav'], ['flac']])
+            # Launch Services wants the role of every declared type, and the
+            # application offers to open them without becoming their default.
+            self.assertEqual({(types['CFBundleTypeRole'], types['LSHandlerRank'])
+                              for types in info['CFBundleDocumentTypes']},
+                             {('Editor', 'Alternate')})
             self.assertEqual((contents / 'Resources/argand.icns').read_bytes(),
                              (ROOT / 'crates/app/assets/icons/argand.icns').read_bytes())
             self.assertTrue(os.access(contents / 'MacOS' / APP, os.X_OK))
@@ -449,22 +455,33 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(macos.run('sh', '-c', 'echo out; echo err >&2'), 'out\nerr')
 
     def test_installer_script_carries_the_identity_and_a_fixed_app_id(self):
+        # The staging and output paths hold a brace. The compiler translates no
+        # constants in the paths it reads itself, so they are written as they are.
         stage = Path('C:/staging {1}/argand-v0.2.0')
         text = installer.script_text(stage, Path('C:/out {2}'), '0.2.0')
         self.assertNotIn('$', text)
+        self.assertNotIn('{{', text.replace('AppId={{', 'AppId={'))
         self.assertIn('AppId={{' + installer.APP_ID + '}', text)
         self.assertEqual(installer.APP_ID, 'B9A84F2D-5983-489F-BCAA-0F1DC3A79EF2')
         for line in ('AppName="Argand"', 'AppVersion=0.2.0', 'VersionInfoCompany="Oleg Kosyankov"',
                      f'VersionInfoCopyright="{COPYRIGHT}"',
                      'OutputBaseFilename=argand-v0.2.0-x86_64-pc-windows-msvc-setup',
                      # The lifecycle check looks for the shortcut in a folder of this name.
-                     f'DefaultGroupName={NAME}', 'PrivilegesRequired=lowest', 'CloseApplications=yes'):
+                     f'DefaultGroupName={NAME}', 'PrivilegesRequired=lowest',
+                     # An upgrade follows the installation it replaces only when Setup
+                     # may ask. Without the dialog it installs for the current user,
+                     # whatever the previous installation's mode was.
+                     'PrivilegesRequiredOverridesAllowed=commandline dialog',
+                     # Setup itself is 32-bit; the executable is x64 and imports
+                     # what Windows 10 version 1703 first supplies.
+                     'ArchitecturesAllowed=x64compatible', 'MinVersion=10.0.15063',
+                     'CloseApplications=yes'):
             self.assertIn(line, text)
         self.assertIn('Name: "{group}\\' + NAME + '"', text)
-        self.assertIn('"C:/staging {{1}/argand-v0.2.0\\argand.exe"', text)
-        self.assertIn('OutputDir="C:/out {{2}"', text)
+        self.assertIn('"C:/staging {1}/argand-v0.2.0\\argand.exe"', text)
+        self.assertIn('OutputDir="C:/out {2}"', text)
         # What the portable archive carries beside the executable is installed too.
-        self.assertIn('Source: "C:/staging {{1}/argand-v0.2.0\\LICENSE"; DestDir: "{app}"', text)
+        self.assertIn('Source: "C:/staging {1}/argand-v0.2.0\\LICENSE"; DestDir: "{app}"', text)
         template_source = next(line for line in text.splitlines()
                                if line.startswith('Source:') and 'argand.toml' in line)
         self.assertTrue(template_source.split('"')[1].endswith(TEMPLATE_PLACE.name), template_source)
@@ -638,31 +655,44 @@ class PackagingTests(unittest.TestCase):
             lifecycle.check_installed_files(executable, template, earlier, lifecycle.OLDER, '0.2.0')
 
     @unittest.skipUnless(os.name == 'posix', POSIX)
-    def test_lifecycle_treats_the_session_as_the_application_s_own_once_it_has_run(self):
+    def test_lifecycle_keeps_what_the_application_left_in_its_session_file(self):
         with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
-            home = Path(temp)
-            user_files = {home / 'home/.config/argand/argand.toml': lifecycle.CONFIG,
-                          home / 'home/.local/state/argand/session.toml': lifecycle.SESSION}
-            for path, text in user_files.items():
+            home = Path(temp) / 'home'
+            user_files = {home / '.config/argand/argand.toml': lifecycle.CONFIG,
+                          home / '.local/state/argand/session.toml': lifecycle.SESSION}
+            for path, content in user_files.items():
                 path.parent.mkdir(parents=True)
-                path.write_text(text)
-            lifecycle.check_user_files(user_files, home / 'home')
-            session = home / 'home/.local/state/argand/session.toml'
-            session.write_text('# What the application wrote.\n')
+                path.write_bytes(content)
+            session, config = (home / '.local/state/argand/session.toml', home / '.config/argand/argand.toml')
+            lifecycle.check_user_files(user_files, home)
+            # Before the application has run, anything done to either file is noticed.
+            session.write_bytes(b'version = 14\n')
             with self.assertRaisesRegex(ValueError, 'session.toml changed'):
-                lifecycle.check_user_files(user_files, home / 'home')
-            lifecycle.check_user_files(user_files, home / 'home', started=True)
+                lifecycle.check_user_files(user_files, home)
+            session.write_bytes(lifecycle.SESSION)
+            # Byte for byte: another line ending is a change, whatever the platform.
+            config.write_bytes(lifecycle.CONFIG.replace(b'\n', b'\r\n'))
+            with self.assertRaisesRegex(ValueError, 'argand.toml changed'):
+                lifecycle.check_user_files(user_files, home)
+            config.write_bytes(lifecycle.CONFIG)
+            lifecycle.check_user_files(user_files, home)
+            # What the application wrote once it has run is what has to stay,
+            # through every package operation that follows.
+            session.write_bytes(b'version = 14\n')
+            with self.assertRaisesRegex(ValueError, 'session.toml changed'):
+                lifecycle.check_user_files(user_files, home)
+            program = home / 'stand-in'
+            program.write_bytes(b'#!/bin/sh\nprintf "version = 14\\n" > "$HOME/.local/state/argand/session.toml"\n')
+            program.chmod(0o755)
+            lifecycle.report_launch(program, home, user_files)
+            lifecycle.check_user_files(user_files, home)
+            session.write_bytes(lifecycle.SESSION)
+            with self.assertRaisesRegex(ValueError, 'session.toml changed'):
+                lifecycle.check_user_files(user_files, home)
+            # An application that left no session file gives nothing to keep.
             session.unlink()
-            with self.assertRaisesRegex(ValueError, 'session.toml was removed'):
-                lifecycle.check_user_files(user_files, home / 'home', started=True)
-            session.write_text(lifecycle.SESSION)
-            stray = home / 'home/.config/argand/other/argand.toml'
-            stray.parent.mkdir()
-            stray.write_text(lifecycle.CONFIG)
-            for started in (False, True):
-                with self.subTest(started=started), \
-                        self.assertRaisesRegex(ValueError, "other than the user's own"):
-                    lifecycle.check_user_files(user_files, home / 'home', started=started)
+            with self.assertRaisesRegex(ValueError, 'left no'):
+                lifecycle.report_launch(home / 'never-started', home, user_files)
 
     @unittest.skipUnless(os.name == 'posix', POSIX)
     def test_lifecycle_tells_an_installed_template_from_a_written_configuration(self):
@@ -672,9 +702,9 @@ class PackagingTests(unittest.TestCase):
             home = Path(temp) / 'home'
             user_files = {home / '.config/argand/argand.toml': lifecycle.CONFIG,
                           home / '.local/state/argand/session.toml': lifecycle.SESSION}
-            for path, text in user_files.items():
+            for path, content in user_files.items():
                 path.parent.mkdir(parents=True)
-                path.write_text(text)
+                path.write_bytes(content)
             application = home / 'AppData/Local/Programs/Argand'
             placed = application / TEMPLATE_PLACE
             placed.parent.mkdir(parents=True)
@@ -705,6 +735,92 @@ class PackagingTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(lifecycle.uninstall_command({'UninstallString': command}), program)
 
+    def windows_lifecycle(self, root, installed_before=None, second_installation=False):
+        """Run the Windows lifecycle against a modelled installer.
+
+        Returns the commands that were run, the stand-ins for its checks and
+        what it refused, if it did. The modelled Setup keeps the mode of the
+        installation it upgrades, unless `second_installation` makes it add one.
+        """
+        dist = root / 'dist'
+        dist.mkdir()
+        released = dist / installer.installer_name(version())
+        released.write_bytes(b'installer')
+        installed, calls, refused = dict(installed_before or {}), [], {}
+
+        def entry(scope):
+            release = installed.get(scope)
+            return None if release is None else {'Inno Setup: App Path': str(root / scope.strip('/'))}
+
+        def run(command, check):
+            self.assertTrue(check)
+            calls.append(command)
+            mode = next((part for part in command if part in lifecycle.SCOPES), None)
+            if mode:
+                installed[mode] = lifecycle.OLDER
+            else:
+                scope = next(name for name, release in installed.items() if release == lifecycle.OLDER)
+                installed[scope] = version()
+                if second_installation:
+                    installed['/ALLUSERS'] = version()
+
+        def remove(entry, scope, application):
+            del installed[scope]
+
+        stand_ins = {'older': patch.object(installer, 'compile_installer', return_value=root / 'older'),
+                     'stage': patch.object(portable, 'stage_app', return_value=root / 'stage'),
+                     'entry': patch.object(lifecycle, 'uninstall_entry', side_effect=entry),
+                     'checked': patch.object(lifecycle, 'check_windows'),
+                     'files': patch.object(lifecycle, 'check_user_files'),
+                     'launched': patch.object(lifecycle, 'report_launch'),
+                     'removed': patch.object(lifecycle, 'remove_windows', side_effect=remove),
+                     'run': patch.object(lifecycle.subprocess, 'run', side_effect=run)}
+        environment = {'USERPROFILE': str(root / 'profile'), 'APPDATA': str(root / 'roaming'),
+                       'LOCALAPPDATA': str(root / 'local')}
+        with patch.dict(os.environ, environment), contextlib.ExitStack() as stack:
+            mocks = {name: stack.enter_context(patcher) for name, patcher in stand_ins.items()}
+            try:
+                lifecycle.windows_installer(dist, root / 'binaries')
+            except ValueError as error:
+                refused['error'] = str(error)
+        return calls, mocks, refused
+
+    def test_the_windows_lifecycle_upgrades_in_the_mode_of_the_first_installation(self):
+        # The upgrade names no mode: an upgrade has to keep the mode of the
+        # installation it replaces, whatever an administrator would choose for
+        # a first one. The session file is taken over once the application ran.
+        with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
+            root = Path(temp)
+            calls, stand_ins, refused = self.windows_lifecycle(root)
+            self.assertEqual(refused, {})
+            for first, upgrade in ((calls[0], calls[1]), (calls[2], calls[3])):
+                self.assertIn(first[4], lifecycle.SCOPES)
+                self.assertEqual(first[0], str(root / 'older'))
+                self.assertEqual(upgrade[0], str(root / 'dist' / installer.installer_name(version())))
+                self.assertFalse(set(upgrade) & set(lifecycle.SCOPES))
+            self.assertEqual((calls[0][4], calls[2][4]), ('/CURRENTUSER', '/ALLUSERS'))
+            self.assertEqual(stand_ins['checked'].call_args_list, [
+                call(lifecycle.OLDER, '/CURRENTUSER'), call(version(), '/CURRENTUSER'),
+                call(lifecycle.OLDER, '/ALLUSERS'), call(version(), '/ALLUSERS')])
+            self.assertEqual((stand_ins['launched'].call_count, stand_ins['removed'].call_count), (2, 2))
+            self.assertEqual((root / 'roaming/argand/argand.toml').read_bytes(), lifecycle.CONFIG)
+
+    def test_the_windows_lifecycle_refuses_where_argand_is_installed(self):
+        # The check installs and removes Argand under its real identity.
+        with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
+            root = Path(temp)
+            calls, _, refused = self.windows_lifecycle(root, {'/ALLUSERS': version()})
+        self.assertIn('already installed for /ALLUSERS', refused['error'])
+        self.assertEqual(calls, [])
+
+    def test_the_windows_lifecycle_refuses_a_second_installation_beside_an_upgrade(self):
+        with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
+            root = Path(temp)
+            calls, stand_ins, refused = self.windows_lifecycle(root, second_installation=True)
+        self.assertIn('second installation, for /ALLUSERS', refused['error'])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual((stand_ins['launched'].call_count, stand_ins['removed'].call_count), (0, 0))
+
     @unittest.skipUnless(os.name == 'posix' and Path('/bin/true').exists(), LINUX_BINARY)
     def test_linux_lifecycle_hands_the_container_scripts_versions(self):
         # The scripts compose package names from versions, and compare the version
@@ -725,6 +841,40 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(calls[3][4:], (older, newer))
         self.assertEqual((calls[0][4], calls[0][5]), (f'/out/argand_{older}_amd64.deb', older))
         self.assertEqual(calls[1][4], f'/out/argand-{older}-1.x86_64.rpm')
+
+    def test_linux_lifecycle_checks_the_user_files_from_the_first_installation_on(self):
+        # A package operation is checked against files that exist before it, and
+        # what the application left in its session file is compared after the
+        # removal. Nothing the package brings may add to the display stack of the
+        # start test, and the release may not declare less or more than the
+        # installation it replaces.
+        def steps(text):
+            """The checks and the package operations of a lifecycle script, in order."""
+            return ['remove' if line.startswith(('apt-get purge', 'dnf remove')) else line
+                    for line in text.splitlines()
+                    if line.startswith(('write_user_files', 'remember_', 'check_', 'start_under_xvfb',
+                                        'keep_session', 'apt-get purge', 'dnf remove'))]
+
+        expected = ['write_user_files', 'remember_test_stack',
+                    'check_installed "$older"', 'check_user_files', 'remember_dependencies',
+                    'check_test_stack_untouched',
+                    'check_installed "$newer"', 'check_declares_the_same', 'check_user_files',
+                    'start_under_xvfb', 'check_user_configuration', 'keep_session',
+                    'remove', 'check_removed', 'check_user_files']
+        for script in ('deb-lifecycle.sh', 'rpm-lifecycle.sh'):
+            text = (SCRIPTS / 'argand_release/container' / script).read_text()
+            with self.subTest(script):
+                self.assertEqual(steps(text), expected)
+                for definition in ('package_dependencies() {', 'software_vulkan_installed() {'):
+                    self.assertIn(definition, text)
+        # Fedora installs weak dependencies by default, which would bring what the
+        # package merely recommends before the application is started.
+        rpm = (SCRIPTS / 'argand_release/container/rpm-lifecycle.sh').read_text()
+        installs = [line for line in rpm.splitlines() if line.startswith('dnf install')]
+        self.assertTrue(installs)
+        self.assertIn('strict=--setopt=install_weak_deps=False', rpm)
+        for line in installs:
+            self.assertIn('"$strict"', line)
 
     def test_container_scripts_parse_and_install_what_they_run(self):
         for script in sorted((SCRIPTS / 'argand_release/container').glob('*.sh')):

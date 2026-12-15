@@ -23,9 +23,10 @@ from . import installer, linux, macos, portable
 # The stand-in for an earlier release declares this version and holds the same
 # program, so an upgrade has something to replace.
 OLDER = '0.0.0'
-# A numeric locale no release ships with, and what an earlier version leaves behind.
-CONFIG = 'number_format = "de-DE"\n'
-SESSION = '# A session an earlier version left behind.\n'
+# A numeric locale no release ships with, and a session in the layout of an
+# earlier version, which this one reads.
+CONFIG = b'number_format = "de-DE"\n'
+SESSION = b'version = 13\n'
 LAUNCH_SECONDS = 15
 # The uninstaller reports before it has removed its last files.
 REMOVAL_SECONDS = 60
@@ -114,19 +115,15 @@ def configurations(home, exclude=()):
     return found
 
 
-def check_user_files(user_files, home, started=False, exclude=()):
-    """Both user files are what they were, and no other configuration was written.
+def check_user_files(user_files, home, exclude=()):
+    """Both user files are byte for byte what they were, and no other configuration was written.
 
-    Once the application has run, the session file is its own to rewrite, and
-    only has to still be there.
+    After the application has run, the session file is compared with what it
+    left there; `report_launch` takes that over.
     """
-    session = next(path for path in user_files if path.name == 'session.toml')
-    for path, text in user_files.items():
-        if path == session and started:
-            if not path.is_file():
-                raise ValueError(f'{path} was removed')
-        elif not path.is_file() or path.read_text() != text:
-            raise ValueError(f'{path} changed')
+    for path, content in user_files.items():
+        if not path.is_file() or path.read_bytes() != content:
+            raise ValueError(f'{path} changed or was removed')
     config = next(path for path in user_files if path.name == 'argand.toml')
     stray = sorted(str(path) for path in configurations(home, exclude) if path != config)
     if stray:
@@ -185,37 +182,47 @@ def windows_installer(dist, binary_dir):
     released = dist / installer.installer_name(current)
     if not released.is_file():
         raise ValueError(f'missing {released}; package the release before checking it')
-    with tempfile.TemporaryDirectory(prefix='argand-lifecycle-') as temp:
-        temp = Path(temp)
+    # The check installs and removes Argand under its real identity, so it must
+    # not meet an installation that somebody uses.
+    for scope in SCOPES:
+        entry = uninstall_entry(scope)
+        if entry:
+            raise ValueError(f'Argand is already installed for {scope} at '
+                             f'{entry["Inno Setup: App Path"]}; this check installs and removes Argand')
+    with tempfile.TemporaryDirectory(prefix='argand-lifecycle-') as name:
+        temp = Path(name)
         older = installer.compile_installer(
             portable.stage_app(binary_dir, WINDOWS, OLDER, 'fixture', temp, program=current),
             temp, OLDER)
         home = Path(os.environ['USERPROFILE'])
         user_files = {Path(os.environ['APPDATA']) / APP / 'argand.toml': CONFIG,
                       Path(os.environ['LOCALAPPDATA']) / APP / 'session.toml': SESSION}
-        for path, text in user_files.items():
+        for path, content in user_files.items():
             if path.exists():
                 raise ValueError(f'{path} already exists; this check owns the current '
                                  'user\'s Argand files while it runs')
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
-        # The first launch makes the session file the application's own, for the
-        # scopes that follow too.
-        started = False
+            path.write_bytes(content)
         for scope in SCOPES:
-            for setup, release in ((older, OLDER), (released, current)):
-                subprocess.run([str(setup), *SILENT, scope, f'/LOG={temp / "install.log"}'], check=True)
-                application = check_windows(release, scope)
-                # What the installation holds beside the template the installer
-                # placed is still looked at, as everywhere else in the profile.
-                check_user_files(user_files, home, started,
-                                 exclude=(application / TEMPLATE_PLACE.parent,))
+            other = next(name for name in SCOPES if name != scope)
+            log = temp / scope.removeprefix('/').lower()
+            subprocess.run([str(older), *SILENT, scope, f'/LOG={log}-older.log'], check=True)
+            application = check_windows(OLDER, scope)
+            # What the installation holds beside the template the installer
+            # placed is still looked at, as everywhere else in the profile.
+            check_user_files(user_files, home, exclude=(application / TEMPLATE_PLACE.parent,))
+            # The upgrade names no mode: Setup is required to keep the mode of
+            # the installation it replaces.
+            subprocess.run([str(released), *SILENT, f'/LOG={log}-release.log'], check=True)
+            application = check_windows(current, scope)
+            if uninstall_entry(other):
+                raise ValueError(f'the upgrade made a second installation, for {other}')
+            check_user_files(user_files, home, exclude=(application / TEMPLATE_PLACE.parent,))
             entry = uninstall_entry(scope)
             application = Path(entry['Inno Setup: App Path'])
-            report_launch(application / f'{APP}.exe', home)
+            report_launch(application / f'{APP}.exe', home, user_files)
             remove_windows(entry, scope, application)
-            started = True
-            check_user_files(user_files, home, started=True)
+            check_user_files(user_files, home)
 
 
 def uninstall_command(entry):
@@ -270,6 +277,13 @@ def check_macos(app, record, release):
     wrong = {key: info.get(key) for key, value in expected.items() if info.get(key) != value}
     if wrong:
         raise ValueError(f'{app} declares {wrong}')
+    # Launch Services wants the role of every declared type, and the application
+    # offers to open them without becoming their default.
+    types = info.get('CFBundleDocumentTypes') or []
+    if len(types) != len(macos.DOCUMENT_TYPES) or any(
+            kind.get('CFBundleTypeRole') != 'Editor' or kind.get('LSHandlerRank') != 'Alternate'
+            for kind in types):
+        raise ValueError(f'{app} declares its document types as {types}')
     if not (contents / 'Resources/argand.icns').read_bytes().startswith(b'icns'):
         raise ValueError(f'{app} has no icon file')
     run('codesign', '--verify', '--deep', '--strict', str(app))
@@ -287,9 +301,9 @@ def macos_bundle(dist, binary_dir):
         home = temp / 'home'
         support = home / 'Library/Application Support/argand'
         user_files = {support / 'argand.toml': CONFIG, support / 'session.toml': SESSION}
-        for path, text in user_files.items():
+        for path, content in user_files.items():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
+            path.write_bytes(content)
         notice_files, notice_inventory = macos.rust_notices()
         older = macos.sealed_app(binary_dir, temp, OLDER, 'fixture', notice_files, notice_inventory)
         installed = temp / 'Applications' / f'{NAME}.app'
@@ -301,9 +315,9 @@ def macos_bundle(dist, binary_dir):
             shutil.copytree(volume / f'{NAME}.app', installed, symlinks=True)
             check_macos(installed, volume / 'BUILD-INFO.json', current)
         check_user_files(user_files, home)
-        report_launch(installed / 'Contents/MacOS' / APP, home)
+        report_launch(installed / 'Contents/MacOS' / APP, home, user_files)
         shutil.rmtree(installed)
-        check_user_files(user_files, home, started=True)
+        check_user_files(user_files, home)
 
 
 def launch(executable, home):
@@ -323,6 +337,15 @@ def launch(executable, home):
     return f'it ended on its own with status {process.returncode}; output:\n{output}'
 
 
-def report_launch(executable, home):
+def report_launch(executable, home, user_files):
+    """Start the application as a person would, report how long it ran, and keep its session file.
+
+    The application has ended when this returns. What it left in the session
+    file is what the package operations that follow must leave in place.
+    """
     print(f'Launch attempt on this runner, reported rather than required: {launch(executable, home)}',
           flush=True)
+    session = next(path for path in user_files if path.name == 'session.toml')
+    if not session.is_file():
+        raise ValueError(f'the application left no {session}')
+    user_files[session] = session.read_bytes()
