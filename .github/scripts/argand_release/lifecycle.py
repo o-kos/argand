@@ -184,6 +184,12 @@ def check_windows(release, scope):
     return application
 
 
+def remove_windows_fixture(path, user_files):
+    """Remove only a fixture that still has the bytes observed by this check."""
+    if path.is_file() and not path.is_symlink() and path.read_bytes() == user_files[path]:
+        path.unlink()
+
+
 def windows_installer(dist, binary_dir):
     current = version()
     released = dist / installer.installer_name(current)
@@ -196,20 +202,22 @@ def windows_installer(dist, binary_dir):
         if entry:
             raise ValueError(f'Argand is already installed for {scope} at '
                              f'{entry["Inno Setup: App Path"]}; this check installs and removes Argand')
-    with tempfile.TemporaryDirectory(prefix='argand-lifecycle-') as name:
+    home = Path(os.environ['USERPROFILE'])
+    user_files = {Path(os.environ['APPDATA']) / APP / 'argand.toml': CONFIG,
+                  Path(os.environ['LOCALAPPDATA']) / APP / 'session.toml': SESSION}
+    for path in user_files:
+        if path.exists() or path.is_symlink():
+            raise ValueError(f'{path} already exists; this check needs unused paths for its fixtures')
+    with tempfile.TemporaryDirectory(prefix='argand-lifecycle-') as name, contextlib.ExitStack() as fixtures:
         temp = Path(name)
         older = installer.compile_installer(
             portable.stage_app(binary_dir, WINDOWS, OLDER, 'fixture', temp, program=current),
             temp, OLDER)
-        home = Path(os.environ['USERPROFILE'])
-        user_files = {Path(os.environ['APPDATA']) / APP / 'argand.toml': CONFIG,
-                      Path(os.environ['LOCALAPPDATA']) / APP / 'session.toml': SESSION}
         for path, content in user_files.items():
-            if path.exists():
-                raise ValueError(f'{path} already exists; this check owns the current '
-                                 'user\'s Argand files while it runs')
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(content)
+            with path.open('xb') as stream:
+                fixtures.callback(remove_windows_fixture, path, user_files)
+                stream.write(content)
         for scope in SCOPES:
             other = next(name for name in SCOPES if name != scope)
             log = temp / scope.removeprefix('/').lower()

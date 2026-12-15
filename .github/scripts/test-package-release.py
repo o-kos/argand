@@ -829,7 +829,20 @@ class PackagingTests(unittest.TestCase):
                 call(lifecycle.OLDER, '/CURRENTUSER'), call(version(), '/CURRENTUSER'),
                 call(lifecycle.OLDER, '/ALLUSERS'), call(version(), '/ALLUSERS')])
             self.assertEqual((stand_ins['launched'].call_count, stand_ins['removed'].call_count), (2, 2))
-            self.assertEqual((root / 'roaming/argand/argand.toml').read_bytes(), lifecycle.CONFIG)
+            self.assertFalse((root / 'roaming/argand/argand.toml').exists())
+            self.assertFalse((root / 'local/argand/session.toml').exists())
+
+    def test_the_windows_lifecycle_leaves_a_preexisting_session_alone(self):
+        with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
+            root = Path(temp)
+            session = root / 'local/argand/session.toml'
+            session.parent.mkdir(parents=True)
+            session.write_bytes(b'current session')
+            calls, _, refused = self.windows_lifecycle(root)
+            self.assertIn('session.toml already exists', refused['error'])
+            self.assertEqual(calls, [])
+            self.assertEqual(session.read_bytes(), b'current session')
+            self.assertFalse((root / 'roaming/argand/argand.toml').exists())
 
     def test_the_windows_lifecycle_refuses_where_argand_is_installed(self):
         # The check installs and removes Argand under its real identity.
@@ -843,6 +856,8 @@ class PackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='argand lifecycle ') as temp:
             root = Path(temp)
             calls, stand_ins, refused = self.windows_lifecycle(root, second_installation=True)
+            self.assertFalse((root / 'roaming/argand/argand.toml').exists())
+            self.assertFalse((root / 'local/argand/session.toml').exists())
         self.assertIn('second installation, for /ALLUSERS', refused['error'])
         self.assertEqual(len(calls), 2)
         self.assertEqual((stand_ins['launched'].call_count, stand_ins['removed'].call_count), (0, 0))
