@@ -1,5 +1,6 @@
 #[path = "src/build_metadata.rs"]
 mod build_metadata;
+#[cfg(windows)]
 #[path = "src/build_resources.rs"]
 mod build_resources;
 
