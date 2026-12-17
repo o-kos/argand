@@ -257,7 +257,12 @@ impl Editor {
         accepted
     }
 
-    fn frequency_controls(&self, physical: bool, cx: &Context<Self>) -> impl IntoElement {
+    fn frequency_controls(
+        &self,
+        physical: bool,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
         let absolute_available = self.owner.upgrade().is_some_and(|owner| {
             owner
                 .read(cx)
@@ -275,21 +280,32 @@ impl Editor {
                     Choice::Frequency(FrequencyMode::Baseband),
                     cx,
                 ))
-                .child(self.radio(
-                    (
-                        "frequency-absolute",
-                        "Absolute RF",
-                        physical,
-                        !absolute_available,
-                    ),
-                    Choice::Frequency(FrequencyMode::Physical),
-                    cx,
-                )),
+                .child(
+                    div()
+                        .min_w(scale_absolute_width(window, cx))
+                        .flex()
+                        .items_center()
+                        .child(self.radio(
+                            (
+                                "frequency-absolute",
+                                "Absolute RF",
+                                physical,
+                                !absolute_available,
+                            ),
+                            Choice::Frequency(FrequencyMode::Physical),
+                            cx,
+                        )),
+                ),
             cx,
         )
     }
 
-    fn time_controls(&self, state: (bool, Mode, bool), cx: &Context<Self>) -> impl IntoElement {
+    fn time_controls(
+        &self,
+        state: (bool, Mode, bool),
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
         let (absolute, format, has_start) = state;
         div()
             .flex()
@@ -306,11 +322,17 @@ impl Editor {
                         Choice::Time(TimeOrigin::Relative),
                         cx,
                     ))
-                    .child(self.radio(
-                        ("time-absolute", "Absolute UTC", absolute, !has_start),
-                        Choice::Time(TimeOrigin::Absolute),
-                        cx,
-                    )),
+                    .child(
+                        div()
+                            .min_w(scale_absolute_width(window, cx))
+                            .flex()
+                            .items_center()
+                            .child(self.radio(
+                                ("time-absolute", "Absolute UTC", absolute, !has_start),
+                                Choice::Time(TimeOrigin::Absolute),
+                                cx,
+                            )),
+                    ),
                 cx,
             ))
             .child(row(
@@ -420,12 +442,34 @@ fn metadata_text_width(text: &str, window: &Window, cx: &gpui_kit::App) -> Pixel
         .ceil()
 }
 
+fn scale_absolute_width(window: &Window, cx: &gpui_kit::App) -> Pixels {
+    let rem = window.rem_size();
+    metadata_text_width("Absolute RF", window, cx).max(metadata_text_width(
+        "Absolute UTC",
+        window,
+        cx,
+    )) + rem * 1.5
+}
+
+fn start_input_width(window: &Window, cx: &gpui_kit::App) -> Pixels {
+    let rem = window.rem_size();
+    // Reserve full DatePicker horizontal padding, gap and clear/calendar button chrome.
+    metadata_text_width("0000-00-00 00:00:00", window, cx).max(metadata_text_width(
+        "8888-88-88 23:59:59",
+        window,
+        cx,
+    )) + rem * 4.
+}
+
 fn metadata_width(window: &Window, cx: &gpui_kit::App) -> Pixels {
     let rem = window.rem_size();
     // Three standard radios with their label gaps, plus the two group gaps.
     let formats = metadata_text_width("hmsSecondsSamples", window, cx) + rem * 6.;
-    let timestamp = metadata_text_width("0000-00-00 00:00:00", window, cx) + rem * 2.;
-    (rem * 8. + formats.max(timestamp)).min((window.viewport_size().width - rem * 3.).max(px(0.)))
+    let scale =
+        metadata_text_width("Relative", window, cx) + scale_absolute_width(window, cx) + rem * 2.5;
+    let timestamp = start_input_width(window, cx);
+    (rem * 8. + formats.max(scale).max(timestamp))
+        .min((window.viewport_size().width - rem * 3.).max(px(0.)))
 }
 
 fn section_title(text: &'static str, cx: &gpui_kit::App) -> impl IntoElement {
@@ -498,7 +542,7 @@ impl Editor {
             .map(|line| settings_ui::editor::mark(line, start_focused, cx))
             .id("recording-start-input")
             .map(gpui_kit::TestSupportExt::test_support)
-            .w(metadata_text_width("0000-00-00 00:00:00", window, cx) + window.rem_size() * 2.)
+            .w(start_input_width(window, cx))
             .child(
                 DatePicker::new(&self.start_input)
                     .appearance(false)
@@ -594,7 +638,7 @@ impl Render for Editor {
                     .flex_col()
                     .gap_2()
                     .pl_3()
-                    .child(self.frequency_controls(physical, cx))
+                    .child(self.frequency_controls(physical, window, cx))
                     .child(row("Reference", self.number.clone(), cx)),
             )
             .child(div().mt_2().child(section_title("Time", cx)))
@@ -604,7 +648,7 @@ impl Render for Editor {
                     .flex_col()
                     .gap_2()
                     .pl_3()
-                    .child(self.time_controls((absolute, format, has_start), cx))
+                    .child(self.time_controls((absolute, format, has_start), window, cx))
                     .child(row(
                         "Start, UTC",
                         self.start_control(editable, window, cx),
