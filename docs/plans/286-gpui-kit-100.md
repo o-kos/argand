@@ -117,6 +117,7 @@ Boundaries:
 - [x] Update affected documentation and changelog (`overview.md`, `ui.md`, `analysis-rendering.md`, `gpui-sdk.md`, `124-inventory.md`, `CHANGELOG.md`).
 - [x] ➕ Tighten About Argand panel and tooltip per owner request: remove `Licence` row, format commit date as `YYYY-MM-DD` (preserving `unavailable`), and show `Tag` only when present and distinct from the package version; add unit tests and update `docs/architecture/ui.md`.
 - [x] ➕ Align Frequency/Time `Scale` (`Relative` / `Absolute`) radio columns vertically and widen `Start, UTC` `DatePicker` to fit the full `YYYY-MM-DD HH:MM:SS` timestamp and clear button without truncation in `crates/app/src/shell/reference_ui.rs`; verify with layout assertions and isolated Xvfb screenshot.
+- [x] ➕ Fix Linux top-edge resize conflict with `title_drag_pending` in `crates/app/src/shell/mod.rs` (do not arm title drag inside `WindowBorder`'s top resize band, clear pending drag on pointer exit/window deactivation/motion without left button held); verified with regression test and live KDE Wayland check.
 - [x] Run independent read-only review (`gpt-6.2-sol` high, 3 rounds: all 6 Round 1 findings and 2 Round 2 findings resolved; final round reported zero code defects and one P3 plan-summary wording fix, applied above) and complete final current-revision assessment.
 - [ ] Move this plan to `docs/plans/completed/` after owner acceptance and before Ready/merge.
 
