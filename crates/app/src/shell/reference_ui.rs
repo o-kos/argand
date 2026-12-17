@@ -807,6 +807,18 @@ impl Shell {
         self.activate_information_panel(hints::Panel::Reference, window, cx);
     }
 
+    #[cfg(test)]
+    pub(super) fn reference_input_text(&self, cx: &gpui_kit::App) -> Option<String> {
+        let editor = self
+            .reference
+            .hint
+            .read(cx)
+            .view()?
+            .downcast::<Editor>()
+            .ok()?;
+        Some(editor.read(cx).input.read(cx).value().to_string())
+    }
+
     pub(super) fn corner_modes(&self) -> CornerModes {
         CornerModes::new(
             self.effective_frequency_mode() == FrequencyMode::Physical,

@@ -37,8 +37,17 @@ pub(super) fn init(cx: &mut gpui_kit::App) {
         command::binding(command!("z"), Undo, Some("Plot")),
         command::binding(command!("shift-z"), Redo, Some("Plot")),
         // A capture edited down to nothing shows no plot, and its edits must still be undone.
-        command::binding(command!("z"), Undo, Some("Shell")),
-        command::binding(command!("shift-z"), Redo, Some("Shell")),
+        // Exclude inputs and open overlays so field undo/redo never leaks into signal edits.
+        command::binding(
+            command!("z"),
+            Undo,
+            Some("Shell && !Input && !PinnedHint && !BadgeEntry && !ApplicationMenu"),
+        ),
+        command::binding(
+            command!("shift-z"),
+            Redo,
+            Some("Shell && !Input && !PinnedHint && !BadgeEntry && !ApplicationMenu"),
+        ),
         command::binding(command!("x"), CutSelection, Some("Plot")),
         command::binding(command!("c"), CopySelection, Some("Plot")),
         command::binding(command!("v"), PasteClipboard, Some("Plot")),
@@ -52,7 +61,11 @@ pub(super) fn init(cx: &mut gpui_kit::App) {
     ];
     if cfg!(target_os = "windows") {
         keys.push(command::binding("ctrl-y", Redo, Some("Plot")));
-        keys.push(command::binding("ctrl-y", Redo, Some("Shell")));
+        keys.push(command::binding(
+            "ctrl-y",
+            Redo,
+            Some("Shell && !Input && !PinnedHint && !BadgeEntry && !ApplicationMenu"),
+        ));
     }
     cx.bind_keys(keys);
 }

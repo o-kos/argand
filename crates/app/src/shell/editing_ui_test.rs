@@ -785,3 +785,203 @@ fn overlay_quit_fallback_only_closes_its_active_owning_window(cx: &mut TestAppCo
         "another window's fallback propagates without closing it"
     );
 }
+
+fn undo_shortcut() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "cmd-z"
+    } else {
+        "ctrl-z"
+    }
+}
+
+fn redo_shortcut() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "cmd-shift-z"
+    } else {
+        "ctrl-shift-z"
+    }
+}
+
+fn step_frame(cx: &mut gpui_kit::VisualTestContext) {
+    use gpui_kit::test::TestWindowExt;
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.simulate_next_frame(cx);
+    });
+    cx.run_until_parked();
+}
+
+fn edited_capture_in_root(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<Shell>,
+    argand_io::testutil::TempDir,
+    &mut gpui_kit::VisualTestContext,
+    u64,
+    u64,
+) {
+    use crate::shell::replace_ui::tests::{
+        open_window as open_root_window, wait_until, write_wave,
+    };
+    let (shell, cx) = open_root_window(cx);
+    cx.update(|window, _| window.activate_window());
+    let dir = argand_io::testutil::TempDir::new("numeric-undo");
+    let path = dir.join("capture.wav");
+    write_wave(&path, 2400);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.open(Origin::new(path), window, cx)
+    });
+    wait_until(cx, &shell, "numeric undo fixture", |shell| {
+        shell.is_reference_editable()
+    });
+    step_frame(cx);
+    let initial_len = length(cx, &shell).unwrap();
+    select(cx, &shell, 0, 600);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.delete_selection(window, cx);
+    });
+    step_frame(cx);
+    let edited_len = initial_len - 600;
+    assert_eq!(length(cx, &shell), Some(edited_len));
+    (shell, dir, cx, initial_len, edited_len)
+}
+
+fn input_redo_shortcut() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "cmd-shift-z"
+    } else {
+        "ctrl-y"
+    }
+}
+
+#[gpui_kit::test]
+fn undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx, initial_len, edited_len) = edited_capture_in_root(cx);
+
+    shell.update_in(cx, |shell, window, cx| {
+        shell.edit_reference(&EditReference, window, cx);
+    });
+    for _ in 0..3 {
+        step_frame(cx);
+    }
+    let initial_text = cx.update(|window, cx| {
+        let shell = shell.read(cx);
+        assert!(shell.reference.hint.read(cx).is_open());
+        let hint_focus = shell.reference.hint.read(cx).focus_handle();
+        assert!(
+            hint_focus.contains_focused(window, cx) && !hint_focus.is_focused(window),
+            "reference numeric input must be focused inside the hint"
+        );
+        shell.reference_input_text(cx).unwrap()
+    });
+
+    cx.simulate_keystrokes(undo_shortcut());
+    step_frame(cx);
+    assert_eq!(
+        length(cx, &shell),
+        Some(edited_len),
+        "Ctrl/Cmd+Z in an unchanged numeric field must not undo a signal edit"
+    );
+    // Verify local field edit -> local undo -> extra undo -> local redo (platform Input binding)
+    // all work on the field text without leaking into Shell's signal history.
+    cx.simulate_keystrokes("1");
+    step_frame(cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, cx| shell.reference_input_text(cx)),
+        Some("1".to_owned())
+    );
+    cx.simulate_keystrokes(undo_shortcut());
+    step_frame(cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, cx| shell.reference_input_text(cx)),
+        Some(initial_text.clone()),
+        "local Undo must restore the field's prior text"
+    );
+    cx.simulate_keystrokes(undo_shortcut());
+    step_frame(cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, cx| shell.reference_input_text(cx)),
+        Some(initial_text.clone()),
+        "extra Undo at empty field history must keep the field text"
+    );
+    assert_eq!(
+        length(cx, &shell),
+        Some(edited_len),
+        "extra Ctrl/Cmd+Z after exhausting field undo history must not undo a signal edit"
+    );
+    cx.simulate_keystrokes(input_redo_shortcut());
+    step_frame(cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, cx| shell.reference_input_text(cx)),
+        Some("1".to_owned()),
+        "local Redo must restore the undone field text"
+    );
+    cx.simulate_keystrokes("escape");
+    step_frame(cx);
+    assert!(
+        !shell.read_with(cx, |shell, cx| shell.reference.hint.read(cx).is_open()),
+        "Escape must close the reference hint and discard the draft edit"
+    );
+
+    shell.update_in(cx, |shell, window, cx| shell.undo(window, cx));
+    step_frame(cx);
+    assert_eq!(length(cx, &shell), Some(initial_len));
+
+    shell.update_in(cx, |shell, window, cx| {
+        shell.edit_reference(&EditReference, window, cx);
+    });
+    for _ in 0..3 {
+        step_frame(cx);
+    }
+    cx.simulate_keystrokes(redo_shortcut());
+    cx.simulate_keystrokes(input_redo_shortcut());
+    step_frame(cx);
+    assert_eq!(
+        length(cx, &shell),
+        Some(initial_len),
+        "Redo in a focused numeric field must not redo a signal edit"
+    );
+}
+
+#[gpui_kit::test]
+fn undo_in_selection_and_analysis_panels_does_not_change_signal_edits(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, _dir, cx, _initial_len, edited_len) = edited_capture_in_root(cx);
+
+    select(cx, &shell, 0, 200);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.toggle_selection_panel(window, cx);
+    });
+    for _ in 0..3 {
+        step_frame(cx);
+    }
+    cx.simulate_keystrokes(undo_shortcut());
+    step_frame(cx);
+    assert_eq!(
+        length(cx, &shell),
+        Some(edited_len),
+        "Undo in the selection panel input must not undo a signal edit"
+    );
+    shell.update_in(cx, |shell, _, cx| shell.close_hints(cx));
+    step_frame(cx);
+
+    shell.update_in(cx, |shell, window, cx| {
+        shell.edit_analysis(&EditAnalysis, window, cx);
+    });
+    for _ in 0..3 {
+        step_frame(cx);
+    }
+    for _ in 0..8 {
+        cx.simulate_keystrokes("tab");
+        step_frame(cx);
+        cx.simulate_keystrokes(undo_shortcut());
+        step_frame(cx);
+        assert_eq!(
+            length(cx, &shell),
+            Some(edited_len),
+            "Undo while traversing Analysis settings controls must not undo a signal edit"
+        );
+    }
+}

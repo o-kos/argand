@@ -274,11 +274,12 @@ pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Optio
                     "placing the window"
                 );
 
-                let opened = cx.update(|cx| {
+                let opening_window = cx.update(|cx| {
                     gpui_kit::open_window(options, cx, move |window, cx| {
                         build_shell(config, writer, saved, opening, window, cx)
                     })
                 });
+                let opened = opening_window.await;
 
                 // A window that will not open is the end of the run, and a task
                 // whose error nobody reads would end it silently: there is nothing
