@@ -108,8 +108,10 @@ impl Render for About {
                     ),
             )
             .child(about::DESCRIPTION)
-            .child(settings_ui::detail_row("Licence", about::LICENSE, cx))
-            .child(settings_ui::detail_row("Tag", about::TAG, cx))
+            .when_some(
+                about::display_tag(about::TAG, about::VERSION),
+                |panel, tag| panel.child(settings_ui::detail_row("Tag", tag, cx)),
+            )
             .child(settings_ui::detail_row("Commit", about::HASH, cx))
             .child(settings_ui::detail_row(
                 "Commit date",
@@ -143,6 +145,10 @@ pub(super) fn button_width(window: &Window, cx: &gpui_kit::App) -> Pixels {
 }
 
 fn tooltip_content(window: &mut Window, cx: &mut gpui_kit::App) -> AnyElement {
+    let identity = match about::display_tag(about::TAG, about::VERSION) {
+        Some(tag) => format!("Version {} · {} · {}", about::VERSION, tag, about::HASH),
+        None => format!("Version {} · {}", about::VERSION, about::HASH),
+    };
     div()
         .id("about-tooltip")
         .map(gpui_kit::TestSupportExt::test_support)
@@ -157,12 +163,7 @@ fn tooltip_content(window: &mut Window, cx: &mut gpui_kit::App) -> AnyElement {
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child(format!(
-                    "Version {} · {} · {}",
-                    about::VERSION,
-                    about::TAG,
-                    about::HASH
-                )),
+                .child(identity),
         )
         .child(
             div()

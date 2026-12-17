@@ -87,18 +87,20 @@ backdrop, Escape and window-deactivation policy as File/Reference/Analysis. Ordi
 changes add no About-specific dismissal. Opening another application panel/menu
 closes About, and one shared generation invalidates deferred open requests.
 
-`about.rs` reads the version, description, licence and repository from Cargo
+`about.rs` reads the version, description and repository from Cargo
 compile-time metadata. `build.rs` captures the short HEAD hash, commit timestamp
 in ISO 8601 with offset and an exact HEAD tag (`untagged` otherwise), with explicit
-`unavailable` values when Git identity cannot be obtained. The displayed time is
-the commit time, never the build time. No Git process runs at application startup.
+`unavailable` values when Git identity cannot be obtained. The displayed commit date
+is the calendar date (`YYYY-MM-DD`, or `unavailable`), never the build time, and the
+tag is shown only when present and distinct from the package version (`0.4.0` / `v0.4.0`).
+No Git process runs at application startup.
 Build-script inputs cover the application's sources and assets, its owned
 workspace library sources, their manifests and the workspace manifest/lockfile.
 Git-only changes do not invalidate the build. Metadata is a snapshot from the last
 build-script execution; a cached binary retains that snapshot. This is not a
 callback on every compiler invocation. A source archive without its own `.git`
 never borrows an enclosing repository's identity.
-The tooltip contains tag, hash and commit date; the panel adds package details
+The tooltip contains version, optional non-version tag, hash and commit date; the panel adds package details
 and the existing approved application artwork.
 
 ## Theme

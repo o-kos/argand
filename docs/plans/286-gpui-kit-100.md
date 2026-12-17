@@ -77,6 +77,10 @@ Boundaries:
 - Validate portable source mode first (`--features source-toolkit` /
   `toolkit-test-support`), then build, install, and select the new `1.0.0` SDK
   and re-run the ordinary SDK-mode gate while preserving older installed SDKs.
+- Owner requested tightening the About Argand panel and tooltip in this branch:
+  remove the `Licence` row, display the commit calendar date (`YYYY-MM-DD`, or
+  `unavailable`), and display `Tag` only when present and distinct from the
+  package version (`VERSION` / `v{VERSION}`).
 - Initial plan-only push uses `--no-verify` because it touches only this plan
   file and claims no code/build validation; every subsequent code push runs the
   full applicable local gate.
@@ -111,6 +115,7 @@ Boundaries:
 - [x] Build, install and select the new `1.0.0` local SDK (leaving older SDKs intact) and run the ordinary SDK-mode validation gate (`fmt`, `clippy`, `test`, `build --release`).
 - [x] Execute isolated Xvfb production UI acceptance scenarios on the portable and SDK-linked release binaries and record exact coverage and limits (launch row remains `Partially verified`: `File → Open` via `bind_choose_file` / `xdg-desktop-portal` and post-`opening_window.await` `Err` branch were not triggered in headless Xvfb; Ready `ci/full` runs Linux Xvfb, best-effort Windows launch and macOS Launch Services document open; native Wayland and interactive real-GPU desktop runs remain outside that matrix).
 - [x] Update affected documentation and changelog (`overview.md`, `ui.md`, `analysis-rendering.md`, `gpui-sdk.md`, `124-inventory.md`, `CHANGELOG.md`).
+- [x] ➕ Tighten About Argand panel and tooltip per owner request: remove `Licence` row, format commit date as `YYYY-MM-DD` (preserving `unavailable`), and show `Tag` only when present and distinct from the package version; add unit tests and update `docs/architecture/ui.md`.
 - [x] Run independent read-only review (`gpt-6.2-sol` high, 3 rounds: all 6 Round 1 findings and 2 Round 2 findings resolved; final round reported zero code defects and one P3 plan-summary wording fix, applied above) and complete final current-revision assessment.
 - [ ] Move this plan to `docs/plans/completed/` after owner acceptance and before Ready/merge.
 
