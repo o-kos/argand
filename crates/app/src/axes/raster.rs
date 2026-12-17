@@ -42,11 +42,11 @@ impl GammaParameters {
     fn load_platform_default() -> Self {
         #[cfg(target_os = "linux")]
         {
-            let gamma = std::env::var("ZED_FONTS_GAMMA")
+            let gamma = std::env::var("GPUI_FONTS_GAMMA")
                 .ok()
                 .and_then(|value| value.parse().ok())
                 .unwrap_or(DEFAULT_GAMMA);
-            let contrast = std::env::var("ZED_FONTS_GRAYSCALE_ENHANCED_CONTRAST")
+            let contrast = std::env::var("GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST")
                 .ok()
                 .and_then(|value| value.parse().ok())
                 .unwrap_or(DEFAULT_GRAYSCALE_ENHANCED_CONTRAST);

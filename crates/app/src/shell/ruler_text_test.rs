@@ -245,12 +245,12 @@ fn corrected_batch_publishes_per_glyph_alpha_and_retires_replaced_images_after_t
         descent: px(2.),
         runs: vec![gpui_kit::ShapedRun {
             font_id: gpui_kit::FontId(0),
-            glyphs: vec![gpui_kit::ShapedGlyph {
+            glyphs: gpui_kit::ShapedGlyphs::from_vec(vec![gpui_kit::ShapedGlyph {
                 id: gpui_kit::GlyphId(1),
                 position: point(px(0.), px(0.)),
                 index: 0,
                 is_emoji: false,
-            }],
+            }]),
         }],
         len: 1,
     });

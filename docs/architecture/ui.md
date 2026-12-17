@@ -4,7 +4,7 @@ Window composition, focus and overlay contracts. The [control inventory](../ui/1
 
 ## UI architecture and ownership
 
-Standard UI infrastructure (#124) is in place, and every control in it is either a toolkit component or a recorded exception. The graph runs on `gpui-kit` 0.12.0 with the default GPUI snapshot 0.3.15. `gpui_kit::open_window` installs the standard `Root`, strongly owning `Shell` as its child, and a per-document `PlotView` owns plot focus and gestures (see [Plot ownership (#128)](ui.md#plot-ownership-128)). Overlays own the input they cover (see [Overlay surfaces (#129)](ui.md#overlay-surfaces-129)). The corner zoom pairs, the title-bar toolbar, the orientation segments and the grid toggle are standard `Button`s and one `ButtonGroup` (see [Standard buttons (#130)](ui.md#standard-buttons-130)). The application menu is a single stock `PopupMenu` drawn by a controlled `Popover`, and the minimap splitter is gone (see [Waveform and axis layout](navigation-selection.md#waveform-and-axis-layout)). What remains custom is the Linux caption controls, the Linux title bar's gestures, the settings form's transaction over the standard inputs, the passive and pinned hint contracts, the ready-input observer canvas, the plot-scoped symbolic-key adapter, and the domain drawing; each one's standard alternative, verified limitation in the locked 0.9.1 sources, why composition cannot reach it and its covering tests are in [control inventory](../ui/124-inventory.md). The FFT hint is the analysis settings surface on that infrastructure (#108).
+Standard UI infrastructure (#124) is in place, and every control in it is either a toolkit component or a recorded exception. The graph runs on `gpui-kit` 1.0.0 with the default official standalone GPUI 0.3.0 backend. `gpui_kit::open_window` installs the standard `Root`, strongly owning `Shell` as its child, and a per-document `PlotView` owns plot focus and gestures (see [Plot ownership (#128)](ui.md#plot-ownership-128)). Overlays own the input they cover (see [Overlay surfaces (#129)](ui.md#overlay-surfaces-129)). The corner zoom pairs, the title-bar toolbar, the orientation segments and the grid toggle are standard `Button`s and one `ButtonGroup` (see [Standard buttons (#130)](ui.md#standard-buttons-130)). The application menu is a single stock `PopupMenu` drawn by a controlled `Popover`, and the minimap splitter is gone (see [Waveform and axis layout](navigation-selection.md#waveform-and-axis-layout)). What remains custom is the Linux caption controls, the Linux title bar's gestures, the settings form's transaction over the standard inputs, the passive and pinned hint contracts, the ready-input observer canvas, the plot-scoped symbolic-key adapter, and the domain drawing; each one's standard alternative, verified limitation in the locked 0.9.1 sources, why composition cannot reach it and its covering tests are in [control inventory](../ui/124-inventory.md). The FFT hint is the analysis settings surface on that infrastructure (#108).
 
 Window composition: standard `Root` owns theme font setup, the client frame and
 component overlay hosting. It retains `Shell`; `Shell` keeps its scoped Tab
@@ -29,7 +29,7 @@ Linux title-bar controls paint their own rounded hover/press backgrounds; Window
 
 The analysis settings hint selects Peak (MAX) or Mean power, including subsequent files; saved effective settings override configuration defaults after a restart. The current session persists transform/palette settings, the time-ruler format and origin, frequency presentation, grid visibility, orientation, scale-control visibility and interface theme. `session::VERSION` and `session::READABLE` define the written and supported versions; legacy dynamic range is ignored. Range and its mode reset to configuration defaults on file opening. Changes in the hint preview without altering saved session settings; a keeping close (click outside, Enter, Ctrl+, again, F10, Ctrl+O, opening a file) saves them, while Escape restores the settings, time view and frequency view the hint opened with (`HintOpening`). Reset to defaults, below the values, applies the configuration values and keeps the hint open. Window and colour-scheme names are title-cased in the interface (`editor::display_name`, which parses back unchanged), and each value looks its own width, right-aligned, with lists opening wider than any value they offer. Changes use the same cancellable worker and retain the old picture until the new one is complete (see [Time navigation (#30)](navigation-selection.md#time-navigation-30): every analysis after a file's first is a final-only replacement). Mean power accumulates squared, tone-calibrated spectral amplitudes in cached bin/frame cells and weights their overlap with display pixels before taking dB; it is not integrated band power. Temporal power sums use f64 and count every frame once, including preview frames. CLI `mean` retains its legacy dB average after frequency MAX. Neither reducer changes the waveform envelope, PSD, transform lattice, or normalization. The displayed settings are tracked separately from requested settings so pending work cannot mislabel the retained picture. The recommended range is the same measured value as the CLI; the GUI warning specifically requires a nonzero signal whose spectral peak is in the lower half of the absolute full-scale colour window. It is suppressed for peak-relative/auto modes; obsolete or failed deliveries never create a warning, while a failed re-analysis retains the presentation of the last accepted picture without an action. A narrower recommendation alone is not a warning. The transform summary is the settings button and owns the analysis hint. The range is a separate hinted status item with warned, corrected and full states. Its effective number, requested mode and recommendation are derived together when the accepted analysis snapshot enters the document, so the displayed state never combines parts of different updates. Warned and corrected states use the same default cursor, hover background and shared toggle action as Ctrl+R / Cmd+R; full and automatic ranges are informational only. The action retains the stricter requested-settings check. While the displayed and requested settings differ, or while re-analysis is failed, the level keeps the displayed appearance but offers no action, keycap or hover affordance.
 
-GPUI Component 0.12.0 checks missing rendered icon paths once per path in debug
+GPUI Component 1.0.0 checks missing rendered icon paths once per path in debug
 builds (`icon.rs`, `warn_missing_icon`). This diagnostic is gated by
 the toolkit's `debug_assertions`; portable source release builds do not gain
 missing-icon warnings. The development SDK follows its producer profile. It does not
@@ -87,18 +87,20 @@ backdrop, Escape and window-deactivation policy as File/Reference/Analysis. Ordi
 changes add no About-specific dismissal. Opening another application panel/menu
 closes About, and one shared generation invalidates deferred open requests.
 
-`about.rs` reads the version, description, licence and repository from Cargo
+`about.rs` reads the version, description and repository from Cargo
 compile-time metadata. `build.rs` captures the short HEAD hash, commit timestamp
 in ISO 8601 with offset and an exact HEAD tag (`untagged` otherwise), with explicit
-`unavailable` values when Git identity cannot be obtained. The displayed time is
-the commit time, never the build time. No Git process runs at application startup.
+`unavailable` values when Git identity cannot be obtained. The displayed commit date
+is the calendar date (`YYYY-MM-DD`, or `unavailable`), never the build time, and the
+tag is shown only when present and distinct from the package version (`0.4.0` / `v0.4.0`).
+No Git process runs at application startup.
 Build-script inputs cover the application's sources and assets, its owned
 workspace library sources, their manifests and the workspace manifest/lockfile.
 Git-only changes do not invalidate the build. Metadata is a snapshot from the last
 build-script execution; a cached binary retains that snapshot. This is not a
 callback on every compiler invocation. A source archive without its own `.git`
 never borrows an enclosing repository's identity.
-The tooltip contains tag, hash and commit date; the panel adds package details
+The tooltip contains version, optional non-version tag, hash and commit date; the panel adds package details
 and the existing approved application artwork.
 
 ## Theme

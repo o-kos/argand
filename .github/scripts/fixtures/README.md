@@ -16,7 +16,7 @@ Shared release packaging renders this file with packaged aspec to check stereo
 FLAC input without requiring a GPU. This fixture is released under the repository's
 MIT licence.
 
-`LICENSE-LUCIDE` is an unmodified test copy from locked `gpui-kit-assets` 0.12.0
-(crate SHA-256 `43d918654cdd31b25a23a0a200239dafb8e5fbdb96da7299eecafc18ddbe5506`).
+`LICENSE-LUCIDE` is an unmodified test copy from locked `gpui-kit-assets` 1.0.0
+(crate SHA-256 `7bf6f23ad9a0092be888e41ae8d9b7f4eba4d269353c0e26490ed9e4aba0a874`).
 It preserves the ISC Lucide and MIT Feather notices. Archive tests check both
 attributions and the separately shipped DejaVu font notice.

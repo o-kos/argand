@@ -11,6 +11,10 @@ promise applies to.
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade the GUI toolkit to GPUI Kit 1.0.0 on official standalone GPUI 0.3.0 (#286).
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

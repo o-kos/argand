@@ -274,11 +274,12 @@ pub fn run(config: Config, saved: Session, writer: Option<Saver>, opening: Optio
                     "placing the window"
                 );
 
-                let opened = cx.update(|cx| {
+                let opening_window = cx.update(|cx| {
                     gpui_kit::open_window(options, cx, move |window, cx| {
                         build_shell(config, writer, saved, opening, window, cx)
                     })
                 });
+                let opened = opening_window.await;
 
                 // A window that will not open is the end of the run, and a task
                 // whose error nobody reads would end it silently: there is nothing
@@ -838,6 +839,7 @@ impl Shell {
             self.recent_files.refresh(&self.session.recent);
             self.check_disk(window, cx);
         } else {
+            self.title_drag_pending = false;
             self.suppress_external_tooltips();
             self.close_hints(cx);
             if let Some(plot) = self.plot_entity() {
@@ -975,6 +977,9 @@ impl Shell {
     }
 
     fn set_pointer_in_window(&mut self, inside: bool, cx: &mut Context<Self>) {
+        if !inside {
+            self.title_drag_pending = false;
+        }
         if self.pointer_in_window == inside {
             return;
         }
@@ -1862,17 +1867,24 @@ impl Shell {
                 .on_mouse_down_out(cx.listener(|shell, _, _, _| shell.title_drag_pending = false))
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(|shell, _, _, _| shell.title_drag_pending = true),
+                    cx.listener(|shell, event: &gpui_kit::MouseDownEvent, window, _| {
+                        shell.title_drag_pending =
+                            chrome::overlay_window_area(window).contains(&event.position);
+                    }),
                 )
                 .on_mouse_up(
                     MouseButton::Left,
                     cx.listener(|shell, _, _, _| shell.title_drag_pending = false),
                 )
-                .on_mouse_move(cx.listener(|shell, _, window, _| {
-                    if std::mem::take(&mut shell.title_drag_pending) {
-                        window.start_window_move();
-                    }
-                }))
+                .on_mouse_move(
+                    cx.listener(|shell, event: &gpui_kit::MouseMoveEvent, window, _| {
+                        if event.pressed_button != Some(MouseButton::Left) {
+                            shell.title_drag_pending = false;
+                        } else if std::mem::take(&mut shell.title_drag_pending) {
+                            window.start_window_move();
+                        }
+                    }),
+                )
                 .child(
                     div()
                         .flex()

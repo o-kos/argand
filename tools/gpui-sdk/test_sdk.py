@@ -17,7 +17,7 @@ SPEC.loader.exec_module(sdk)
 class SdkSafety(unittest.TestCase):
     def test_verify_rejects_previous_toolkit_even_with_valid_identity(self):
         with tempfile.TemporaryDirectory() as temporary:
-            identity = dict(format=1, compiler="fixture", target="fixture", kit="0.9.1",
+            identity = dict(format=1, compiler="fixture", target="fixture", kit="0.12.0",
                             lock_sha256="fixture-lock", artifacts={})
             build_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
             root = Path(temporary) / build_id
@@ -58,7 +58,7 @@ class SdkSafety(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "incorrect-id"
             root.mkdir()
-            manifest = dict(format=1, compiler="fixture", target="fixture", kit="0.12.0",
+            manifest = dict(format=1, compiler="fixture", target="fixture", kit="1.0.0",
                             lock_sha256="wrong", artifacts={}, build_id="incorrect-id")
             (root / "manifest.json").write_text(json.dumps(manifest))
             with patch.object(sdk, "approved_graph"), patch.object(sdk, "compiler", return_value=("fixture", "fixture")):
