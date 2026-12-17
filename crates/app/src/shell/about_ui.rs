@@ -152,8 +152,11 @@ fn tooltip_content(window: &mut Window, cx: &mut gpui_kit::App) -> AnyElement {
     div()
         .id("about-tooltip")
         .map(gpui_kit::TestSupportExt::test_support)
-        .w_64()
-        .max_w((window.viewport_size().width - window.rem_size() * 3.).max(px(0.)))
+        .max_w(
+            (window.rem_size() * 16.)
+                .min(window.viewport_size().width - window.rem_size() * 3.)
+                .max(px(0.)),
+        )
         .whitespace_normal()
         .flex()
         .flex_col()
