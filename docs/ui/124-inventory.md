@@ -8,20 +8,28 @@ Scope: the production application tree. The #126 compatibility fixture was remov
 stage; the `fft_scheduling` performance probe lives under `crates/app/benches`; the fixture's
 history stays in [126-compatibility](126-compatibility/).
 
-## GPUI Kit 1.0.0 migration (#286)
+## GPUI Kit 1.1.0 migration (#286)
 
-The application now uses GPUI Kit 1.0.0 with the default official standalone
+The application now uses GPUI Kit 1.1.0 with the default official standalone
 GPUI 0.3.0 backend (X11 and Wayland). Window opening awaits the asynchronous
 `gpui_kit::open_window` task before binding window commands and preserves
 failure logging and exit. Shell-level `Undo`/`Redo` bindings exclude `Input`,
 `PinnedHint`, `BadgeEntry` and `ApplicationMenu` so field undo/redo propagation
 at an empty input history never leaks into signal edits while empty-capture
-undo on `Shell` remains available. Because GPUI Kit 1.0 renders a stock
+undo on `Shell` remains available. Because GPUI Kit 1.0+ renders a stock
 borderless shortcut beside any `PopupMenuItem::element` carrying `.action(..)`,
 `command::Availability::item` dispatches menu actions via `on_click` on the
 target focus handle while preserving `.disabled(..)`, `.checked(..)` and
 explicit `.accessibility_label(..)` on `PopupMenuItem::element` rows so menu
-rows keep a single framed keycap and accessible labels. Shell's originating-window texture
+rows keep a single framed keycap and accessible labels. Because GPUI Kit 1.1.0
+routes `Enter` inside a `Dialog` to the focused control before the dialog host's
+`on_ok`, the Linux unsaved-edits dialog (`shell/editing_ui.rs`) explicitly
+tracks and focuses `Save` when edits are savable and `Cancel` when the file
+changed on disk, so initial `Enter` never discards unsaved edits while moving
+focus to another button lets `Enter` activate that button. Theme font setup
+uses GPUI Component 1.1.0's Linux bold-capable system-font resolution without
+custom overrides. `DatePicker` keeps its existing standard state without adding
+a direct `jiff` dependency outside `gpui-kit`. Shell's originating-window texture
 ownership and intervening-frame retirement contract are preserved unchanged.
 
 ## GPUI Kit 0.12.0 migration (#275)
