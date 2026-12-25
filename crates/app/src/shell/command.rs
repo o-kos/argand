@@ -80,7 +80,7 @@ impl Availability {
     }
 
     /// Attach command availability and action dispatch without `PopupMenuItem::action`,
-    /// which in GPUI Kit 1.0 renders a second borderless shortcut beside Argand's framed keycap.
+    /// which in GPUI Kit 1.0+ renders a second borderless shortcut beside Argand's framed keycap.
     pub(super) fn item<A: Command>(
         self,
         action: A,

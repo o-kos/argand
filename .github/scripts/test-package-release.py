@@ -150,11 +150,11 @@ def binaries(directory, resources=None, windows=False):
 
 def fixture_notices():
     lucide = SCRIPTS / 'fixtures' / 'LICENSE-LUCIDE'
-    files = [(Path('gpui-kit-assets-1.0.0/LICENSE-LUCIDE'), lucide),
-             (Path('gpui-kit-1.0.0/LICENSE'), SCRIPTS / 'notices' / 'gpui-kit-1.0.0.LICENSE'),
+    files = [(Path('gpui-kit-assets-1.1.0/LICENSE-LUCIDE'), lucide),
+             (Path('gpui-kit-1.1.0/LICENSE'), SCRIPTS / 'notices' / 'gpui-kit-1.1.0.LICENSE'),
              (Path('taffy-0.16.1/LICENSE'), SCRIPTS / 'notices' / 'taffy-0.16.1.LICENSE')]
-    inventory = [{'name': 'gpui-kit-assets', 'version': '1.0.0', 'license': 'ISC AND MIT'},
-                 {'name': 'gpui-kit', 'version': '1.0.0', 'license': 'Apache-2.0'}]
+    inventory = [{'name': 'gpui-kit-assets', 'version': '1.1.0', 'license': 'ISC AND MIT'},
+                 {'name': 'gpui-kit', 'version': '1.1.0', 'license': 'Apache-2.0'}]
     return files, inventory
 
 
@@ -169,19 +169,19 @@ class PackagingTests(unittest.TestCase):
             root = Path(temp)
             packages = []
             for name in ('gpui-kit-assets', 'gpui-component'):
-                package = root / 'registry/src/fixture' / (name + '-1.0.0')
+                package = root / 'registry/src/fixture' / (name + '-1.1.0')
                 package.mkdir(parents=True)
                 (package / 'Cargo.toml').write_text(
                     '[package]\nlicense = "Apache-2.0"\n' if name == 'gpui-component' else '[package]\nlicense = "MIT"\n')
-                archive = root / 'registry/cache/fixture' / (name + '-1.0.0.crate')
+                archive = root / 'registry/cache/fixture' / (name + '-1.1.0.crate')
                 archive.parent.mkdir(parents=True, exist_ok=True)
                 archive.write_bytes(b'fixture package archive')
                 checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
                 if name == 'gpui-kit-assets':
                     shutil.copyfile(SCRIPTS / 'fixtures' / 'LICENSE-LUCIDE', package / 'LICENSE-LUCIDE')
                 else:
-                    shutil.copyfile(SCRIPTS / 'notices' / 'gpui-kit-1.0.0.LICENSE', package / 'LICENSE')
-                packages.append({'name': name, 'version': '1.0.0', 'source': 'registry+fixture',
+                    shutil.copyfile(SCRIPTS / 'notices' / 'gpui-kit-1.1.0.LICENSE', package / 'LICENSE')
+                packages.append({'name': name, 'version': '1.1.0', 'source': 'registry+fixture',
                                  'checksum': checksum})
             (root / 'Cargo.lock').write_text(''.join(
                 '[[package]]\n' + ''.join(f'{key} = "{value}"\n' for key, value in entry.items())
@@ -189,16 +189,16 @@ class PackagingTests(unittest.TestCase):
             with patch.object(third_party, 'ROOT', root):
                 files, inventory = third_party.rust_notices(root)
                 paths = {relative.as_posix(): source for relative, source in files}
-                lucide = paths['gpui-kit-assets-1.0.0/LICENSE-LUCIDE'].read_text()
+                lucide = paths['gpui-kit-assets-1.1.0/LICENSE-LUCIDE'].read_text()
                 self.assertIn('Lucide Icons and Contributors', lucide)
                 self.assertIn('Cole Bemis', lucide)
                 self.assertTrue(any(entry['name'] == 'gpui-component' for entry in inventory))
-                self.assertIn('gpui-component-1.0.0/LICENSE', paths)
+                self.assertIn('gpui-component-1.1.0/LICENSE', paths)
                 archive.write_bytes(b'wrong archive')
                 with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                     third_party.rust_notices(root)
                 archive.write_bytes(b'fixture package archive')
-                (root / 'registry/src/fixture/gpui-kit-assets-1.0.0/LICENSE-LUCIDE').unlink()
+                (root / 'registry/src/fixture/gpui-kit-assets-1.1.0/LICENSE-LUCIDE').unlink()
                 with self.assertRaisesRegex(ValueError, 'missing locked GPUI'):
                     third_party.rust_notices(root)
                 self.assertEqual(third_party.licenses(fixture_notices()[1]), 'Apache-2.0 AND ISC AND MIT')
@@ -209,7 +209,7 @@ class PackagingTests(unittest.TestCase):
         cases = [
             ('taffy', 'd0ab9cf7344d702d2d24774d31e5237bde989c14', '0.16.2',
              ('Copyright (c) 2018 Visly Inc.', 'Copyright (c) 2026 Taffy Authors')),
-            ('gpui-kit', '9c586e3a6ee147841a75aed97a33dcc8f47a870f', '1.0.1',
+            ('gpui-kit', '69b14e8f8481e4e675b179c38dfff33e29b304f5', '1.1.1',
              ('Apache License', 'Version 2.0, January 2004')),
         ]
         for crate_name, sha1, other_version, needles in cases:
@@ -234,7 +234,7 @@ class PackagingTests(unittest.TestCase):
     # What every release artifact ships byte for byte. The notices are pinned by
     # their digests in `third_party.py`.
     SHIPPED = ('.github/scripts/notices/taffy-0.16.1.LICENSE',
-               '.github/scripts/notices/gpui-kit-1.0.0.LICENSE',
+               '.github/scripts/notices/gpui-kit-1.1.0.LICENSE',
                'README.md', 'LICENSE', 'CHANGELOG.md', 'crates/app/assets/argand.toml')
 
     def test_files_shipped_in_artifacts_keep_their_bytes_through_a_windows_checkout(self):
@@ -338,10 +338,10 @@ class PackagingTests(unittest.TestCase):
                     stem = archive.stem
                     self.assertIn(f'{stem}/{product}.exe', zipped.namelist())
                     self.assertIn(f'{stem}/licenses/rust/INDEX.json', zipped.namelist())
-                    lucide = zipped.read(f'{stem}/licenses/rust/gpui-kit-assets-1.0.0/LICENSE-LUCIDE').decode()
+                    lucide = zipped.read(f'{stem}/licenses/rust/gpui-kit-assets-1.1.0/LICENSE-LUCIDE').decode()
                     self.assertIn('Lucide Icons and Contributors', lucide)
                     self.assertIn('Cole Bemis', lucide)
-                    kit = zipped.read(f'{stem}/licenses/rust/gpui-kit-1.0.0/LICENSE').decode()
+                    kit = zipped.read(f'{stem}/licenses/rust/gpui-kit-1.1.0/LICENSE').decode()
                     self.assertIn('Apache License', kit)
                     taffy = zipped.read(f'{stem}/licenses/rust/taffy-0.16.1/LICENSE').decode()
                     self.assertIn('2018 Visly Inc.', taffy)
@@ -387,8 +387,8 @@ class PackagingTests(unittest.TestCase):
             app = root / 'unpacked' / archives[0].name.removesuffix('.tar.gz')
             subprocess.run([str(app / APP), 'argument with spaces'], check=True)
             self.assertTrue((app / 'licenses').is_dir())
-            self.assertIn('Cole Bemis', (app / 'licenses/rust/gpui-kit-assets-1.0.0/LICENSE-LUCIDE').read_text())
-            self.assertIn('Apache License', (app / 'licenses/rust/gpui-kit-1.0.0/LICENSE').read_text())
+            self.assertIn('Cole Bemis', (app / 'licenses/rust/gpui-kit-assets-1.1.0/LICENSE-LUCIDE').read_text())
+            self.assertIn('Apache License', (app / 'licenses/rust/gpui-kit-1.1.0/LICENSE').read_text())
             taffy = (app / 'licenses/rust/taffy-0.16.1/LICENSE').read_text()
             self.assertIn('2018 Visly Inc.', taffy)
             self.assertIn('2026 Taffy Authors', taffy)

@@ -985,3 +985,107 @@ fn undo_in_selection_and_analysis_panels_does_not_change_signal_edits(cx: &mut T
         );
     }
 }
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn open_dialog_window(cx: &mut TestAppContext) -> (Entity<Shell>, gpui_kit::VisualTestContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::install(ThemeMode::Dark, cx);
+    });
+    let mut shell = None;
+    let handle = cx.add_window(|window, cx| {
+        let view = cx.new(|cx| Shell::new(Config::default(), None, Session::default(), window, cx));
+        shell = Some(view.clone());
+        gpui_kit::component::Root::new(view, window, cx)
+    });
+    let mut vcx = gpui_kit::VisualTestContext::from_window(handle.into(), cx);
+    vcx.update(|window, _| window.activate_window());
+    step_frame(&mut vcx);
+    (shell.unwrap(), vcx)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn press_dialog_key(cx: &mut gpui_kit::VisualTestContext, key: &str) {
+    let keystroke =
+        cx.update(|_, cx| gpui_kit::Keystroke::parse_with_os(key, cx.platform_info().os).unwrap());
+    cx.simulate_event(gpui_kit::KeyDownEvent {
+        keystroke: keystroke.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    cx.simulate_event(gpui_kit::KeyUpEvent { keystroke });
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn run_unsaved_dialog_keys(
+    shell: &Entity<Shell>,
+    cx: &mut gpui_kit::VisualTestContext,
+    savable: bool,
+    keys: &[&str],
+) -> usize {
+    let answer = shell.update_in(cx, |_, window, cx| {
+        Shell::ask_unsaved("capture.wav", savable, window, cx)
+    });
+    for _ in 0..2 {
+        step_frame(cx);
+    }
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    for key in keys {
+        press_dialog_key(cx, key);
+        step_frame(cx);
+    }
+    answer
+        .try_recv()
+        .expect("dialog key sequence must produce an answer")
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui_kit::test]
+fn unsaved_dialog_focuses_save_and_routes_enter_to_focused_button(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, mut cx) = open_dialog_window(cx);
+
+    assert_eq!(
+        run_unsaved_dialog_keys(&shell, &mut cx, true, &["enter"]),
+        0,
+        "initial Enter in Save the edits? must activate Save, not Discard"
+    );
+    assert_eq!(
+        run_unsaved_dialog_keys(&shell, &mut cx, true, &["shift-tab", "enter"]),
+        2,
+        "Enter on focused Cancel must cancel instead of triggering on_ok"
+    );
+    assert_eq!(
+        run_unsaved_dialog_keys(&shell, &mut cx, true, &["shift-tab", "shift-tab", "enter"]),
+        1,
+        "Enter on focused Discard must discard edits"
+    );
+    assert_eq!(
+        run_unsaved_dialog_keys(&shell, &mut cx, true, &["escape"]),
+        2,
+        "Escape in Save the edits? must cancel"
+    );
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui_kit::test]
+fn changed_unsaved_dialog_focuses_cancel_and_requires_explicit_discard(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (shell, mut cx) = open_dialog_window(cx);
+
+    assert_eq!(
+        run_unsaved_dialog_keys(&shell, &mut cx, false, &["enter"]),
+        2,
+        "initial Enter in Discard the edits? must activate Cancel"
+    );
+    assert_eq!(
+        run_unsaved_dialog_keys(&shell, &mut cx, false, &["shift-tab", "enter"]),
+        1,
+        "Enter after moving focus to Discard must discard edits"
+    );
+    assert_eq!(
+        run_unsaved_dialog_keys(&shell, &mut cx, false, &["escape"]),
+        2,
+        "Escape in Discard the edits? must cancel"
+    );
+}

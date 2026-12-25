@@ -1008,7 +1008,7 @@ fn open_from(owner: &WeakEntity<Shell>, open: bool, window: &mut Window, cx: &mu
 /// A command row that carries the shared framed keycap and dispatches its action
 /// through the target focus handle.
 ///
-/// GPUI Kit 1.0 renders a stock borderless shortcut beside any `PopupMenuItem::element`
+/// GPUI Kit 1.0+ renders a stock borderless shortcut beside any `PopupMenuItem::element`
 /// that carries `.action(..)`, so the row dispatches through `on_click` instead while
 /// keeping `.checked(..)` and `.disabled(..)` on the stock menu item.
 fn action_row<A: command::Command>(
