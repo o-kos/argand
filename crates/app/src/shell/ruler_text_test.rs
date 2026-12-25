@@ -161,6 +161,7 @@ fn partial_current_views_preserve_static_ink_but_never_old_cursor_style_or_gener
 struct FixedGlyphTextSystem {
     inner: gpui_kit::NoopTextSystem,
     mask: Vec<u8>,
+    raster_calls: std::sync::atomic::AtomicUsize,
 }
 
 impl PlatformTextSystem for FixedGlyphTextSystem {
@@ -207,6 +208,8 @@ impl PlatformTextSystem for FixedGlyphTextSystem {
         _params: &gpui_kit::RenderGlyphParams,
         raster_bounds: gpui_kit::Bounds<gpui_kit::DevicePixels>,
     ) -> gpui_kit::Result<(gpui_kit::Size<gpui_kit::DevicePixels>, Vec<u8>)> {
+        self.raster_calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok((raster_bounds.size, self.mask.clone()))
     }
     fn layout_line(
@@ -235,6 +238,7 @@ fn corrected_batch_publishes_per_glyph_alpha_and_retires_replaced_images_after_t
     let platform = Arc::new(FixedGlyphTextSystem {
         inner: gpui_kit::NoopTextSystem::new(),
         mask: vec![0, 128, 255, 64],
+        raster_calls: std::sync::atomic::AtomicUsize::new(0),
     });
     let light_ink: Hsla = gpui_kit::rgb(0x9ca3af).into();
     let dark_ink: Hsla = gpui_kit::rgb(0x374151).into();
@@ -325,5 +329,71 @@ fn corrected_batch_publishes_per_glyph_alpha_and_retires_replaced_images_after_t
         window.render_frame(cx);
         window.simulate_next_frame(cx);
         assert_eq!(cache.pending_bytes.get(), 0);
+    });
+}
+
+#[gpui_kit::test]
+fn cursor_updates_reuse_cached_glyph_masks_without_rerasterizing_matching_glyphs(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let platform = Arc::new(FixedGlyphTextSystem {
+        inner: gpui_kit::NoopTextSystem::new(),
+        mask: vec![0, 128, 255, 64],
+        raster_calls: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let ink: Hsla = gpui_kit::rgb(0x9ca3af).into();
+    let make_line = |text: &str, glyph_id: u32| raster::Line {
+        text: text.into(),
+        layout: Arc::new(gpui_kit::LineLayout {
+            font_size: px(11.),
+            width: px(8.),
+            ascent: px(9.),
+            descent: px(2.),
+            runs: vec![gpui_kit::ShapedRun {
+                font_id: gpui_kit::FontId(0),
+                glyphs: gpui_kit::ShapedGlyphs::from_vec(vec![gpui_kit::ShapedGlyph {
+                    id: gpui_kit::GlyphId(glyph_id),
+                    position: point(px(0.), px(0.)),
+                    index: 0,
+                    is_emoji: false,
+                }]),
+            }],
+            len: text.len(),
+        }),
+        top: -8.,
+        style: None,
+    };
+    let first = Request {
+        lines: vec![make_line("1", 1)],
+        scale: 1.,
+        color: ink,
+        dilation: 0,
+    };
+    let second = Request {
+        lines: vec![make_line("1b", 1)],
+        scale: 1.,
+        color: ink,
+        dilation: 0,
+    };
+    let mut cache = Cache::new(platform.clone());
+    let cx = cx.add_empty_window();
+    cx.update(|window, cx| {
+        assert!(cache.update(first, window, cx));
+        assert_eq!(
+            platform
+                .raster_calls
+                .load(std::sync::atomic::Ordering::Relaxed),
+            1
+        );
+        // Different label text reusing the same glyph params must hit the CPU glyph cache.
+        assert!(cache.update(second, window, cx));
+        assert_eq!(
+            platform
+                .raster_calls
+                .load(std::sync::atomic::Ordering::Relaxed),
+            1
+        );
+        assert_eq!(cache.glyphs.len(), 1);
     });
 }

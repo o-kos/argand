@@ -18,12 +18,17 @@ fn the_upload_reads_as_bgra_because_that_is_what_the_shader_reads() {
     // Not a round trip: the point is that the bytes leave in the order gpui
     // reads them, which is the opposite of the order they arrive in.
     // Both alpha bytes also assert that the uploaded picture stays opaque.
+    let uploaded = texture(
+        &two_pixels(),
+        crate::navigation::orientation::Mode::Horizontal,
+    )
+    .unwrap();
+    let bytes = uploaded.as_bytes(0).unwrap();
+    let stride = 4 * CHANNELS;
+    // Interior row (y = 1), interior columns (x = 1..3).
     assert_eq!(
-        bgra(
-            &two_pixels(),
-            crate::navigation::orientation::Mode::Horizontal
-        ),
-        vec![30, 20, 10, 255, 50, 100, 200, 255]
+        &bytes[stride + CHANNELS..stride + 3 * CHANNELS],
+        &[30, 20, 10, 255, 50, 100, 200, 255]
     );
 }
 
@@ -45,14 +50,24 @@ fn every_pixel_of_a_multirow_image_keeps_its_position_and_channels() {
         10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255, 130, 140, 150, 255,
         160, 170, 180, 255,
     ];
-    let uploaded = bgra(&image, crate::navigation::orientation::Mode::Horizontal);
-    assert_eq!(uploaded.len(), 3 * 2 * CHANNELS);
+    let uploaded = texture(&image, crate::navigation::orientation::Mode::Horizontal).unwrap();
     assert_eq!(
-        uploaded,
-        vec![
-            30, 20, 10, 255, 60, 50, 40, 255, 90, 80, 70, 255, 120, 110, 100, 255, 150, 140, 130,
-            255, 180, 170, 160, 255,
-        ]
+        (
+            u32::from(uploaded.size(0).width),
+            u32::from(uploaded.size(0).height)
+        ),
+        (5, 4)
+    );
+    let row0 = vec![
+        30, 20, 10, 255, 30, 20, 10, 255, 60, 50, 40, 255, 90, 80, 70, 255, 90, 80, 70, 255,
+    ];
+    let row1 = vec![
+        120, 110, 100, 255, 120, 110, 100, 255, 150, 140, 130, 255, 180, 170, 160, 255, 180, 170,
+        160, 255,
+    ];
+    assert_eq!(
+        uploaded.as_bytes(0).unwrap(),
+        [row0.clone(), row0, row1.clone(), row1].concat()
     );
 }
 
@@ -130,11 +145,6 @@ fn vertical_upload_rotates_frequency_right_and_time_down_including_strip_padding
     use crate::navigation::orientation::Mode;
     let mut image = SpectrogramImage::new(2, 3);
     image.rgba = (1..=6).flat_map(|n| [n, 0, 0, 255]).collect();
-    let expected: Vec<_> = [5, 3, 1, 6, 4, 2]
-        .into_iter()
-        .flat_map(|n| [0, 0, n, 255])
-        .collect();
-    assert_eq!(bgra(&image, Mode::Vertical), expected);
     let texture = texture(&image, Mode::Vertical).unwrap();
     assert_eq!(
         (
@@ -143,10 +153,18 @@ fn vertical_upload_rotates_frequency_right_and_time_down_including_strip_padding
         ),
         (5, 4)
     );
-    let strip = column_texture(&image, 1, Mode::Vertical).unwrap();
-    let row: Vec<_> = [6, 6, 4, 2, 2]
+    let row0: Vec<_> = [5, 5, 3, 1, 1]
         .into_iter()
         .flat_map(|n| [0, 0, n, 255])
         .collect();
-    assert_eq!(strip.as_bytes(0).unwrap(), row.repeat(3));
+    let row1: Vec<_> = [6, 6, 4, 2, 2]
+        .into_iter()
+        .flat_map(|n| [0, 0, n, 255])
+        .collect();
+    assert_eq!(
+        texture.as_bytes(0).unwrap(),
+        [row0.clone(), row0, row1.clone(), row1.clone()].concat()
+    );
+    let strip = column_texture(&image, 1, Mode::Vertical).unwrap();
+    assert_eq!(strip.as_bytes(0).unwrap(), row1.repeat(3));
 }

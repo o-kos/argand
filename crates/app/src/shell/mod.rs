@@ -34,6 +34,7 @@ use argand_dsp::AnalysisRequest;
 
 mod about_ui;
 mod ruler_text;
+mod waveform_image;
 
 mod app_menu_ui;
 
@@ -363,6 +364,12 @@ fn window_options(saved: &Session, displays: &[Display]) -> WindowOptions {
         // The frame draws its shadow into the client inset; an opaque
         // surface would show that ring as a solid border instead.
         window_background: WindowBackgroundAppearance::Transparent,
+        // Wayland compositors such as GNOME/Mutter send keyboard and pointer
+        // leave events during an interactive border resize grab, which GPUI
+        // treats as an inactive window. Argand has no idle animation loop, so
+        // disabling the inactive throttle keeps idle cost at zero while
+        // avoiding a 30 fps cap during interactive resizes.
+        inactive_frame_interval: None,
         ..Default::default()
     }
 }
@@ -582,6 +589,10 @@ struct Shell {
     /// uploaded image in the window's texture atlas until it is told to let go.
     texture: Option<Arc<RenderImage>>,
     ruler_text: Option<ruler_text::Cache>,
+    waveform_image: waveform_image::Cache,
+    waveform_settle_task: Option<Task<()>>,
+    last_resize_at: Option<Instant>,
+    resize_analysis_task: Option<Task<()>>,
     deep_preview: Option<Arc<crate::shell::plot::plot_ui::DeepPreview>>,
     backdrop: Option<backdrop::Backdrop>,
     backdrop_refresh: Option<backdrop::Refresh>,
@@ -731,6 +742,10 @@ impl Shell {
             tick_pan: None,
             texture: None,
             ruler_text: ruler_text::Cache::from_app(cx),
+            waveform_image: waveform_image::Cache::default(),
+            waveform_settle_task: None,
+            last_resize_at: None,
+            resize_analysis_task: None,
             deep_preview: None,
             backdrop: None,
             backdrop_refresh: None,
@@ -1443,6 +1458,7 @@ impl Shell {
     /// Called only when the size actually changed, so a window merely being
     /// redrawn asks for nothing.
     fn resize(&mut self, plot: PlotSize, cx: &mut Context<Self>) {
+        const RESIZE_SETTLE: std::time::Duration = std::time::Duration::from_millis(120);
         tracing::debug!(
             width = plot.width,
             height = plot.height,
@@ -1458,7 +1474,23 @@ impl Shell {
             self.tick_pan = None;
             self.bound_view_for_layout(cx);
         }
-        self.ask_for_a_picture();
+        let now = Instant::now();
+        let continuous = self.texture.is_some()
+            && self
+                .last_resize_at
+                .is_some_and(|at| now.saturating_duration_since(at) < RESIZE_SETTLE);
+        self.last_resize_at = self.texture.is_some().then_some(now);
+        if continuous {
+            self.resize_analysis_task = Some(cx.spawn(async move |shell, cx| {
+                cx.background_executor().timer(RESIZE_SETTLE).await;
+                let _ = shell.update(cx, |shell, _| {
+                    shell.resize_analysis_task = None;
+                    shell.ask_for_a_picture();
+                });
+            }));
+        } else {
+            self.ask_for_a_picture();
+        }
         cx.notify();
     }
 
@@ -1545,6 +1577,7 @@ impl Shell {
     /// Silent when the file has not opened yet or the panel has not been laid
     /// out: both arrive on their own, and each one calls back here.
     pub(super) fn ask_for_a_picture(&mut self) {
+        self.resize_analysis_task = None;
         // A changed file would be drawn as another one; the held picture stays.
         if self.capture_changed() {
             return;
@@ -1598,6 +1631,10 @@ impl Shell {
     /// Let go of whatever picture is on the GPU, leaving nothing to draw.
     fn release(&mut self, window: &mut Window, cx: &mut gpui_kit::App) {
         self.waveform = None;
+        self.waveform_settle_task = None;
+        self.resize_analysis_task = None;
+        self.last_resize_at = None;
+        self.waveform_image.clear(window, cx);
         self.release_picture(window, cx);
     }
 

@@ -5,8 +5,11 @@ use gpui_kit::{
     Hsla, LineLayout, PlatformTextSystem, RenderGlyphParams, Rgba, TextRun,
     get_gamma_correction_ratios, point, px,
 };
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 const MAX_PIXELS: usize = 262_144;
+const MAX_CACHED_GLYPHS: usize = 512;
+const MAX_CACHED_GLYPH_BYTES: usize = 512 * 1024;
 const DEFAULT_GAMMA: f32 = 1.8;
 const DEFAULT_GRAYSCALE_ENHANCED_CONTRAST: f32 = 1.0;
 
@@ -282,9 +285,95 @@ pub(crate) fn rotate(bitmap: &Bitmap) -> Bitmap {
     }
 }
 
-pub(crate) fn raster(
+#[derive(Clone)]
+struct CachedGlyph {
+    origin_x: i32,
+    origin_y: i32,
+    width: usize,
+    height: usize,
+    bytes: Vec<u8>,
+}
+
+/// Strictly bounded CPU cache of rasterized grayscale glyph masks.
+#[derive(Default)]
+pub(crate) struct GlyphCache {
+    entries: HashMap<RenderGlyphParams, Option<CachedGlyph>>,
+    bytes: usize,
+}
+
+impl GlyphCache {
+    fn get_or_rasterize(
+        &mut self,
+        params: &RenderGlyphParams,
+        platform: &dyn PlatformTextSystem,
+    ) -> anyhow::Result<Option<&CachedGlyph>> {
+        if !self.entries.contains_key(params) {
+            let entry = rasterize_one(params, platform)?;
+            let added = entry.as_ref().map_or(0, |glyph| glyph.bytes.len());
+            if self.entries.len() >= MAX_CACHED_GLYPHS
+                || self.bytes.saturating_add(added) > MAX_CACHED_GLYPH_BYTES
+            {
+                self.entries.clear();
+                self.bytes = 0;
+            }
+            self.bytes += added;
+            self.entries.insert(params.clone(), entry);
+        }
+        Ok(self.entries.get(params).and_then(Option::as_ref))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.entries.len()
+    }
+}
+
+fn rasterize_one(
+    params: &RenderGlyphParams,
+    platform: &dyn PlatformTextSystem,
+) -> anyhow::Result<Option<CachedGlyph>> {
+    let bounds = platform
+        .glyph_raster_bounds(params)
+        .map_err(|e| anyhow::anyhow!("{e:#}"))?;
+    if bounds.size.width.0 == 0 || bounds.size.height.0 == 0 {
+        return Ok(None);
+    }
+    let bound_width = usize::try_from(bounds.size.width.0)?;
+    let bound_height = usize::try_from(bounds.size.height.0)?;
+    anyhow::ensure!(
+        bound_width
+            .checked_add(1)
+            .and_then(|w| bound_height.checked_add(1).and_then(|h| w.checked_mul(h)))
+            .is_some_and(|n| n <= MAX_PIXELS),
+        "glyph exceeds pixel bound"
+    );
+    let (actual, bytes) = platform
+        .rasterize_glyph(params, bounds)
+        .map_err(|e| anyhow::anyhow!("{e:#}"))?;
+    let width = usize::try_from(actual.width.0)?;
+    let height = usize::try_from(actual.height.0)?;
+    anyhow::ensure!(
+        bytes.len() == width.checked_mul(height).unwrap_or(0),
+        "unsupported raster format font {:?} glyph {:?}: {} bytes for {}x{}",
+        params.font_id,
+        params.glyph_id,
+        bytes.len(),
+        width,
+        height
+    );
+    Ok(Some(CachedGlyph {
+        origin_x: bounds.origin.x.0,
+        origin_y: bounds.origin.y.0,
+        width,
+        height,
+        bytes,
+    }))
+}
+
+pub(crate) fn raster_with_cache(
     line: &LineLayout,
     platform: &dyn PlatformTextSystem,
+    glyph_cache: &mut GlyphCache,
     scale: f32,
     color: Hsla,
     params: GammaParameters,
@@ -294,6 +383,7 @@ pub(crate) fn raster(
         "invalid ruler scale"
     );
     let baseline = (LINE_HEIGHT + f32::from(line.ascent) - f32::from(line.descent)) / 2.;
+    let dilation = platform.glyph_dilation_for_color(color);
     let mut masks = Vec::new();
     let mut mask_bytes = 0usize;
     for run in &line.runs {
@@ -311,7 +401,7 @@ pub(crate) fn raster(
             let qy = dy.round();
             let ix = qx.floor();
             let iy = qy.floor();
-            let params = RenderGlyphParams {
+            let glyph_params = RenderGlyphParams {
                 font_id: run.font_id,
                 glyph_id: glyph.id,
                 font_size: line.font_size,
@@ -319,47 +409,21 @@ pub(crate) fn raster(
                 scale_factor: scale,
                 is_emoji: false,
                 subpixel_rendering: false,
-                dilation: platform.glyph_dilation_for_color(color),
+                dilation,
             };
-            let bounds = platform
-                .glyph_raster_bounds(&params)
-                .map_err(|e| anyhow::anyhow!("{e:#}"))?;
-            if bounds.size.width.0 == 0 || bounds.size.height.0 == 0 {
+            let Some(cached) = glyph_cache.get_or_rasterize(&glyph_params, platform)? else {
                 continue;
-            }
-            let bound_width = usize::try_from(bounds.size.width.0)?;
-            let bound_height = usize::try_from(bounds.size.height.0)?;
-            anyhow::ensure!(
-                bound_width
-                    .checked_add(1)
-                    .and_then(|w| bound_height.checked_add(1).and_then(|h| w.checked_mul(h)))
-                    .is_some_and(|n| n <= MAX_PIXELS),
-                "glyph exceeds pixel bound"
-            );
-            let (actual, bytes) = platform
-                .rasterize_glyph(&params, bounds)
-                .map_err(|e| anyhow::anyhow!("{e:#}"))?;
-            let width = usize::try_from(actual.width.0)?;
-            let height = usize::try_from(actual.height.0)?;
-            anyhow::ensure!(
-                bytes.len() == width.checked_mul(height).unwrap_or(0),
-                "unsupported raster format font {:?} glyph {:?}: {} bytes for {}x{}",
-                run.font_id,
-                glyph.id,
-                bytes.len(),
-                width,
-                height
-            );
+            };
             mask_bytes = mask_bytes
-                .checked_add(bytes.len())
+                .checked_add(cached.bytes.len())
                 .filter(|n| *n <= MAX_PIXELS)
                 .ok_or_else(|| anyhow::anyhow!("glyph coverage exceeds line bound"))?;
             masks.push(Mask {
-                x: ix as i32 + bounds.origin.x.0,
-                y: iy as i32 + bounds.origin.y.0,
-                width,
-                height,
-                bytes,
+                x: ix as i32 + cached.origin_x,
+                y: iy as i32 + cached.origin_y,
+                width: cached.width,
+                height: cached.height,
+                bytes: cached.bytes.clone(),
             });
         }
     }

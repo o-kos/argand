@@ -46,4 +46,8 @@ fn window_options_keep_the_platform_fallback_without_a_matching_uuid() {
 
     assert!(options.display_id.is_none());
     assert!(options.window_bounds == Some(WindowBounds::Windowed(to_bounds(geometry))));
+    assert!(
+        options.inactive_frame_interval.is_none(),
+        "interactive Wayland resize grabs must not be throttled to the inactive 30 fps cap"
+    );
 }
