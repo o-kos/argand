@@ -147,6 +147,7 @@ impl Candidate {
 pub(super) struct Cache {
     platform: Arc<dyn PlatformTextSystem>,
     gamma: raster::GammaParameters,
+    glyphs: raster::GlyphCache,
     current: Option<Rc<Prepared>>,
     pending_bytes: Rc<Cell<usize>>,
     rejected: Option<Request>,
@@ -160,6 +161,7 @@ impl Cache {
         Self {
             platform,
             gamma: *raster::GammaParameters::platform_default(),
+            glyphs: raster::GlyphCache::default(),
             current: None,
             pending_bytes: Rc::new(Cell::new(0)),
             rejected: None,
@@ -180,10 +182,11 @@ impl Cache {
         }
         false
     }
-    fn candidate(&self, line: &raster::Line, request: &Request) -> anyhow::Result<Candidate> {
-        let bitmap = raster::raster(
+    fn candidate(&mut self, line: &raster::Line, request: &Request) -> anyhow::Result<Candidate> {
+        let bitmap = raster::raster_with_cache(
             &line.layout,
             self.platform.as_ref(),
+            &mut self.glyphs,
             request.scale,
             request.style(line).0,
             self.gamma,
@@ -210,7 +213,7 @@ impl Cache {
         let old = self
             .current
             .as_ref()
-            .map(|batch| batch.entries.as_slice())
+            .map(|batch| batch.entries.clone())
             .unwrap_or_default();
         // Admission is transactional: CPU coverage is bounded independently and
         // no RenderImage exists until the complete next batch fits, including

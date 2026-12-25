@@ -4,7 +4,7 @@ Linux x86-64 development can use a separately installed GPUI Kit SDK. Applicatio
 builds never compile or repair the SDK automatically. The SDK and its consumers
 must use the same installed Rust compiler and approved toolkit graph. Other
 platforms and portable releases use the source mode below. The approved Argand
-graph is GPUI Kit 0.12.0 with its default gpui-pre 0.3.15
+graph is GPUI Kit 1.1.0 with its default official standalone `gpui` 0.3.0
 backend, including X11 and Wayland, and requires Rust 1.100 or newer.
 The reproducible compiler pin is Rust 1.100.1. An older SDK remains immutable
 but is incompatible with this compiler/graph. Wireroom remains frozen on its existing graph
@@ -50,7 +50,7 @@ Installation publishes by renaming a complete staging directory; an existing
 build ID is verified, never replaced. After a compiler/toolkit update, obtain
 explicit owner authorization before
 building, installing or selecting a new SDK. Keep any version still used by another
-application. A retained 0.9.1 installation is not compatible with Argand 0.12.0
+application. A retained 1.0.0 or earlier installation is not compatible with Argand 1.1.0-toolkit builds
 and must not be used to build this Argand revision. Portable source builds bypass a stale selection
 without changing it.
 

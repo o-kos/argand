@@ -438,6 +438,25 @@ fn the_toolbar_gaps_carry_the_title_drag_and_its_controls_do_not(cx: &mut TestAp
     draw(cx);
     assert!(!pending(cx), "and releasing it clears the arming");
 
+    // Pointer exit (such as Wayland compositor grab during a resize) and motion
+    // with no held left button must clear any pending title drag.
+    cx.simulate_mouse_down(gap, gpui_kit::MouseButton::Left, none);
+    draw(cx);
+    assert!(pending(cx));
+    shell.update(cx, |shell, cx| shell.set_pointer_in_window(false, cx));
+    draw(cx);
+    assert!(!pending(cx), "pointer exit clears a pending title drag");
+
+    cx.simulate_mouse_down(gap, gpui_kit::MouseButton::Left, none);
+    draw(cx);
+    assert!(pending(cx));
+    cx.simulate_mouse_move(gpui_kit::point(gap.x + gpui_kit::px(4.), gap.y), None, none);
+    draw(cx);
+    assert!(
+        !pending(cx),
+        "motion without a held left button clears a pending title drag"
+    );
+
     // A press on a segment, on the group's own frame between the segments,
     // on Grid, About and the application button never arms the drag.
     let frame = cx.update(|window, _| {

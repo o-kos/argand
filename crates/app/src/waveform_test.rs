@@ -60,3 +60,45 @@ fn a_thin_band_at_the_far_edge_stays_inside_its_bounds() {
     let whole = time_band(bounds, Mode::Horizontal, (0.0, 1.0), 1.);
     assert_eq!(whole, bounds);
 }
+
+#[test]
+fn partial_slice_failure_restores_ground_and_selection_before_quad_fallback() {
+    // Simulate slice 0 succeeding and slice 1 failing while painting prepared textures.
+    let mut ops: Vec<&'static str> = Vec::new();
+    paint_waveform_with_fallback(
+        &mut ops,
+        true,
+        |ops| ops.push("ground+selection"),
+        |ops| {
+            let mut slice = |name: &'static str, ok: bool| {
+                ops.push(name);
+                ok
+            };
+            slice("slice0_muted", true)
+                && slice("slice1_active", false)
+                && slice("slice2_muted", true)
+        },
+        |ops| ops.push("quad_fallback"),
+    );
+    assert_eq!(
+        ops,
+        vec![
+            "ground+selection",
+            "slice0_muted",
+            "slice1_active",
+            "ground+selection",
+            "quad_fallback",
+        ]
+    );
+
+    // Without prepared textures, ground is painted once before quad fallback.
+    let mut no_prepared_ops: Vec<&'static str> = Vec::new();
+    paint_waveform_with_fallback(
+        &mut no_prepared_ops,
+        false,
+        |ops| ops.push("ground+selection"),
+        |_| unreachable!("no prepared image"),
+        |ops| ops.push("quad_fallback"),
+    );
+    assert_eq!(no_prepared_ops, vec!["ground+selection", "quad_fallback"]);
+}

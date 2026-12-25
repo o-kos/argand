@@ -11,6 +11,14 @@ promise applies to.
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade the GUI toolkit to GPUI Kit 1.1.0 on official standalone GPUI 0.3.0 (#286).
+
+### Fixed
+
+- Reduce interactive window-resize and `Alt` cursor-guide lag by disabling inactive-window 30 FPS frame throttling during Wayland resize grabs, caching measured axis layouts, shaped tick labels, rotated glyph masks and Shell-owned minimap waveform textures, and coalescing continuous-resize texture/spectrogram updates (#286).
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

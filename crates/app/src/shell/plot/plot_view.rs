@@ -121,6 +121,7 @@ pub(in crate::shell) struct PlotView {
     pub(in crate::shell) measured: Option<PlotSize>,
     /// The right ruler only widens while zooming, until an explicit reset.
     pub(in crate::shell) gutter_floor: f32,
+    pub(in crate::shell) axes_cache: axes::FrameCache,
     pub(in crate::shell) badge_metrics: axes::BadgeMetrics,
     pub(in crate::shell) open_menu: Option<WeakEntity<PopupMenu>>,
     /// The sample a paste from the spectrum's context menu goes before.
@@ -158,6 +159,7 @@ impl PlotView {
             panel_bounds: None,
             measured: None,
             gutter_floor: 0.,
+            axes_cache: axes::FrameCache::default(),
             badge_metrics: axes::BadgeMetrics::default(),
             open_menu: None,
             paste_point: None,
