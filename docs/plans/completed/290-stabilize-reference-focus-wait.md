@@ -112,7 +112,7 @@ Boundaries:
 - [x] Add a bounded deterministic `wait_for_panel_focus` helper in `crates/app/src/shell/editing_ui_test.rs` and use it at all four panel-open sites across `undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits` and `undo_in_selection_and_analysis_panels_does_not_change_signal_edits`.
 - [x] Run multi-seed `ITERATIONS=50` stress checks on the updated tests and full local gate (`fmt`, `clippy --all-targets`, `test`, `build --release`).
 - [x] Run independent read-only review (`gpt-6.2-sol` high via `codex exec -s read-only`: Round 1 reported 0 P0/P1, 3 P2, 1 P3 — all accepted and fixed; Round 2 reported 0 P0/P1, 1 P2, 2 P3 — all accepted and fixed; Round 3 reported 0 P0–P2 code findings and 1 P3 prose precision note in this plan, fixed above).
-- [ ] Move this plan to `docs/plans/completed/` before marking the Pull Request Ready.
+- [x] Move this plan to `docs/plans/completed/` before marking the Pull Request Ready.
 
 ## Validation
 
