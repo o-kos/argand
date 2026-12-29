@@ -1001,6 +1001,13 @@ fn number(
 }
 
 #[cfg(test)]
+impl Editor {
+    pub(super) fn is_initial_control_focused(&self, window: &Window) -> bool {
+        self.closed[Choice::Fft as usize].is_focused(window)
+    }
+}
+
+#[cfg(test)]
 #[path = "editor_hint_test.rs"]
 mod hint_tests;
 

@@ -22,6 +22,7 @@ fn opened(
 ) {
     let (shell, cx) = open_window(cx);
     cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     let dir = argand_io::testutil::TempDir::new("status-reference");
     let path = dir.join("capture.wav");
     write_wave(&path, 2400);
@@ -47,6 +48,39 @@ fn editor(shell: &Entity<Shell>, cx: &gpui_kit::VisualTestContext) -> Entity<Edi
             .downcast::<Editor>()
             .unwrap()
     })
+}
+
+fn wait_for_reference_input_focus(cx: &mut gpui_kit::VisualTestContext, shell: &Entity<Shell>) {
+    const MAX_FRAMES: usize = 10;
+    for _ in 0..MAX_FRAMES {
+        frame(cx);
+        let ready = cx.update(|window, cx| {
+            let shell = shell.read(cx);
+            let hint = shell.reference.hint.read(cx);
+            let focus = hint.focus_handle();
+            hint.is_open()
+                && focus.contains_focused(window, cx)
+                && !focus.is_focused(window)
+                && shell.is_reference_input_focused(window, cx)
+        });
+        if ready {
+            return;
+        }
+    }
+    let state = cx.update(|window, cx| {
+        let shell = shell.read(cx);
+        let hint = shell.reference.hint.read(cx);
+        let focus = hint.focus_handle();
+        format!(
+            "open={}, contains_focused={}, hint_focused={}, input_focused={}, focused={:?}",
+            hint.is_open(),
+            focus.contains_focused(window, cx),
+            focus.is_focused(window),
+            shell.is_reference_input_focused(window, cx),
+            window.focused(cx),
+        )
+    });
+    panic!("reference numeric input did not receive focus within {MAX_FRAMES} frames ({state})");
 }
 
 #[gpui_kit::test]
@@ -104,7 +138,7 @@ fn metadata_status_buttons_preserve_real_plot_focus_without_non_left_capture(
         }
     }
     cx.update(|window, cx| window.click("reference-frequency", cx));
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     shell.read_with(cx, |shell, cx| {
         assert!(shell.reference.hint.read(cx).is_open());
     });
@@ -133,7 +167,7 @@ fn status_reference_edits_and_saves_without_changing_samples(cx: &mut TestAppCon
         assert!(reference.top() < window.find("analysis-settings").bounds().top());
         window.click("reference-frequency", cx);
     });
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     let editor = editor(&shell, cx);
     let input = editor.read_with(cx, |editor, _| editor.input.clone());
     input.update_in(cx, |input, window, cx| {
@@ -177,7 +211,7 @@ fn reference_draft_rejects_invalid_and_stale_values_and_isolates_plot_keys(
     let _cleanup = crate::test_context::cleanup(cx);
     let (shell, _dir, cx) = opened(cx);
     cx.update(|window, cx| window.click("reference-frequency", cx));
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     let editor = editor(&shell, cx);
     let input = editor.read_with(cx, |editor, _| editor.input.clone());
     input.update_in(cx, |input, window, cx| input.set_value("bad", window, cx));
@@ -219,7 +253,7 @@ fn closing_reference_commits_outside_draft_but_escape_discards_it(cx: &mut TestA
     let _cleanup = crate::test_context::cleanup(cx);
     let (shell, _dir, cx) = opened(cx);
     cx.update(|window, cx| window.click("reference-frequency", cx));
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     let input = editor(&shell, cx).read_with(cx, |editor, _| editor.input.clone());
     input.update_in(cx, |input, window, cx| {
         input.set_value("123 Hz", window, cx)
@@ -240,7 +274,7 @@ fn closing_reference_commits_outside_draft_but_escape_discards_it(cx: &mut TestA
         123.
     );
     cx.update(|window, cx| window.click("reference-frequency", cx));
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     let input = editor(&shell, cx).read_with(cx, |editor, _| editor.input.clone());
     input.update_in(cx, |input, window, cx| input.set_value("456", window, cx));
     cx.simulate_keystrokes("escape");
@@ -274,7 +308,7 @@ fn edit_menu_opens_reference_and_uses_guarded_command_availability(cx: &mut Test
             .center()
     });
     cx.simulate_click(at, Default::default());
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     cx.update(|window, _| {
         assert!(window.try_find("reference-editor").is_some());
         assert!(window.try_find("save-reference").is_none());
@@ -306,7 +340,7 @@ fn recording_panel_commits_start_and_modes_keep_history_and_analysis(cx: &mut Te
         shell.set_reference(12000., window, cx)
     });
     cx.update(|window, cx| window.click("reference-frequency", cx));
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     let panel = editor(&shell, cx);
     let input = panel.read_with(cx, |editor, _| editor.start_input.clone());
     input.update_in(cx, |input, window, cx| {
@@ -341,7 +375,7 @@ fn recording_panel_commits_start_and_modes_keep_history_and_analysis(cx: &mut Te
         assert!(!shell.reference.hint.read(cx).is_open())
     });
     cx.update(|window, cx| window.click("reference-frequency", cx));
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     let input = editor(&shell, cx).read_with(cx, |editor, _| editor.start_input.clone());
     cx.update(|window, cx| window.click("time-absolute", cx));
     frame(cx);
@@ -407,7 +441,7 @@ fn untouched_start_draft_preserves_precise_trim_origin_on_blur_and_escape(cx: &m
     assert_ne!(before.0.unwrap(), before.0.unwrap().rounded(3));
     for escape in [false, true] {
         cx.update(|window, cx| window.click("reference-frequency", cx));
-        frame(cx);
+        wait_for_reference_input_focus(cx, &shell);
         let input = editor(&shell, cx).read_with(cx, |editor, _| editor.start_input.clone());
         let civil_start = input.read_with(cx, |input, _| {
             input
@@ -655,7 +689,7 @@ fn metadata_fields_share_underlined_rows_and_reference_steps_keep_the_existing_c
     let _cleanup = crate::test_context::cleanup(cx);
     let (shell, _dir, cx) = opened(cx);
     cx.update(|window, cx| window.click("reference-frequency", cx));
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     let number = editor(&shell, cx).read_with(cx, |editor, _| editor.number.clone());
     cx.update(|window, cx| {
         let frequency = window.find(("numeric-field", number.entity_id())).bounds();
@@ -798,7 +832,7 @@ fn frequency_edit_hold_keeps_all_units_and_releases_after_commit_revert_or_new_d
         shell.frequency_scheme = None;
         shell.open_reference(window, cx);
     });
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     let panel = editor(&shell, cx);
     panel.update_in(cx, |panel, window, cx| {
         panel
@@ -830,7 +864,7 @@ fn frequency_edit_hold_keeps_all_units_and_releases_after_commit_revert_or_new_d
         assert!(shell.frequency_hold.is_none());
     });
     shell.update_in(cx, |shell, window, cx| shell.open_reference(window, cx));
-    frame(cx);
+    wait_for_reference_input_focus(cx, &shell);
     editor(&shell, cx).update_in(cx, |panel, window, cx| {
         panel
             .input
@@ -874,7 +908,7 @@ fn reference_hint_follows_committed_metadata_and_history_in_both_modes(cx: &mut 
             shell.session.frequency_mode = mode;
             shell.open_reference(window, cx);
         });
-        frame(cx);
+        wait_for_reference_input_focus(cx, &shell);
         let unit = shell.read_with(cx, |shell, _| shell.frequency_unit());
         let panel = editor(&shell, cx);
         panel.update_in(cx, |panel, window, cx| {
