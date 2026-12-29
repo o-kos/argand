@@ -812,7 +812,44 @@ fn step_frame(cx: &mut gpui_kit::VisualTestContext) {
     cx.run_until_parked();
 }
 
-fn edited_capture_in_root(
+fn wait_for_panel_focus(
+    cx: &mut gpui_kit::VisualTestContext,
+    shell: &Entity<Shell>,
+    hint: &Entity<hints::PinnedHint>,
+    what: &str,
+    target_focused: impl Fn(&Shell, &Window, &gpui_kit::App) -> bool,
+) {
+    const MAX_FRAMES: usize = 10;
+    for _ in 0..MAX_FRAMES {
+        step_frame(cx);
+        let ready = cx.update(|window, cx| {
+            let hint = hint.read(cx);
+            let focus = hint.focus_handle();
+            hint.is_open()
+                && focus.contains_focused(window, cx)
+                && !focus.is_focused(window)
+                && target_focused(shell.read(cx), window, cx)
+        });
+        if ready {
+            return;
+        }
+    }
+    let state = cx.update(|window, cx| {
+        let hint = hint.read(cx);
+        let focus = hint.focus_handle();
+        format!(
+            "open={}, contains_focused={}, hint_focused={}, target_focused={}, focused={:?}",
+            hint.is_open(),
+            focus.contains_focused(window, cx),
+            focus.is_focused(window),
+            target_focused(shell.read(cx), window, cx),
+            window.focused(cx),
+        )
+    });
+    panic!("{what} did not receive focus within {MAX_FRAMES} frames ({state})");
+}
+
+fn edited_capture_for_panel_undo(
     cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,
@@ -821,21 +858,44 @@ fn edited_capture_in_root(
     u64,
     u64,
 ) {
-    use crate::shell::replace_ui::tests::{
-        open_window as open_root_window, wait_until, write_wave,
-    };
-    let (shell, cx) = open_root_window(cx);
+    let (shell, cx) = open_window(cx);
     cx.update(|window, _| window.activate_window());
+    // Settle deferred window activation before opening a stamped document so
+    // `activation_changed` does not spawn an `argand-disk-check` OS thread.
+    cx.run_until_parked();
     let dir = argand_io::testutil::TempDir::new("numeric-undo");
     let path = dir.join("capture.wav");
-    write_wave(&path, 2400);
+    crate::shell::replace_ui::tests::write_wave(&path, 2400);
     shell.update_in(cx, |shell, window, cx| {
-        shell.open(Origin::new(path), window, cx)
-    });
-    wait_until(cx, &shell, "numeric undo fixture", |shell| {
-        shell.is_reference_editable()
+        shell.open_test_document(Origin::new(path.clone()), window, cx);
+        let file = shell.file.as_mut().unwrap();
+        file.state.document.apply(Update::Opened(
+            SignalMeta {
+                sample_rate: 24_000.0,
+                center_freq: 0.0,
+                recording_start: None,
+                sample_type: SampleType::new(Domain::Iq, SampleFormat::I16),
+                len_samples: 2400,
+                container: "wav",
+                divisor: 32_768.0,
+                source: path.clone(),
+            }
+            .into(),
+            FileInfo {
+                stamp: argand_io::write::SourceStamp::of(&path).ok(),
+                ..FileInfo::default()
+            },
+        ));
+        shell.start_editing(cx);
+        shell.view = Some(crate::navigation::View::full(2400));
+        shell.attach_plot(window, cx);
+        cx.notify();
     });
     step_frame(cx);
+    assert!(
+        shell.read_with(cx, |shell, _| shell.is_reference_editable()),
+        "test capture must be editable after start_editing settles"
+    );
     let initial_len = length(cx, &shell).unwrap();
     select(cx, &shell, 0, 600);
     shell.update_in(cx, |shell, window, cx| {
@@ -858,24 +918,20 @@ fn input_redo_shortcut() -> &'static str {
 #[gpui_kit::test]
 fn undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits(cx: &mut TestAppContext) {
     let _cleanup = crate::test_context::cleanup(cx);
-    let (shell, _dir, cx, initial_len, edited_len) = edited_capture_in_root(cx);
+    let (shell, _dir, cx, initial_len, edited_len) = edited_capture_for_panel_undo(cx);
+    let hint = shell.read_with(cx, |shell, _| shell.reference.hint.clone());
 
     shell.update_in(cx, |shell, window, cx| {
         shell.edit_reference(&EditReference, window, cx);
     });
-    for _ in 0..3 {
-        step_frame(cx);
-    }
-    let initial_text = cx.update(|window, cx| {
-        let shell = shell.read(cx);
-        assert!(shell.reference.hint.read(cx).is_open());
-        let hint_focus = shell.reference.hint.read(cx).focus_handle();
-        assert!(
-            hint_focus.contains_focused(window, cx) && !hint_focus.is_focused(window),
-            "reference numeric input must be focused inside the hint"
-        );
-        shell.reference_input_text(cx).unwrap()
-    });
+    wait_for_panel_focus(
+        cx,
+        &shell,
+        &hint,
+        "reference numeric input",
+        Shell::is_reference_input_focused,
+    );
+    let initial_text = shell.read_with(cx, |shell, cx| shell.reference_input_text(cx).unwrap());
 
     cx.simulate_keystrokes(undo_shortcut());
     step_frame(cx);
@@ -932,9 +988,13 @@ fn undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits(cx: &mut 
     shell.update_in(cx, |shell, window, cx| {
         shell.edit_reference(&EditReference, window, cx);
     });
-    for _ in 0..3 {
-        step_frame(cx);
-    }
+    wait_for_panel_focus(
+        cx,
+        &shell,
+        &hint,
+        "reopened reference numeric input",
+        Shell::is_reference_input_focused,
+    );
     cx.simulate_keystrokes(redo_shortcut());
     cx.simulate_keystrokes(input_redo_shortcut());
     step_frame(cx);
@@ -948,15 +1008,21 @@ fn undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits(cx: &mut 
 #[gpui_kit::test]
 fn undo_in_selection_and_analysis_panels_does_not_change_signal_edits(cx: &mut TestAppContext) {
     let _cleanup = crate::test_context::cleanup(cx);
-    let (shell, _dir, cx, _initial_len, edited_len) = edited_capture_in_root(cx);
+    let (shell, _dir, cx, _initial_len, edited_len) = edited_capture_for_panel_undo(cx);
+    let selection_hint = shell.read_with(cx, |shell, _| shell.selection_hint.clone());
+    let analysis_hint = shell.read_with(cx, |shell, _| shell.analysis_hint.clone());
 
     select(cx, &shell, 0, 200);
     shell.update_in(cx, |shell, window, cx| {
         shell.toggle_selection_panel(window, cx);
     });
-    for _ in 0..3 {
-        step_frame(cx);
-    }
+    wait_for_panel_focus(
+        cx,
+        &shell,
+        &selection_hint,
+        "selection panel input",
+        Shell::is_selection_panel_input_focused,
+    );
     cx.simulate_keystrokes(undo_shortcut());
     step_frame(cx);
     assert_eq!(
@@ -970,9 +1036,13 @@ fn undo_in_selection_and_analysis_panels_does_not_change_signal_edits(cx: &mut T
     shell.update_in(cx, |shell, window, cx| {
         shell.edit_analysis(&EditAnalysis, window, cx);
     });
-    for _ in 0..3 {
-        step_frame(cx);
-    }
+    wait_for_panel_focus(
+        cx,
+        &shell,
+        &analysis_hint,
+        "analysis settings control",
+        Shell::is_analysis_initial_control_focused,
+    );
     for _ in 0..8 {
         cx.simulate_keystrokes("tab");
         step_frame(cx);

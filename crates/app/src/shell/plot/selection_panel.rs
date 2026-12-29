@@ -901,6 +901,32 @@ impl Shell {
         }
         cx.notify();
     }
+
+    #[cfg(test)]
+    pub(in crate::shell) fn is_selection_panel_input_focused(
+        &self,
+        window: &Window,
+        cx: &gpui_kit::App,
+    ) -> bool {
+        let Some(panel) = self
+            .selection_hint
+            .read(cx)
+            .view()
+            .and_then(|view| view.downcast::<SelectionPanel>().ok())
+        else {
+            return false;
+        };
+        let panel = panel.read(cx);
+        let axis = panel
+            .checked
+            .iter()
+            .position(|&checked| checked)
+            .unwrap_or(0);
+        panel.inputs[axis * 3]
+            .read(cx)
+            .focus_handle(cx)
+            .is_focused(window)
+    }
 }
 
 #[cfg(test)]

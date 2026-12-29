@@ -760,6 +760,21 @@ pub(super) fn analysis_editor(
 }
 
 #[cfg(test)]
+impl Shell {
+    pub(super) fn is_analysis_initial_control_focused(
+        &self,
+        window: &Window,
+        cx: &gpui_kit::App,
+    ) -> bool {
+        self.analysis_hint
+            .read(cx)
+            .view()
+            .and_then(|view| view.downcast::<editor::Editor>().ok())
+            .is_some_and(|editor| editor.read(cx).is_initial_control_focused(window))
+    }
+}
+
+#[cfg(test)]
 #[path = "settings_ui_test.rs"]
 mod tests;
 

@@ -10,18 +10,21 @@ and strengthen the sibling panel-undo tests in
 `crates/app/src/shell/editing_ui_test.rs` without changing production behavior.
 
 Boundaries:
-- Keep changes strictly within test code in
-  `crates/app/src/shell/editing_ui_test.rs`.
+- Keep changes strictly within test code and `#[cfg(test)]` target-focus
+  helpers (`crates/app/src/shell/editing_ui_test.rs`,
+  `crates/app/src/shell/reference_ui_test.rs`, and `#[cfg(test)]` focus
+  predicates in `reference_ui.rs`, `plot/selection_panel.rs`,
+  `settings_ui/editor.rs`, and `settings_ui/mod.rs`).
 - Preserve genuine focus-regression detection: failing to open a panel or move
-  focus into a descendant control must still panic within a tight, bounded
-  frame limit.
+  focus into the expected target control must still panic within a tight,
+  bounded frame limit.
 - Do not change production popover, focus, or undo/redo behavior.
 
 ## Roles and risk
 
-- Class: B — localized test reliability fix in one GUI test module
-  (`crates/app/src/shell/editing_ui_test.rs`) with local, known invariants and
-  concrete acceptance criteria.
+- Class: A — touches six Rust source files (two shell test modules plus four
+  `#[cfg(test)]` target-focus predicates), exceeding the five-code-file
+  threshold in `AGENTS.md`, with no production behavior changes.
 - Primary (coordinator and executor): `Gemini 4 Neon` high — owner
   communication, investigation, plan, implementation, validation, Pull Request
   operations and final assessment.
@@ -63,17 +66,28 @@ Boundaries:
 
 ## Decisions
 
-- Replace `edited_capture_in_root`'s `allow_parking()` + real-file/worker-thread
-  setup with deterministic `open_window(cx)` + `window.activate_window()` +
-  `described_test_document` + `shell.attach_plot(window, cx)` and wait for the
-  plot's corner geometry before editing, eliminating background OS-thread races
-  while keeping the exact same `Shell` view hierarchy and editing/undo coverage.
+- Replace `edited_capture_in_root`'s `allow_parking()` + real-worker
+  `shell.open` setup with `edited_capture_for_panel_undo`, which uses
+  deterministic `open_window(cx)` + `window.activate_window()` +
+  `cx.run_until_parked()` (settling deferred activation before opening a
+  stamped document so `activation_changed` does not spawn an
+  `argand-disk-check` OS thread) + `open_test_document` with a temporary WAV
+  file (`write_wave` + `SourceStamp::of(&path)` so `Editing::is_described()`
+  and `is_reference_editable()` become true through `TestExecutor`'s
+  `cx.background_spawn` without OS worker threads or `allow_parking()`), plus
+  `shell.attach_plot(window, cx)`.
 - Replace the four fixed `for _ in 0..3 { step_frame(cx); }` waits after
-  opening the Reference, Selection, and Analysis panels with a bounded
-  deterministic helper (`wait_for_panel_focus`) that steps up to a tight frame
-  limit (`10` frames, no wall-clock sleep) until
-  `hint.is_open() && hint_focus.contains_focused(window, cx) && !hint_focus.is_focused(window)`
-  and panics with detailed focus diagnostics if focus fails to settle.
+  opening the Reference, Selection, and Analysis panels in
+  `editing_ui_test.rs` with a bounded deterministic helper
+  (`wait_for_panel_focus`) that steps up to `10` frames (no wall-clock sleep)
+  until `hint.is_open()`, `hint_focus.contains_focused(window, cx)`,
+  `!hint_focus.is_focused(window)`, and the exact expected target control is
+  focused (`is_reference_input_focused`, `is_selection_panel_input_focused`,
+  `is_analysis_initial_control_focused`), panicking with detailed focus
+  diagnostics if focus fails to settle.
+- Apply the same activation settling (`cx.run_until_parked()` after
+  `activate_window()`) and bounded `wait_for_reference_input_focus` helper to
+  every Reference panel open across `reference_ui_test.rs`.
 
 ## Rejected alternatives
 
@@ -88,25 +102,25 @@ Boundaries:
 
 | Criterion | Verification / scenario | Result | Limits or unperformed checks |
 | --- | --- | --- | --- |
-| `undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits` and sibling `undo_in_selection_and_analysis_panels_does_not_change_signal_edits` no longer rely on `allow_parking()`, real OS worker threads, or blind fixed frame counts for deferred popover/input focus | Code diff in `crates/app/src/shell/editing_ui_test.rs` + multi-seed `ITERATIONS=50` test run on both tests | Pending | macOS and Windows execution verified on Ready `ci/full` |
-| A genuine regression where a panel fails to open or focus a descendant control still fails deterministically within the bounded frame limit with actionable diagnostics | Bounded `wait_for_panel_focus` helper asserts `hint.is_open() && contains_focused && !is_focused` at all four panel-open sites (Reference open #1, Reference open #2, Selection panel, Analysis panel) | Pending | Verified by code review and targeted negative check during development |
-| Full local gate (`fmt`, `clippy --all-targets`, `test`, `build --release`) and cross-platform `ci/full` pass cleanly | Local SDK-mode gate + Ready `ci/full` (`linux`, `windows`, `macos`, `package`) | Pending | Cross-platform checks run in GitHub Actions |
+| `undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits`, sibling `undo_in_selection_and_analysis_panels_does_not_change_signal_edits`, and all Reference panel opens in `reference_ui_test.rs` no longer rely on brittle fixed frame counts or unnecessary `allow_parking()` / OS-thread races for deferred popover/input focus | Diff in `crates/app/src/shell/editing_ui_test.rs` and `crates/app/src/shell/reference_ui_test.rs`; `ITERATIONS=50` on both `editing_ui_test.rs` tests (50/50 seeds each) and `ITERATIONS=10` on `shell::reference_ui::tests` (17 `#[gpui_kit::test]` cases at 10/10 seeds each + 1 plain `#[test]` `corner_modes_follow_screen_axes_in_every_state` run once) | Passed (local Linux) | macOS and Windows execution pending Ready `ci/full` |
+| A genuine regression where a panel fails to open or focus its expected target control still fails deterministically within the bounded frame limit with actionable diagnostics | Bounded `wait_for_panel_focus` / `wait_for_reference_input_focus` helpers assert `hint.is_open() && contains_focused && !hint_focused && target_focused` at all affected panel-open sites (Reference numeric input, Selection first field input, Analysis FFT Select control); negative check observed during development when `edited_capture_for_panel_undo` used `described_test_document` (missing `SourceStamp`/WAV format so `edit_reference` did not open the panel), causing `undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits` (seed 0) to panic after 10 frames with `open=false, contains_focused=false, hint_focused=false` | Passed | Missing-open negative path observed dynamically; wrong-target-control rejection verified by predicate inspection |
+| Full local gate (`fmt`, `clippy --all-targets`, `test`, `build --release`) and cross-platform `ci/full` pass cleanly | Local SDK-mode `cargo fmt --all -- --check`, `cargo clippy --all-targets --locked --offline`, `cargo test --locked --offline` (1,082 tests + doc-tests), `cargo build --release --locked --offline` | Local Linux gate passed; `ci/full` pending Ready | Portable source-mode and macOS/Windows execution pending Ready `ci/full` |
 
 ## Implementation steps
 
-- [ ] Refactor `edited_capture_in_root` in `crates/app/src/shell/editing_ui_test.rs` to use deterministic `open_window` + `activate_window` + `described_test_document` + `attach_plot` without `allow_parking()` or real background worker threads.
-- [ ] Add a bounded deterministic `wait_for_panel_focus` helper in `crates/app/src/shell/editing_ui_test.rs` and use it at all four panel-open sites across `undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits` and `undo_in_selection_and_analysis_panels_does_not_change_signal_edits`.
-- [ ] Run multi-seed `ITERATIONS=50` stress checks on the updated tests and full local gate (`fmt`, `clippy --all-targets`, `test`, `build --release`).
-- [ ] Run independent read-only review (`gpt-6.2-sol` high via `codex exec -s read-only`) and address any findings.
+- [x] Refactor `edited_capture_in_root` in `crates/app/src/shell/editing_ui_test.rs` to use deterministic `open_window` + `activate_window` + `open_test_document` + `attach_plot` without `allow_parking()` or real background worker threads.
+- [x] Add a bounded deterministic `wait_for_panel_focus` helper in `crates/app/src/shell/editing_ui_test.rs` and use it at all four panel-open sites across `undo_and_redo_in_reference_numeric_field_do_not_change_signal_edits` and `undo_in_selection_and_analysis_panels_does_not_change_signal_edits`.
+- [x] Run multi-seed `ITERATIONS=50` stress checks on the updated tests and full local gate (`fmt`, `clippy --all-targets`, `test`, `build --release`).
+- [x] Run independent read-only review (`gpt-6.2-sol` high via `codex exec -s read-only`: Round 1 reported 0 P0/P1, 3 P2, 1 P3 — all accepted and fixed; Round 2 reported 0 P0/P1, 1 P2, 2 P3 — all accepted and fixed; Round 3 reported 0 P0–P2 code findings and 1 P3 prose precision note in this plan, fixed above).
 - [ ] Move this plan to `docs/plans/completed/` before marking the Pull Request Ready.
 
 ## Validation
 
-- [ ] `cargo fmt --all -- --check`
-- [ ] `cargo clippy --all-targets --locked`
-- [ ] `cargo test --locked`
-- [ ] `cargo build --release --locked`
-- [ ] `ITERATIONS=50` multi-seed run of both updated panel-undo tests in `editing_ui_test.rs`
+- [x] `cargo fmt --all -- --check`
+- [x] `cargo clippy --all-targets --locked`
+- [x] `cargo test --locked`
+- [x] `cargo build --release --locked`
+- [x] `ITERATIONS=50` multi-seed run of both updated panel-undo tests in `editing_ui_test.rs`
 
 ## Post-completion
 

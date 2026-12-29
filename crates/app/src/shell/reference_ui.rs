@@ -863,6 +863,23 @@ impl Shell {
         Some(editor.read(cx).input.read(cx).value().to_string())
     }
 
+    #[cfg(test)]
+    pub(super) fn is_reference_input_focused(&self, window: &Window, cx: &gpui_kit::App) -> bool {
+        self.reference
+            .hint
+            .read(cx)
+            .view()
+            .and_then(|view| view.downcast::<Editor>().ok())
+            .is_some_and(|editor| {
+                editor
+                    .read(cx)
+                    .input
+                    .read(cx)
+                    .focus_handle(cx)
+                    .is_focused(window)
+            })
+    }
+
     pub(super) fn corner_modes(&self) -> CornerModes {
         CornerModes::new(
             self.effective_frequency_mode() == FrequencyMode::Physical,
