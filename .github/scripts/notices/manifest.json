@@ -1,9 +1,16 @@
 {
-  "taffy-0.15.0": {
-    "package_checksum": "3c8480887e8803986d96a7173729565520d4bbb721ad6b7ad6941a22897207aa",
-    "source_revision": "eb6450694f33e2b7413e40677f230ff63f0fc194",
-    "source_url": "https://raw.githubusercontent.com/DioxusLabs/taffy/eb6450694f33e2b7413e40677f230ff63f0fc194/LICENSE",
-    "license_file": "taffy-0.15.0.LICENSE",
+  "gpui-kit-1.1.0": {
+    "package_checksum": "431e4389c1a6e6b03f0b0f594c23e414071e800cf7a4b0c5c9ae44de20ac2ce7",
+    "source_revision": "69b14e8f8481e4e675b179c38dfff33e29b304f5",
+    "source_url": "https://raw.githubusercontent.com/longbridge/gpui-kit/69b14e8f8481e4e675b179c38dfff33e29b304f5/LICENSE-APACHE",
+    "license_file": "gpui-kit-1.1.0.LICENSE",
+    "license_sha256": "d1b0449e5478c574ba4f686c2656df7fe77d66821a61f8b6ed3378a58ed9a811"
+  },
+  "taffy-0.16.1": {
+    "package_checksum": "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b",
+    "source_revision": "d0ab9cf7344d702d2d24774d31e5237bde989c14",
+    "source_url": "https://raw.githubusercontent.com/DioxusLabs/taffy/d0ab9cf7344d702d2d24774d31e5237bde989c14/LICENSE",
+    "license_file": "taffy-0.16.1.LICENSE",
     "license_sha256": "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a"
   }
 }

@@ -8,6 +8,12 @@ pub(crate) struct Cleanup(TestAppContext);
 
 /// Declare this before the test's handles so their owners drop before shutdown.
 pub(crate) fn cleanup(cx: &TestAppContext) -> Cleanup {
+    // Production Shell spawns OS worker threads (analysis, minimap, disk checks,
+    // recent probes, saving) that wake GPUI tasks via async_channel. Flipping
+    // parking on and immediately back off marks `gpui_scheduler` as permitting
+    // external-thread wakeups without disabling deterministic timer advancement.
+    cx.executor().allow_parking();
+    cx.executor().forbid_parking();
     Cleanup(cx.clone())
 }
 

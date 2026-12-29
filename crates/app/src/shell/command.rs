@@ -79,9 +79,19 @@ impl Availability {
         A::is_enabled(self)
     }
 
-    pub(super) fn item<A: Command>(self, action: A, item: PopupMenuItem) -> PopupMenuItem {
+    /// Attach command availability and action dispatch without `PopupMenuItem::action`,
+    /// which in GPUI Kit 1.0+ renders a second borderless shortcut beside Argand's framed keycap.
+    pub(super) fn item<A: Command>(
+        self,
+        action: A,
+        focus: FocusHandle,
+        item: PopupMenuItem,
+    ) -> PopupMenuItem {
         item.disabled(!self.is_enabled::<A>())
-            .action(Box::new(action))
+            .on_click(move |_, window, cx| {
+                window.focus(&focus, cx);
+                window.dispatch_action(action.boxed_clone(), cx);
+            })
     }
 }
 

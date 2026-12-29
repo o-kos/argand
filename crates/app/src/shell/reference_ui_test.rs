@@ -660,11 +660,29 @@ fn metadata_fields_share_underlined_rows_and_reference_steps_keep_the_existing_c
     cx.update(|window, cx| {
         let frequency = window.find(("numeric-field", number.entity_id())).bounds();
         let start = window.find("recording-start-input").bounds();
+        let freq_relative = window.find("frequency-relative").bounds();
+        let time_relative = window.find("time-relative").bounds();
+        let freq_absolute = window.find("frequency-absolute").bounds();
+        let time_absolute = window.find("time-absolute").bounds();
+        assert_eq!(
+            freq_relative.left(),
+            time_relative.left(),
+            "Relative scale radios align vertically across Frequency and Time"
+        );
+        assert_eq!(
+            freq_absolute.left(),
+            time_absolute.left(),
+            "Absolute scale radios align vertically across Frequency and Time"
+        );
         assert!(
             frequency.left() > start.left(),
             "controls size to their content"
         );
         assert_eq!(frequency.right(), start.right());
+        assert!(
+            start.size.width >= start_input_width(window, cx),
+            "recording start picker fits the full YYYY-MM-DD HH:MM:SS timestamp and clear chrome"
+        );
         // The shared focus underline adds one pixel to the focused number.
         assert!((frequency.size.height - start.size.height).abs() <= px(1.));
         window.click("reference-up", cx);

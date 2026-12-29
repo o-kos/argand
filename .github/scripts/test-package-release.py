@@ -150,11 +150,11 @@ def binaries(directory, resources=None, windows=False):
 
 def fixture_notices():
     lucide = SCRIPTS / 'fixtures' / 'LICENSE-LUCIDE'
-    files = [(Path('gpui-kit-assets-0.12.0/LICENSE-LUCIDE'), lucide),
-             (Path('gpui-kit-0.12.0/LICENSE'), ROOT / 'LICENSE'),
-             (Path('taffy-0.15.0/LICENSE'), SCRIPTS / 'notices' / 'taffy-0.15.0.LICENSE')]
-    inventory = [{'name': 'gpui-kit-assets', 'version': '0.12.0', 'license': 'ISC AND MIT'},
-                 {'name': 'gpui-kit', 'version': '0.12.0', 'license': 'MIT'}]
+    files = [(Path('gpui-kit-assets-1.1.0/LICENSE-LUCIDE'), lucide),
+             (Path('gpui-kit-1.1.0/LICENSE'), SCRIPTS / 'notices' / 'gpui-kit-1.1.0.LICENSE'),
+             (Path('taffy-0.16.1/LICENSE'), SCRIPTS / 'notices' / 'taffy-0.16.1.LICENSE')]
+    inventory = [{'name': 'gpui-kit-assets', 'version': '1.1.0', 'license': 'ISC AND MIT'},
+                 {'name': 'gpui-kit', 'version': '1.1.0', 'license': 'Apache-2.0'}]
     return files, inventory
 
 
@@ -168,19 +168,20 @@ class PackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             packages = []
-            for name in ('gpui-kit-assets', 'gpui-kit'):
-                package = root / 'registry/src/fixture' / (name + '-0.12.0')
+            for name in ('gpui-kit-assets', 'gpui-component'):
+                package = root / 'registry/src/fixture' / (name + '-1.1.0')
                 package.mkdir(parents=True)
-                (package / 'Cargo.toml').write_text('[package]\nlicense = "MIT"\n')
-                archive = root / 'registry/cache/fixture' / (name + '-0.12.0.crate')
+                (package / 'Cargo.toml').write_text(
+                    '[package]\nlicense = "Apache-2.0"\n' if name == 'gpui-component' else '[package]\nlicense = "MIT"\n')
+                archive = root / 'registry/cache/fixture' / (name + '-1.1.0.crate')
                 archive.parent.mkdir(parents=True, exist_ok=True)
                 archive.write_bytes(b'fixture package archive')
                 checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
                 if name == 'gpui-kit-assets':
                     shutil.copyfile(SCRIPTS / 'fixtures' / 'LICENSE-LUCIDE', package / 'LICENSE-LUCIDE')
                 else:
-                    shutil.copyfile(ROOT / 'LICENSE', package / 'LICENSE')
-                packages.append({'name': name, 'version': '0.12.0', 'source': 'registry+fixture',
+                    shutil.copyfile(SCRIPTS / 'notices' / 'gpui-kit-1.1.0.LICENSE', package / 'LICENSE')
+                packages.append({'name': name, 'version': '1.1.0', 'source': 'registry+fixture',
                                  'checksum': checksum})
             (root / 'Cargo.lock').write_text(''.join(
                 '[[package]]\n' + ''.join(f'{key} = "{value}"\n' for key, value in entry.items())
@@ -188,44 +189,53 @@ class PackagingTests(unittest.TestCase):
             with patch.object(third_party, 'ROOT', root):
                 files, inventory = third_party.rust_notices(root)
                 paths = {relative.as_posix(): source for relative, source in files}
-                lucide = paths['gpui-kit-assets-0.12.0/LICENSE-LUCIDE'].read_text()
+                lucide = paths['gpui-kit-assets-1.1.0/LICENSE-LUCIDE'].read_text()
                 self.assertIn('Lucide Icons and Contributors', lucide)
                 self.assertIn('Cole Bemis', lucide)
-                self.assertTrue(any(entry['name'] == 'gpui-kit' for entry in inventory))
-                self.assertIn('gpui-kit-0.12.0/LICENSE', paths)
+                self.assertTrue(any(entry['name'] == 'gpui-component' for entry in inventory))
+                self.assertIn('gpui-component-1.1.0/LICENSE', paths)
                 archive.write_bytes(b'wrong archive')
                 with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                     third_party.rust_notices(root)
                 archive.write_bytes(b'fixture package archive')
-                (root / 'registry/src/fixture/gpui-kit-assets-0.12.0/LICENSE-LUCIDE').unlink()
+                (root / 'registry/src/fixture/gpui-kit-assets-1.1.0/LICENSE-LUCIDE').unlink()
                 with self.assertRaisesRegex(ValueError, 'missing locked GPUI'):
                     third_party.rust_notices(root)
-                self.assertEqual(third_party.licenses(fixture_notices()[1]), 'ISC AND MIT AND MIT')
+                self.assertEqual(third_party.licenses(fixture_notices()[1]), 'Apache-2.0 AND ISC AND MIT')
 
     def test_supplemental_notice_for_published_crate_without_license(self):
         with (ROOT / 'Cargo.lock').open('rb') as locked:
-            package = next(item for item in tomllib.load(locked)['package'] if item['name'] == 'taffy')
-        with tempfile.TemporaryDirectory() as temp:
-            source = Path(temp)
-            vcs = source / '.cargo_vcs_info.json'
-            vcs.write_text('{"git":{"sha1":"eb6450694f33e2b7413e40677f230ff63f0fc194"}}')
-            self.assertFalse((source / 'LICENSE').exists())
-            notices = third_party.supplemental_notices(package, source)
-            license_file = next(path for relative, path in notices if relative.name == 'LICENSE')
-            text = license_file.read_text()
-            self.assertIn('Copyright (c) 2018 Visly Inc.', text)
-            self.assertIn('Copyright (c) 2026 Taffy Authors', text)
-            self.assertEqual(third_party.supplemental_notices(dict(package, version='0.15.1'), source), [])
-            with self.assertRaisesRegex(ValueError, 'package mismatch'):
-                third_party.supplemental_notices(dict(package, checksum='incorrect'), source)
-            vcs.write_text('{"git":{"sha1":"incorrect"}}')
-            with self.assertRaisesRegex(ValueError, 'revision mismatch'):
-                third_party.supplemental_notices(package, source)
+            packages = {item['name']: item for item in tomllib.load(locked)['package']}
+        cases = [
+            ('taffy', 'd0ab9cf7344d702d2d24774d31e5237bde989c14', '0.16.2',
+             ('Copyright (c) 2018 Visly Inc.', 'Copyright (c) 2026 Taffy Authors')),
+            ('gpui-kit', '69b14e8f8481e4e675b179c38dfff33e29b304f5', '1.1.1',
+             ('Apache License', 'Version 2.0, January 2004')),
+        ]
+        for crate_name, sha1, other_version, needles in cases:
+            with self.subTest(crate_name), tempfile.TemporaryDirectory() as temp:
+                package = packages[crate_name]
+                source = Path(temp)
+                vcs = source / '.cargo_vcs_info.json'
+                vcs.write_text(json.dumps({'git': {'sha1': sha1}}))
+                self.assertFalse((source / 'LICENSE').exists())
+                notices = third_party.supplemental_notices(package, source)
+                license_file = next(path for relative, path in notices if relative.name == 'LICENSE')
+                text = license_file.read_text()
+                for needle in needles:
+                    self.assertIn(needle, text)
+                self.assertEqual(third_party.supplemental_notices(dict(package, version=other_version), source), [])
+                with self.assertRaisesRegex(ValueError, 'package mismatch'):
+                    third_party.supplemental_notices(dict(package, checksum='incorrect'), source)
+                vcs.write_text('{"git":{"sha1":"incorrect"}}')
+                with self.assertRaisesRegex(ValueError, 'revision mismatch'):
+                    third_party.supplemental_notices(package, source)
 
-    # What every release artifact ships byte for byte. The notice is pinned by
-    # its digest in `third_party.py`.
-    SHIPPED = ('.github/scripts/notices/taffy-0.15.0.LICENSE', 'README.md', 'LICENSE',
-               'CHANGELOG.md', 'crates/app/assets/argand.toml')
+    # What every release artifact ships byte for byte. The notices are pinned by
+    # their digests in `third_party.py`.
+    SHIPPED = ('.github/scripts/notices/taffy-0.16.1.LICENSE',
+               '.github/scripts/notices/gpui-kit-1.1.0.LICENSE',
+               'README.md', 'LICENSE', 'CHANGELOG.md', 'crates/app/assets/argand.toml')
 
     def test_files_shipped_in_artifacts_keep_their_bytes_through_a_windows_checkout(self):
         # A checkout that converts line endings would otherwise put CRLF into
@@ -233,6 +243,8 @@ class PackagingTests(unittest.TestCase):
         original = {relative: (ROOT / relative).read_bytes() for relative in self.SHIPPED}
         self.assertEqual(hashlib.sha256(original[self.SHIPPED[0]]).hexdigest(),
                          'f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a')
+        self.assertEqual(hashlib.sha256(original[self.SHIPPED[1]]).hexdigest(),
+                         'd1b0449e5478c574ba4f686c2656df7fe77d66821a61f8b6ed3378a58ed9a811')
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
 
@@ -326,11 +338,12 @@ class PackagingTests(unittest.TestCase):
                     stem = archive.stem
                     self.assertIn(f'{stem}/{product}.exe', zipped.namelist())
                     self.assertIn(f'{stem}/licenses/rust/INDEX.json', zipped.namelist())
-                    lucide = zipped.read(f'{stem}/licenses/rust/gpui-kit-assets-0.12.0/LICENSE-LUCIDE').decode()
+                    lucide = zipped.read(f'{stem}/licenses/rust/gpui-kit-assets-1.1.0/LICENSE-LUCIDE').decode()
                     self.assertIn('Lucide Icons and Contributors', lucide)
                     self.assertIn('Cole Bemis', lucide)
-                    self.assertIn(f'{stem}/licenses/rust/gpui-kit-0.12.0/LICENSE', zipped.namelist())
-                    taffy = zipped.read(f'{stem}/licenses/rust/taffy-0.15.0/LICENSE').decode()
+                    kit = zipped.read(f'{stem}/licenses/rust/gpui-kit-1.1.0/LICENSE').decode()
+                    self.assertIn('Apache License', kit)
+                    taffy = zipped.read(f'{stem}/licenses/rust/taffy-0.16.1/LICENSE').decode()
                     self.assertIn('2018 Visly Inc.', taffy)
                     self.assertIn('2026 Taffy Authors', taffy)
                     if product == CLI:
@@ -374,9 +387,9 @@ class PackagingTests(unittest.TestCase):
             app = root / 'unpacked' / archives[0].name.removesuffix('.tar.gz')
             subprocess.run([str(app / APP), 'argument with spaces'], check=True)
             self.assertTrue((app / 'licenses').is_dir())
-            self.assertIn('Cole Bemis', (app / 'licenses/rust/gpui-kit-assets-0.12.0/LICENSE-LUCIDE').read_text())
-            self.assertTrue((app / 'licenses/rust/gpui-kit-0.12.0/LICENSE').is_file())
-            taffy = (app / 'licenses/rust/taffy-0.15.0/LICENSE').read_text()
+            self.assertIn('Cole Bemis', (app / 'licenses/rust/gpui-kit-assets-1.1.0/LICENSE-LUCIDE').read_text())
+            self.assertIn('Apache License', (app / 'licenses/rust/gpui-kit-1.1.0/LICENSE').read_text())
+            taffy = (app / 'licenses/rust/taffy-0.16.1/LICENSE').read_text()
             self.assertIn('2018 Visly Inc.', taffy)
             self.assertIn('2026 Taffy Authors', taffy)
             with tarfile.open(archives[1]) as archive:

@@ -73,13 +73,35 @@ fn padded_bgra(
     }
     let padded_stride = stride.checked_add(2 * CHANNELS)?;
     let mut padded = vec![0; padded_stride.checked_mul(height.checked_add(2)?)?];
-    let bytes = bgra(image, orientation);
-    for (y, row) in bytes.chunks_exact(stride).enumerate() {
+    if orientation.vertical() {
+        for (src_y, row) in image.rgba.chunks_exact(image.width * CHANNELS).enumerate() {
+            let dst_x = image.height - 1 - src_y;
+            for (src_x, pixel) in row.as_chunks::<CHANNELS>().0.iter().enumerate() {
+                let dst = (src_x + 1) * padded_stride + (dst_x + 1) * CHANNELS;
+                padded[dst..dst + CHANNELS]
+                    .copy_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
+            }
+        }
+    } else {
+        for (y, row) in image.rgba.chunks_exact(stride).enumerate() {
+            let start = (y + 1) * padded_stride + CHANNELS;
+            for (dst, pixel) in padded[start..start + stride]
+                .as_chunks_mut::<CHANNELS>()
+                .0
+                .iter_mut()
+                .zip(row.as_chunks::<CHANNELS>().0)
+            {
+                *dst = [pixel[2], pixel[1], pixel[0], pixel[3]];
+            }
+        }
+    }
+    for y in 0..height {
         let start = (y + 1) * padded_stride;
-        padded[start..start + CHANNELS].copy_from_slice(&row[..CHANNELS]);
-        padded[start + CHANNELS..start + CHANNELS + stride].copy_from_slice(row);
-        padded[start + CHANNELS + stride..start + padded_stride]
-            .copy_from_slice(&row[stride - CHANNELS..]);
+        padded.copy_within(start + CHANNELS..start + 2 * CHANNELS, start);
+        padded.copy_within(
+            start + stride..start + stride + CHANNELS,
+            start + CHANNELS + stride,
+        );
     }
     padded.copy_within(padded_stride..2 * padded_stride, 0);
     padded.copy_within(
@@ -105,27 +127,6 @@ pub fn column_texture(
         strip.rgba[row * CHANNELS..(row + 1) * CHANNELS].copy_from_slice(&pixel);
     }
     texture(&strip, orientation)
-}
-
-/// The same pixels with red and blue exchanged.
-fn bgra(image: &SpectrogramImage, orientation: crate::navigation::orientation::Mode) -> Vec<u8> {
-    let mut bytes = vec![0; image.rgba.len()];
-    for (y, row) in image
-        .rgba
-        .chunks_exact(image.width.max(1) * CHANNELS)
-        .enumerate()
-    {
-        for (x, pixel) in row.as_chunks::<CHANNELS>().0.iter().enumerate() {
-            let index = if orientation.vertical() {
-                x * image.height + image.height - 1 - y
-            } else {
-                y * image.width + x
-            } * CHANNELS;
-            bytes[index..index + CHANNELS]
-                .copy_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
-        }
-    }
-    bytes
 }
 
 #[cfg(test)]

@@ -146,17 +146,21 @@ impl Shell {
                 number,
                 label,
                 origin,
-            } => PopupMenuItem::element(move |_, cx| {
-                recent_row(number, label.clone(), cx.theme().muted_foreground)
-            })
-            .on_click(move |_, window, cx| {
-                // The menu dismisses as this returns, so the open waits a frame.
-                let owner = owner.clone();
-                let origin = origin.clone();
-                window.defer(cx, move |window, cx| {
-                    open_capture_from(&owner, origin.clone(), window, cx);
-                });
-            }),
+            } => {
+                let accessible = label.clone();
+                PopupMenuItem::element(move |_, cx| {
+                    recent_row(number, label.clone(), cx.theme().muted_foreground)
+                })
+                .accessibility_label(accessible)
+                .on_click(move |_, window, cx| {
+                    // The menu dismisses as this returns, so the open waits a frame.
+                    let owner = owner.clone();
+                    let origin = origin.clone();
+                    window.defer(cx, move |window, cx| {
+                        open_capture_from(&owner, origin.clone(), window, cx);
+                    });
+                })
+            }
         }
     }
 
@@ -1001,12 +1005,12 @@ fn open_from(owner: &WeakEntity<Shell>, open: bool, window: &mut Window, cx: &mu
     });
 }
 
-/// A command row that keeps the stock dispatch and carries the shared keycap.
+/// A command row that carries the shared framed keycap and dispatches its action
+/// through the target focus handle.
 ///
-/// The stock menu paints its own keycaps, borderless and transparent, where every
-/// other shortcut in the application uses the framed one. The row is an element
-/// for that reason alone, and keeps `.action(..)` and `.checked(..)` so the menu
-/// still dispatches, checks, selects and navigates it.
+/// GPUI Kit 1.0+ renders a stock borderless shortcut beside any `PopupMenuItem::element`
+/// that carries `.action(..)`, so the row dispatches through `on_click` instead while
+/// keeping `.checked(..)` and `.disabled(..)` on the stock menu item.
 fn action_row<A: command::Command>(
     label: &str,
     action: A,
@@ -1058,8 +1062,11 @@ pub(in crate::shell) fn command_row_with_shortcut<A: command::Command>(
     shortcut: Option<Box<dyn Action>>,
 ) -> PopupMenuItem {
     let label = label.to_owned();
+    let accessible = label.clone();
+    let dispatch_focus = focus.clone();
     commands.item(
         action,
+        dispatch_focus,
         PopupMenuItem::element(move |window, cx| {
             let key = shortcut
                 .as_deref()
@@ -1090,6 +1097,7 @@ pub(in crate::shell) fn command_row_with_shortcut<A: command::Command>(
                     )
                 })
         })
+        .accessibility_label(accessible)
         .checked(checked),
     )
 }
