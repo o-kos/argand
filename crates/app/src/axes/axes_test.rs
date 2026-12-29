@@ -1071,3 +1071,42 @@ fn drop_major_collisions_removes_coinciding_minor_offsets_at_high_magnitude() {
         assert!(majors.iter().all(|t| t.offset != minor.offset));
     }
 }
+
+#[gpui_kit::test]
+fn frame_cache_reuses_measured_frames_and_shaped_labels_until_inputs_change(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let cache = FrameCache::default();
+    let cx = cx.add_empty_window();
+    cx.update(|window, _| {
+        let labels = Labels::cached(window, &cache);
+        let color = gpui_kit::rgb(0xcccccc).into();
+        let first = cache
+            .measure_view(panel(800., 500.), 1.0, HFDL, &labels, Held::default())
+            .expect("panel holds plot");
+        let first_shaped = cache.shaped_labels(&first, &labels, color);
+
+        // Identical frame inputs (e.g. pointer/Alt motion) reuse Rc<Frame> and Rc<ShapedAxisLabels>.
+        let labels_again = Labels::cached(window, &cache);
+        let second = cache
+            .measure_view(panel(800., 500.), 1.0, HFDL, &labels_again, Held::default())
+            .expect("panel holds plot");
+        let second_shaped = cache.shaped_labels(&second, &labels_again, color);
+        assert!(std::rc::Rc::ptr_eq(&first, &second));
+        assert!(std::rc::Rc::ptr_eq(&first_shaped, &second_shaped));
+
+        // Changing label color keeps the measured frame but reshapes labels.
+        let other_color = gpui_kit::rgb(0x222222).into();
+        let recolored = cache.shaped_labels(&second, &labels_again, other_color);
+        assert!(!std::rc::Rc::ptr_eq(&second_shaped, &recolored));
+
+        // Changing panel size invalidates both the measured frame and shaped labels.
+        let resized = cache
+            .measure_view(panel(840., 500.), 1.0, HFDL, &labels_again, Held::default())
+            .expect("panel holds plot");
+        let resized_shaped = cache.shaped_labels(&resized, &labels_again, other_color);
+        assert!(!std::rc::Rc::ptr_eq(&first, &resized));
+        assert!(!std::rc::Rc::ptr_eq(&recolored, &resized_shaped));
+    });
+}

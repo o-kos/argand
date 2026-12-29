@@ -74,3 +74,26 @@ fn context_cleanup_releases_readers_during_unwind() {
     write_wave(&path, 4096);
     document_scope(&path, true);
 }
+
+#[gpui_kit::test]
+fn context_cleanup_tolerates_native_worker_wakeups_on_gpui_test_scheduler(cx: &mut TestAppContext) {
+    let _cleanup = crate::test_context::cleanup(cx);
+    let (sender, receiver) = async_channel::bounded::<u32>(1);
+    let received = std::rc::Rc::new(std::cell::Cell::new(None));
+    let observed = received.clone();
+    cx.spawn(async move |_| {
+        observed.set(receiver.recv().await.ok());
+    })
+    .detach();
+    cx.run_until_parked();
+    std::thread::Builder::new()
+        .name("test-native-worker".into())
+        .spawn(move || {
+            let _ = sender.try_send(42);
+        })
+        .expect("native worker thread")
+        .join()
+        .expect("native worker completion");
+    cx.run_until_parked();
+    assert_eq!(received.get(), Some(42));
+}

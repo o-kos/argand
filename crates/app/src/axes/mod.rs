@@ -18,8 +18,9 @@ use argand_core::axis::{
 };
 use argand_core::frequency::{FrequencyFormat, FrequencyUnit};
 use gpui_kit::{
-    App, Bounds, Font, FontId, Hsla, Pixels, Point, Size, Window, fill, point, px, size,
+    App, Bounds, Font, FontId, Hsla, Pixels, Point, ShapedLine, Size, Window, fill, point, px, size,
 };
+use std::{cell::RefCell, rc::Rc};
 
 pub(crate) mod raster;
 
@@ -539,6 +540,122 @@ pub struct Labels {
     widest: char,
 }
 
+/// Window-local cache for axis font metrics, measured [`Frame`]s and shaped
+/// horizontal labels so unchanged frames such as pointer/Alt motion skip
+/// re-measuring and re-shaping every tick.
+#[derive(Clone, Default)]
+pub struct FrameCache(Rc<RefCell<CachedAxes>>);
+
+#[derive(Default)]
+struct CachedAxes {
+    font_metrics: Option<CachedFontMetrics>,
+    frame: Option<CachedFrame>,
+    labels: Option<CachedShapedLabels>,
+}
+
+struct CachedFontMetrics {
+    font: Font,
+    font_id: FontId,
+    widest: char,
+}
+
+#[derive(Clone, PartialEq)]
+struct FrameKey {
+    panel: Size<Pixels>,
+    scale_bits: u32,
+    extents: Extents,
+    held: Held,
+    font: Font,
+}
+
+struct CachedFrame {
+    key: FrameKey,
+    frame: Rc<Frame>,
+}
+
+pub(crate) struct ShapedAxisLabels {
+    horizontal: Vec<(Point<Pixels>, ShapedLine)>,
+    rotated: Vec<(String, f32, f32)>,
+}
+
+struct CachedShapedLabels {
+    /// Holds the frame alive so its pointer identity remains valid.
+    frame: Rc<Frame>,
+    font: Font,
+    color: Hsla,
+    shaped: Rc<ShapedAxisLabels>,
+}
+
+impl FrameCache {
+    pub(crate) fn measure_view(
+        &self,
+        panel: Size<Pixels>,
+        scale: f32,
+        extents: Extents,
+        labels: &Labels,
+        held: Held,
+    ) -> Option<Rc<Frame>> {
+        let key = FrameKey {
+            panel,
+            scale_bits: scale.to_bits(),
+            extents,
+            held,
+            font: labels.font.clone(),
+        };
+        let mut cache = self.0.borrow_mut();
+        if let Some(cached) = &cache.frame
+            && cached.key == key
+        {
+            return Some(cached.frame.clone());
+        }
+        let frame = Rc::new(Frame::measure_view(panel, scale, extents, labels, held)?);
+        cache.frame = Some(CachedFrame {
+            key,
+            frame: frame.clone(),
+        });
+        cache.labels = None;
+        Some(frame)
+    }
+
+    pub(crate) fn shaped_labels(
+        &self,
+        frame: &Rc<Frame>,
+        labels: &Labels,
+        color: Hsla,
+    ) -> Rc<ShapedAxisLabels> {
+        let mut cache = self.0.borrow_mut();
+        if let Some(cached) = &cache.labels
+            && Rc::ptr_eq(&cached.frame, frame)
+            && cached.color == color
+            && cached.font == labels.font
+        {
+            return cached.shaped.clone();
+        }
+        let mut horizontal = Vec::new();
+        let mut rotated = Vec::new();
+        for placed in frame.text_placements(labels) {
+            if placed.rotated {
+                rotated.push((placed.text.to_owned(), placed.x, placed.y));
+            } else {
+                let shaped = labels.shape(placed.text, color);
+                let offset = placed.paint_origin(labels, &shaped);
+                horizontal.push((offset, shaped));
+            }
+        }
+        let shaped = Rc::new(ShapedAxisLabels {
+            horizontal,
+            rotated,
+        });
+        cache.labels = Some(CachedShapedLabels {
+            frame: frame.clone(),
+            font: labels.font.clone(),
+            color,
+            shaped: shaped.clone(),
+        });
+        shaped
+    }
+}
+
 impl Labels {
     /// Take the font the window is drawing with, asking it for tabular
     /// figures.
@@ -552,6 +669,42 @@ impl Labels {
             .into_iter()
             .max_by(|a, b| advance(&text, font_id, *a).total_cmp(&advance(&text, font_id, *b)))
             .unwrap_or('0');
+        Self {
+            text,
+            font,
+            font_id,
+            widest,
+        }
+    }
+
+    /// Like [`Self::new`], reusing resolved font metrics when the window font
+    /// has not changed since the last frame.
+    pub(crate) fn cached(window: &Window, cache: &FrameCache) -> Self {
+        let text = window.text_system().clone();
+        let mut font = window.text_style().font();
+        font.features = tabular(&font.features);
+        let mut state = cache.0.borrow_mut();
+        if let Some(metrics) = &state.font_metrics
+            && metrics.font == font
+        {
+            return Self {
+                text,
+                font,
+                font_id: metrics.font_id,
+                widest: metrics.widest,
+            };
+        }
+        let font_id = text.resolve_font(&font);
+        let widest = crate::numbers::current()
+            .digits()
+            .into_iter()
+            .max_by(|a, b| advance(&text, font_id, *a).total_cmp(&advance(&text, font_id, *b)))
+            .unwrap_or('0');
+        state.font_metrics = Some(CachedFontMetrics {
+            font: font.clone(),
+            font_id,
+            widest,
+        });
         Self {
             text,
             font,
@@ -792,6 +945,7 @@ pub(crate) trait RotatedLabels {
 pub(crate) struct Text<'a> {
     pub labels: &'a Labels,
     pub rotated: Option<&'a dyn RotatedLabels>,
+    pub shaped: Option<&'a ShapedAxisLabels>,
 }
 
 /// The colours the marks are drawn in, taken from the window's theme.
@@ -834,7 +988,6 @@ pub fn paint(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let Text { labels, rotated } = text;
     let plot = frame.plot;
     let at = |x: f32, y: f32| point(origin.x + px(x), origin.y + px(y));
     let line = |window: &mut Window, x: f32, y: f32, w: f32, h: f32, color: Hsla| {
@@ -917,13 +1070,42 @@ pub fn paint(
         colors.tick,
     );
 
+    paint_axis_text(frame, origin, text, colors.label, window, cx);
+}
+
+fn paint_axis_text(
+    frame: &Frame,
+    origin: Point<Pixels>,
+    text: Text<'_>,
+    label_color: Hsla,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Text {
+        labels,
+        rotated,
+        shaped,
+    } = text;
+    let at = |x: f32, y: f32| point(origin.x + px(x), origin.y + px(y));
+    if let Some(shaped) = shaped {
+        for (offset, line) in &shaped.horizontal {
+            paint_label(line, origin + *offset, window, cx);
+        }
+        if let Some(rotated) = rotated {
+            for (text, x, y) in &shaped.rotated {
+                rotated.paint(text, label_color, at(*x, *y), window);
+            }
+        }
+        return;
+    }
+
     for placed in frame.text_placements(labels) {
         if placed.rotated {
             if let Some(rotated) = rotated {
-                rotated.paint(placed.text, colors.label, at(placed.x, placed.y), window);
+                rotated.paint(placed.text, label_color, at(placed.x, placed.y), window);
             }
         } else {
-            let shaped = labels.shape(placed.text, colors.label);
+            let shaped = labels.shape(placed.text, label_color);
             paint_label(
                 &shaped,
                 origin + placed.paint_origin(labels, &shaped),

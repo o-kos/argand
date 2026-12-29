@@ -173,7 +173,14 @@ impl CursorGuides {
                     text,
                     rect,
                     panel,
-                    (Text { labels, rotated }, index == 1),
+                    (
+                        Text {
+                            labels,
+                            rotated,
+                            shaped: None,
+                        },
+                        index == 1,
+                    ),
                     window,
                     cx,
                 );
@@ -186,7 +193,12 @@ impl CursorGuides {
         text: &str,
         rect: Rect,
         panel: Bounds<Pixels>,
-        (Text { labels, rotated }, vertical): (Text<'_>, bool),
+        (
+            Text {
+                labels, rotated, ..
+            },
+            vertical,
+        ): (Text<'_>, bool),
         window: &mut Window,
         cx: &mut App,
     ) {

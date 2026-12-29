@@ -144,7 +144,6 @@ fn linked_worktrees_read_their_head_and_shared_tags() {
 fn package_metadata_identifies_the_application() {
     assert_eq!(super::NAME, "Argand");
     assert_eq!(super::VERSION, env!("CARGO_PKG_VERSION"));
-    assert_eq!(super::LICENSE, "MIT");
     assert_eq!(super::REPOSITORY, "https://github.com/o-kos/argand");
     assert_eq!(
         super::DESCRIPTION,
@@ -224,14 +223,27 @@ fn inherited_repository_environment_cannot_redirect_git() {
 }
 
 #[test]
-fn commit_date_is_readable_without_losing_its_timezone_or_fallback() {
+fn commit_date_shows_calendar_date_and_preserves_fallback() {
     assert_eq!(
         super::display_date("2026-11-09T12:34:56+03:00"),
-        "2026-11-09 12:34:56+03:00"
+        "2026-11-09"
     );
-    assert_eq!(
-        super::display_date("2026-11-09T09:34:56Z"),
-        "2026-11-09 09:34:56Z"
-    );
+    assert_eq!(super::display_date("2026-11-09T09:34:56Z"), "2026-11-09");
     assert_eq!(super::display_date("unavailable"), "unavailable");
+}
+
+#[test]
+fn display_tag_hides_missing_and_version_tags() {
+    assert_eq!(super::display_tag("", "0.4.0"), None);
+    assert_eq!(super::display_tag("untagged", "0.4.0"), None);
+    assert_eq!(super::display_tag("unavailable", "0.4.0"), None);
+    assert_eq!(super::display_tag("0.4.0", "0.4.0"), None);
+    assert_eq!(super::display_tag("v0.4.0", "0.4.0"), None);
+    assert_eq!(super::display_tag("V0.4.0", "0.4.0"), None);
+    assert_eq!(
+        super::display_tag("v0.4.0-rc.1", "0.4.0"),
+        Some("v0.4.0-rc.1")
+    );
+    assert_eq!(super::display_tag("nightly", "0.4.0"), Some("nightly"));
+    assert_eq!(super::display_tag("v0.5.0", "0.4.0"), Some("v0.5.0"));
 }

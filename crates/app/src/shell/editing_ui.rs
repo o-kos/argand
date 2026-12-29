@@ -37,8 +37,17 @@ pub(super) fn init(cx: &mut gpui_kit::App) {
         command::binding(command!("z"), Undo, Some("Plot")),
         command::binding(command!("shift-z"), Redo, Some("Plot")),
         // A capture edited down to nothing shows no plot, and its edits must still be undone.
-        command::binding(command!("z"), Undo, Some("Shell")),
-        command::binding(command!("shift-z"), Redo, Some("Shell")),
+        // Exclude inputs and open overlays so field undo/redo never leaks into signal edits.
+        command::binding(
+            command!("z"),
+            Undo,
+            Some("Shell && !Input && !PinnedHint && !BadgeEntry && !ApplicationMenu"),
+        ),
+        command::binding(
+            command!("shift-z"),
+            Redo,
+            Some("Shell && !Input && !PinnedHint && !BadgeEntry && !ApplicationMenu"),
+        ),
         command::binding(command!("x"), CutSelection, Some("Plot")),
         command::binding(command!("c"), CopySelection, Some("Plot")),
         command::binding(command!("v"), PasteClipboard, Some("Plot")),
@@ -52,7 +61,11 @@ pub(super) fn init(cx: &mut gpui_kit::App) {
     ];
     if cfg!(target_os = "windows") {
         keys.push(command::binding("ctrl-y", Redo, Some("Plot")));
-        keys.push(command::binding("ctrl-y", Redo, Some("Shell")));
+        keys.push(command::binding(
+            "ctrl-y",
+            Redo,
+            Some("Shell && !Input && !PinnedHint && !BadgeEntry && !ApplicationMenu"),
+        ));
     }
     cx.bind_keys(keys);
 }
@@ -610,6 +623,8 @@ impl Shell {
             return answered;
         }
         let detail = SharedString::from(detail);
+        let initial_focus = cx.focus_handle();
+        let focused = initial_focus.clone();
         window.open_dialog(cx, move |dialog, _, _| {
             let reply = |index: usize| {
                 let answer = answer.clone();
@@ -628,8 +643,13 @@ impl Shell {
                 Button::new("save")
                     .primary()
                     .label("Save")
+                    .track_focus(&focused)
                     .on_click(reply(0))
             });
+            let mut cancel = Button::new("cancel").label("Cancel").on_click(reply(2));
+            if !savable {
+                cancel = cancel.track_focus(&focused);
+            }
             dialog
                 .title(question)
                 .w(px(400.))
@@ -641,16 +661,12 @@ impl Shell {
                         .w_full()
                         .justify_between()
                         .child(Button::new("discard").label("Discard").on_click(reply(1)))
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .child(Button::new("cancel").label("Cancel").on_click(reply(2)))
-                                .children(save),
-                        ),
+                        .child(h_flex().gap_2().child(cancel).children(save)),
                 )
-                .on_ok(keyed(if savable { 0 } else { 1 }))
+                .on_ok(keyed(if savable { 0 } else { 2 }))
                 .on_cancel(keyed(2))
         });
+        window.focus(&initial_focus, cx);
         answered
     }
 

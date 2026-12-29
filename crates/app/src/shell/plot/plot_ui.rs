@@ -155,11 +155,38 @@ impl Shell {
 fn ruler_labels<'a>(
     labels: &'a axes::Labels,
     raster: Option<&'a crate::shell::ruler_text::Prepared>,
+    shaped: Option<&'a axes::ShapedAxisLabels>,
 ) -> axes::Text<'a> {
     axes::Text {
         labels,
         rotated: raster.map(|text| text as &dyn axes::RotatedLabels),
+        shaped,
     }
+}
+
+fn prepare_waveform_image(
+    owner: &Option<WeakEntity<Shell>>,
+    panel: &waveform::Panel,
+    frame: &axes::Frame,
+    overview: f32,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+) -> Option<std::rc::Rc<waveform::PreparedImage>> {
+    let waveform = panel.waveform.as_ref()?;
+    let (columns, rows) = waveform::device_dimensions(frame, overview, window.scale_factor())?;
+    let spec = crate::shell::waveform_image::Spec {
+        columns,
+        rows,
+        orientation: frame.orientation,
+        ink: panel.ink,
+    };
+    owner
+        .as_ref()?
+        .update(cx, |shell, cx| {
+            shell.prepare_waveform_image(waveform, spec, window, cx)
+        })
+        .ok()
+        .flatten()
 }
 
 fn prepare_ruler_text(
@@ -197,6 +224,7 @@ impl PlotSnapshot {
         frame: &axes::Frame,
         bounds: Bounds<Pixels>,
         overview: f32,
+        waveform_image: Option<&waveform::PreparedImage>,
         window: &mut Window,
     ) {
         let height = overview;
@@ -211,7 +239,8 @@ impl PlotSnapshot {
                 window,
             );
         }
-        self.minimap.paint(frame, bounds.origin, overview, window);
+        self.minimap
+            .paint_with_image(frame, bounds.origin, overview, waveform_image, window);
         // The picture first, then the marks over it: a grid line is
         // there to be read against the spectrogram, not under it.
         if let Some(texture) = &self.texture
@@ -235,6 +264,170 @@ impl PlotSnapshot {
     }
 }
 
+struct PrepaintInputs {
+    extents: axes::Extents,
+    overlays: PlotOverlays,
+    rem: f32,
+    known_bounds: Option<Bounds<Pixels>>,
+    known: Option<PlotSize>,
+    known_geometry: Option<PlotGeometry>,
+    badges: BadgeLayout,
+    minimap_size: crate::panels::MinimapSize,
+    reference_frequency: f64,
+    show_reference: bool,
+    show_scale_ui: bool,
+    text_owner: Option<gpui_kit::WeakEntity<Shell>>,
+    held: axes::Held,
+    view: WeakEntity<PlotView>,
+    guides: Option<axes::CursorGuides>,
+    label_color: gpui_kit::Hsla,
+    reference_geometry: std::rc::Rc<std::cell::Cell<Option<PlotGeometry>>>,
+    axes_cache: axes::FrameCache,
+    minimap: waveform::Panel,
+}
+
+impl PrepaintInputs {
+    fn prepaint(
+        self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut gpui_kit::App,
+    ) -> Option<PrepaintedPlot> {
+        self.reference_geometry.set(None);
+        let orientation = self.extents.orientation;
+        let scale = window.scale_factor();
+        let labels = axes::Labels::cached(window, &self.axes_cache);
+        let overview = panels::waveform_height(
+            f32::from(orientation.axes(bounds.size.width, bounds.size.height).1),
+            self.rem,
+            self.minimap_size,
+            scale,
+        );
+        let (dx, dy) = orientation.axes(px(0.), px(overview));
+        let spectrum_origin = bounds.origin + point(dx, dy);
+        let spectrum_size = size(bounds.size.width - dx, bounds.size.height - dy);
+        let frame =
+            self.axes_cache
+                .measure_view(spectrum_size, scale, self.extents, &labels, self.held)?;
+        let shaped = self
+            .axes_cache
+            .shaped_labels(&frame, &labels, self.label_color);
+        let waveform_image = prepare_waveform_image(
+            &self.text_owner,
+            &self.minimap,
+            &frame,
+            overview,
+            window,
+            cx,
+        );
+        let panel = Bounds::new(spectrum_origin, spectrum_size);
+        let cursor = self
+            .guides
+            .as_ref()
+            .and_then(|guides| guides.rotated_request(&frame, panel, &labels, window));
+        let raster = prepare_ruler_text(
+            &self.text_owner,
+            &frame,
+            &labels,
+            self.label_color,
+            cursor,
+            window,
+            cx,
+        );
+        let measured = oriented_device_size(frame.plot, scale, orientation);
+        let mut geometry =
+            plot_geometry(bounds, &frame, &labels, overview, scale, self.show_scale_ui);
+        set_frequency_hint(
+            &mut geometry,
+            self.show_reference
+                .then_some((self.reference_frequency, self.extents.frequency_unit)),
+        );
+        self.reference_geometry.set(Some(geometry));
+        if self.known != Some(measured)
+            || self.known_bounds != Some(bounds)
+            || self.known_geometry != Some(geometry)
+            || frame.gutter > self.held.gutter
+        {
+            defer_layout(
+                self.view.clone(),
+                bounds,
+                measured,
+                geometry,
+                frame.gutter,
+                cx,
+            );
+        }
+        let entry = badge_entry::entry_size(f32::from(window.rem_size()));
+        let placed = self
+            .badges
+            .place(&frame, &labels, entry, spectrum_origin, cx);
+        let obstacles = overlay_obstacles(&placed, geometry, spectrum_origin);
+        let overlays = self.overlays.prepaint(
+            bounds,
+            plot_bounds(&frame, spectrum_origin),
+            geometry.zoom_zones[0].is_some(),
+            &obstacles,
+            window,
+            cx,
+        );
+        Some(PrepaintedPlot {
+            frame,
+            labels,
+            overview,
+            placed,
+            overlays,
+            raster,
+            shaped,
+            waveform_image,
+        })
+    }
+}
+
+struct PrepaintedPlot {
+    frame: std::rc::Rc<axes::Frame>,
+    labels: axes::Labels,
+    overview: f32,
+    placed: axes::PlacedBadges,
+    overlays: PlotOverlays,
+    raster: Option<std::rc::Rc<crate::shell::ruler_text::Prepared>>,
+    shaped: std::rc::Rc<axes::ShapedAxisLabels>,
+    waveform_image: Option<std::rc::Rc<waveform::PreparedImage>>,
+}
+
+fn paint_prepainted(
+    bounds: Bounds<Pixels>,
+    extents: axes::Extents,
+    snapshot: &PlotSnapshot,
+    marks: &Marks,
+    prepainted: PrepaintedPlot,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+) {
+    let PrepaintedPlot {
+        frame,
+        labels,
+        overview,
+        placed,
+        mut overlays,
+        raster,
+        shaped,
+        waveform_image,
+    } = prepainted;
+    super::pan_trace::paint(extents, snapshot.frequency, snapshot.held);
+    let (dx, dy) = extents.orientation.axes(px(0.), px(overview));
+    let spectrum_origin = bounds.origin + point(dx, dy);
+    snapshot.paint_picture(&frame, bounds, overview, waveform_image.as_deref(), window);
+    let panel = Bounds::new(
+        spectrum_origin,
+        size(bounds.size.width - dx, bounds.size.height - dy),
+    );
+    let text = ruler_labels(&labels, raster.as_deref(), Some(&shaped));
+    marks.paint_base(&frame, panel, text, window, cx);
+    overlays.paint_notices(window, cx);
+    marks.paint_readouts(&frame, panel, text, &placed, window, cx);
+    overlays.paint(window, cx);
+}
+
 impl PlotView {
     /// The spectrogram panel: the picture, and the axes around it.
     ///
@@ -253,103 +446,40 @@ impl PlotView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let extents = snapshot.extents;
-        let orientation = extents.orientation;
-        let overlays = self.overlays(&snapshot, cx);
-        let rem = f32::from(cx.theme().font_size);
-        let (known_bounds, known) = (self.panel_bounds, self.measured);
-        let known_geometry = self.geometry;
-        let badges = self.badge_layout(snapshot.badges.take(), cx);
-        let minimap_size = snapshot.minimap_size;
-        let reference_frequency = snapshot.reference_frequency;
-        let show_reference = snapshot.frequency_mode
-            == crate::navigation::time_ruler::FrequencyMode::Physical
-            && reference_frequency != 0.;
-        let show_scale_ui = snapshot.show_scale_ui;
-        let text_owner = self.ruler_text_owner.clone();
-        let held = axes::Held {
-            time: snapshot.time_scheme,
-            frequency: snapshot.frequency_scheme,
-            gutter: self.gutter_floor,
-        };
-        let view = cx.entity().downgrade();
         let marks = self.marks(snapshot.selection, extents, snapshot.show_grid, cx);
-
-        let (guides, reference_geometry) = (marks.guides.clone(), self.reference_geometry.clone());
-        canvas(
-            move |bounds, window, cx| {
-                reference_geometry.set(None);
-                let scale = window.scale_factor();
-                let labels = axes::Labels::new(window);
-                let overview = panels::waveform_height(
-                    f32::from(orientation.axes(bounds.size.width, bounds.size.height).1),
-                    rem,
-                    minimap_size,
-                    scale,
-                );
-                let (dx, dy) = orientation.axes(px(0.), px(overview));
-                let spectrum_size = size(bounds.size.width - dx, bounds.size.height - dy);
-                let frame =
-                    axes::Frame::measure_view(spectrum_size, scale, extents, &labels, held)?;
-                let panel = Bounds::new(bounds.origin + point(dx, dy), spectrum_size);
-                let cursor = guides
-                    .as_ref()
-                    .and_then(|guides| guides.rotated_request(&frame, panel, &labels, window));
-                let raster = prepare_ruler_text(
-                    &text_owner,
-                    &frame,
-                    &labels,
-                    marks.colors.label,
-                    cursor,
-                    window,
-                    cx,
-                );
-                let measured = oriented_device_size(frame.plot, scale, orientation);
-                let mut geometry =
-                    plot_geometry(bounds, &frame, &labels, overview, scale, show_scale_ui);
-                set_frequency_hint(
-                    &mut geometry,
-                    show_reference.then_some((reference_frequency, extents.frequency_unit)),
-                );
-                reference_geometry.set(Some(geometry));
-                if known != Some(measured)
-                    || known_bounds != Some(bounds)
-                    || known_geometry != Some(geometry)
-                    || frame.gutter > held.gutter
-                {
-                    defer_layout(view.clone(), bounds, measured, geometry, frame.gutter, cx);
-                }
-                let entry = badge_entry::entry_size(f32::from(window.rem_size()));
-                let placed =
-                    badges.place(&frame, &labels, entry, bounds.origin + point(dx, dy), cx);
-                let obstacles = overlay_obstacles(&placed, geometry, bounds.origin + point(dx, dy));
-                let overlays = overlays.prepaint(
-                    bounds,
-                    plot_bounds(&frame, bounds.origin + point(dx, dy)),
-                    geometry.zoom_zones[0].is_some(),
-                    &obstacles,
-                    window,
-                    cx,
-                );
-                Some((frame, labels, overview, placed, overlays, raster))
+        let inputs = PrepaintInputs {
+            extents,
+            overlays: self.overlays(&snapshot, cx),
+            rem: f32::from(cx.theme().font_size),
+            known_bounds: self.panel_bounds,
+            known: self.measured,
+            known_geometry: self.geometry,
+            badges: self.badge_layout(snapshot.badges.take(), cx),
+            minimap_size: snapshot.minimap_size,
+            reference_frequency: snapshot.reference_frequency,
+            show_reference: snapshot.frequency_mode
+                == crate::navigation::time_ruler::FrequencyMode::Physical
+                && snapshot.reference_frequency != 0.,
+            show_scale_ui: snapshot.show_scale_ui,
+            text_owner: self.ruler_text_owner.clone(),
+            held: axes::Held {
+                time: snapshot.time_scheme,
+                frequency: snapshot.frequency_scheme,
+                gutter: self.gutter_floor,
             },
+            view: cx.entity().downgrade(),
+            guides: marks.guides.clone(),
+            label_color: marks.colors.label,
+            reference_geometry: self.reference_geometry.clone(),
+            axes_cache: self.axes_cache.clone(),
+            minimap: snapshot.minimap.clone(),
+        };
+        canvas(
+            move |bounds, window, cx| inputs.prepaint(bounds, window, cx),
             move |bounds, prepainted, window, cx| {
-                let Some((frame, labels, overview, placed, overlays, raster)) = prepainted else {
-                    return;
-                };
-                super::pan_trace::paint(extents, snapshot.frequency, snapshot.held);
-                let (dx, dy) = orientation.axes(px(0.), px(overview));
-                let spectrum_origin = bounds.origin + point(dx, dy);
-                snapshot.paint_picture(&frame, bounds, overview, window);
-                let panel = Bounds::new(
-                    spectrum_origin,
-                    size(bounds.size.width - dx, bounds.size.height - dy),
-                );
-                let text = ruler_labels(&labels, raster.as_deref());
-                let mut overlays = overlays;
-                marks.paint_base(&frame, panel, text, window, cx);
-                overlays.paint_notices(window, cx);
-                marks.paint_readouts(&frame, panel, text, &placed, window, cx);
-                overlays.paint(window, cx);
+                if let Some(prepainted) = prepainted {
+                    paint_prepainted(bounds, extents, &snapshot, &marks, prepainted, window, cx);
+                }
             },
         )
         .size_full()
